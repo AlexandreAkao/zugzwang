@@ -416,6 +416,7 @@ export const INSIGHTS = defineMessages({
     seriousPer100: (v: string) => `${v} erros graves / 100 lances`,
     nBlunders: (n: number) => `${n} blunder${s(n)}`,
     nMistakes: (n: number) => `${n} erro${s(n)}`,
+    nMisses: (n: number) => `${n} ${n === 1 ? 'chance perdida' : 'chances perdidas'}`,
     nInaccuracies: (n: number) => `${n} ${n === 1 ? 'imprecisão' : 'imprecisões'}`,
     nMoves: (n: number) => `${n} lance${s(n)}`,
     phaseHow: 'Como as fases são definidas: ',
@@ -428,9 +429,10 @@ export const INSIGHTS = defineMessages({
     colWdl: 'V/E/D',
     colAccuracy: 'Precisão',
     colSerious: 'Erros graves/part.',
-    colSeriousTitle: 'Erros + blunders por partida',
+    colSeriousTitle: 'Erros + chances perdidas + blunders por partida',
     byPiece: 'Por peça movida',
     noErrors: 'Sem erros registrados.',
+    byClass: 'Seus lances por classificação',
     trend: 'Evolução da precisão',
     worst: 'Piores posições — onde você mais perdeu',
     noWorst: 'Nenhum erro grave. Continue assim!',
@@ -464,6 +466,7 @@ export const INSIGHTS = defineMessages({
     seriousPer100: (v: string) => `${v} serious errors / 100 moves`,
     nBlunders: (n: number) => `${n} blunder${s(n)}`,
     nMistakes: (n: number) => `${n} mistake${s(n)}`,
+    nMisses: (n: number) => `${n} miss${n === 1 ? '' : 'es'}`,
     nInaccuracies: (n: number) => `${n} ${n === 1 ? 'inaccuracy' : 'inaccuracies'}`,
     nMoves: (n: number) => `${n} move${s(n)}`,
     phaseHow: 'How the phases are defined: ',
@@ -476,9 +479,10 @@ export const INSIGHTS = defineMessages({
     colWdl: 'W/D/L',
     colAccuracy: 'Accuracy',
     colSerious: 'Serious/game',
-    colSeriousTitle: 'Mistakes + blunders per game',
+    colSeriousTitle: 'Mistakes + misses + blunders per game',
     byPiece: 'By piece moved',
     noErrors: 'No mistakes recorded.',
+    byClass: 'Your moves by classification',
     trend: 'Accuracy over time',
     worst: 'Worst positions — where you lost the most',
     noWorst: 'No serious mistakes. Keep it up!',
@@ -496,7 +500,8 @@ export const INSIGHTS = defineMessages({
 export const DRILLS = defineMessages({
   'pt-BR': {
     title: 'Treinar meus erros',
-    subtitle: 'Exercícios criados a partir dos seus erros e blunders: encontre o lance que você não viu na partida.',
+    subtitle:
+      'Exercícios criados a partir dos seus erros, chances perdidas e blunders: encontre o lance que você não viu na partida.',
     dueToday: 'Para hoje',
     solvedNow: 'Resolvidos agora',
     mastered: 'Dominados',
@@ -505,7 +510,7 @@ export const DRILLS = defineMessages({
     freshHint: 'ainda não tentados',
     none: 'Ainda não há exercícios.',
     noneHelp:
-      'Cada Erro ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para ' +
+      'Cada Erro, Chance perdida ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para ' +
       'começar.',
     allDone: 'Tudo em dia! 🎉',
     noPending: 'Você não tem exercícios pendentes.',
@@ -536,7 +541,7 @@ export const DRILLS = defineMessages({
   },
   en: {
     title: 'Train my mistakes',
-    subtitle: 'Puzzles built from your mistakes and blunders: find the move you missed in the game.',
+    subtitle: 'Puzzles built from your mistakes, misses and blunders: find the move you missed in the game.',
     dueToday: 'Due today',
     solvedNow: 'Solved this session',
     mastered: 'Mastered',
@@ -545,7 +550,7 @@ export const DRILLS = defineMessages({
     freshHint: 'not tried yet',
     none: 'No puzzles yet.',
     noneHelp:
-      'Every Mistake or Blunder of yours in a reviewed game becomes a puzzle here. Review games (with your color set) to ' +
+      'Every Mistake, Miss or Blunder of yours in a reviewed game becomes a puzzle here. Review games (with your color set) to ' +
       'get started.',
     allDone: 'All caught up! 🎉',
     noPending: 'You have no pending puzzles.',

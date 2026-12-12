@@ -16,6 +16,8 @@ export interface MoveLine {
   startFen: string;
   plies: Ply[];
   index: number;
+  /** PGN tags of a loaded game (White, Black, Date…), kept for "Revisar partida completa". */
+  headers?: Record<string, string>;
 }
 
 export function newLine(startFen: string = START_FEN): MoveLine {
@@ -66,12 +68,36 @@ export function parseInput(text: string): MoveLine | null {
     fen: m.after,
   }));
   const startFen = history[0]?.before ?? chess.fen();
-  return { startFen, plies, index: plies.length };
+  const headers = Object.fromEntries(
+    Object.entries(chess.getHeaders()).filter(([k, v]) => v && v !== '?' && k !== 'SetUp' && k !== 'FEN'),
+  );
+  return Object.keys(headers).length > 0 ? { startFen, plies, index: plies.length, headers } : { startFen, plies, index: plies.length };
 }
 
 /** PGN of the whole line (all plies, regardless of the cursor). */
 export function linePgn(line: MoveLine): string {
   const chess = new Chess(line.startFen);
   for (const p of line.plies) chess.move(uciToMove(p.uci));
+  return chess.pgn();
+}
+
+/**
+ * PGN of the whole line for a full game review: the loaded game's tags (if
+ * any) and a result taken from the final position when the game is over.
+ */
+export function reviewPgn(line: MoveLine): string {
+  const chess = new Chess(line.startFen);
+  for (const p of line.plies) chess.move(uciToMove(p.uci));
+  for (const [k, v] of Object.entries(line.headers ?? {})) {
+    if (k !== 'Result') chess.setHeader(k, v);
+  }
+  const result = chess.isCheckmate()
+    ? chess.turn() === 'w'
+      ? '0-1'
+      : '1-0'
+    : chess.isDraw()
+      ? '1/2-1/2'
+      : (line.headers?.Result ?? '*');
+  chess.setHeader('Result', result);
   return chess.pgn();
 }

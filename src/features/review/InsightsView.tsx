@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Board } from '../../components/Board.tsx';
 import { Card, PageHeader } from '../../components/ui.tsx';
@@ -10,17 +10,31 @@ import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, percent, playerName } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, LABELS } from './labels.ts';
+import { MOVE_CLASSES } from './types.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
 import { displayOpening } from './openings.ts';
-import { loadIndex } from './store.ts';
-import { Bar, LinkButton, StatTile } from './ui.tsx';
+import { loadIndex, refreshStaleIndex } from './store.ts';
+import { Bar, ClassIcon, LinkButton, StatTile } from './ui.tsx';
 
 export default function InsightsView() {
   const t = useMessages(INSIGHTS);
   const c = useMessages(COMMON);
   const locale = useLocale();
   // Raw data is read once; only the derived names/phrases depend on the locale.
-  const [raw] = useState(() => ({ games: listGames(), index: loadIndex() }));
+  const [raw, setRaw] = useState(() => ({ games: listGames(), index: loadIndex() }));
+  // Reviews saved by older versions get the current classes (book, brilliant, miss…) from their cached evaluations.
+  useEffect(() => {
+    let alive = true;
+    refreshStaleIndex().then(
+      (changed) => {
+        if (alive && changed > 0) setRaw({ games: listGames(), index: loadIndex() });
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
   const data = useMemo(() => {
     const insights = computeInsights(raw.games, raw.index, 12, locale);
     const puzzles = buildPuzzles(raw.games, raw.index);
@@ -79,7 +93,7 @@ function InsightsBody({ ins }: { ins: Insights }) {
   const locale = useLocale();
   const num = (v: number | null) => (v === null ? '—' : fixed(v, 1, locale));
   const maxPhase = Math.max(...ins.byPhase.map((p) => p.seriousPer100 ?? 0), 0.01);
-  const maxPiece = Math.max(...ins.byPiece.map((p) => p.blunders + p.mistakes + p.inaccuracies), 1);
+  const maxPiece = Math.max(...ins.byPiece.map((p) => p.blunders + p.misses + p.mistakes + p.inaccuracies), 1);
   const maxMotif = Math.max(...ins.motifs.map((m) => m.count), 1);
   return (
     <div className="flex flex-col gap-5">
@@ -112,6 +126,7 @@ function InsightsBody({ ins }: { ins: Insights }) {
                 <Bar value={p.seriousPer100 ?? 0} max={maxPhase} />
                 <div className="mt-1 text-xs text-zinc-500">
                   <span style={{ color: CLASS_COLOR.blunder }}>{t.nBlunders(p.blunders)}</span> ·{' '}
+                  <span style={{ color: CLASS_COLOR.miss }}>{t.nMisses(p.misses)}</span> ·{' '}
                   <span style={{ color: CLASS_COLOR.mistake }}>{t.nMistakes(p.mistakes)}</span> ·{' '}
                   <span style={{ color: CLASS_COLOR.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> ·{' '}
                   {t.nMoves(p.moves)}
@@ -188,16 +203,20 @@ function InsightsBody({ ins }: { ins: Insights }) {
                   <div className="mb-1 flex justify-between text-sm">
                     <span className="text-zinc-200">{l.piece[p.piece]}</span>
                     <span className="text-xs text-zinc-400">
-                      {t.nBlunders(p.blunders)} · {t.nMistakes(p.mistakes)} · {t.nInaccuracies(p.inaccuracies)}
+                      {t.nBlunders(p.blunders)} · {t.nMisses(p.misses)} · {t.nMistakes(p.mistakes)} · {t.nInaccuracies(p.inaccuracies)}
                     </span>
                   </div>
-                  <Bar value={p.blunders + p.mistakes + p.inaccuracies} max={maxPiece} color="#a855f7" />
+                  <Bar value={p.blunders + p.misses + p.mistakes + p.inaccuracies} max={maxPiece} color="#a855f7" />
                 </li>
               ))}
             </ul>
           )}
         </Card>
       </div>
+
+      <Card title={t.byClass}>
+        <ClassBreakdown counts={ins.counts} moves={ins.moves} />
+      </Card>
 
       <Card title={t.trend}>
         <TrendChart points={ins.trend} />
@@ -310,5 +329,28 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
       </svg>
       <p className="mt-1 text-xs text-zinc-500">{t.trendHelp}</p>
     </div>
+  );
+}
+
+/** Your moves per class across the reviewed games (chess.com-style summary). */
+function ClassBreakdown({ counts, moves }: { counts: Insights['counts']; moves: number }) {
+  const l = useMessages(LABELS);
+  const locale = useLocale();
+  const shown = MOVE_CLASSES.filter((c) => c !== 'forced' || counts.forced > 0);
+  return (
+    <ul className="grid grid-cols-2 gap-x-6 gap-y-1.5 text-sm sm:grid-cols-3 lg:grid-cols-4">
+      {shown.map((c) => (
+        <li key={c} className="flex items-center justify-between gap-2" title={l.classHelp[c]} data-testid={`class-count-${c}`}>
+          <span className="flex items-center">
+            <ClassIcon cls={c} className="mr-1.5" />
+            <span className="text-zinc-300">{l.classLabel[c]}</span>
+          </span>
+          <span className="tabular-nums" style={{ color: counts[c] > 0 ? CLASS_COLOR[c] : undefined }}>
+            {counts[c] ?? 0}
+            {moves > 0 && <span className="ml-1 text-xs text-zinc-500">({percent(((counts[c] ?? 0) / moves) * 100, 0, locale)})</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -4,12 +4,13 @@ import { loadJSON, saveJSON } from '../../lib/storage';
 import { GOOD_MOVE_WINDOW, terminalOf } from './analyze';
 import { positionWinFor, sameMove } from './classify';
 import { KEYS } from './store';
-import type { Color, MoveClass, Motif, Phase, ReviewIndexEntry } from './types';
+import { SERIOUS_CLASSES, type Color, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
 import type { Score } from '../../engine/types';
 
 /**
- * "Treinar meus erros": every Erro/Blunder (or missed/allowed mate) the user
- * made becomes a "find the best move" puzzle, scheduled with a Leitner system.
+ * "Treinar meus erros": every Erro, Perdeu (miss) or Blunder (or missed/allowed
+ * mate) the user made becomes a "find the best move" puzzle, scheduled with a
+ * Leitner system.
  */
 
 export interface Puzzle {
@@ -61,7 +62,7 @@ export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIn
     if (!entry || !g.playerColor) continue;
     for (const m of entry.mistakes) {
       if (m.color !== g.playerColor || !m.bestMove) continue;
-      const serious = m.classification === 'mistake' || m.classification === 'blunder' || m.missedMate !== null;
+      const serious = SERIOUS_CLASSES.includes(m.classification) || m.missedMate !== null;
       if (!serious) continue;
       out.push({
         id: puzzleId(g.id, m.ply),

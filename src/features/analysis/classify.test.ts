@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import type { Score } from '../../engine/types';
+import { loadBook } from '../review/book';
+import { parseGame } from '../review/pgn';
+import type { PositionEval } from '../review/types';
+import { classifyLine, evalKey, MIN_CLASSIFY_DEPTH, positionsToAnalyze, rememberEval, toPositionEval, type EvalCache } from './classify';
+import { newLine, parseInput, playMove, reviewPgn, type MoveLine } from './line';
+
+function play(sans: string[]): MoveLine {
+  let line = newLine();
+  for (const s of sans) line = playMove(line, s)!;
+  return line;
+}
+
+function evalOf(fen: string, score: Score, pv: string[], depth = 14, alts: { score: Score; pv: string[] }[] = []): PositionEval {
+  const lines = [{ multipv: 1, depth, score, pv }, ...alts.map((a, i) => ({ multipv: i + 2, depth, score: a.score, pv: a.pv }))];
+  return { fen, depth, bestMove: pv[0] ?? null, lines, score };
+}
+
+describe('analysis board classification', () => {
+  it('labels book moves without any engine data, as a prefix', async () => {
+    const book = await loadBook();
+    const line = play(['e4', 'e5', 'Nf3', 'Nc6', 'a3', 'h6']);
+    const classes = classifyLine(line, {}, book).map((c) => c?.classification ?? null);
+    // 1.e4 e5 2.♘f3 ♘c6 are book; 3.a3 is not (and has no engine data yet), so the prefix ends.
+    expect(classes.slice(0, 4)).toEqual(['book', 'book', 'book', 'book']);
+    expect(classes[4]).toBeNull();
+    expect(classes[5]).toBeNull();
+    expect(classifyLine(line, {}, null).every((c) => c === null)).toBe(true);
+  });
+
+  it('labels a blunder once both positions reach the minimum depth', async () => {
+    const book = await loadBook();
+    // 1.e4 e5 2.♘f3 ♘c6 3.♗c4 ♛h4?? (hangs the queen to ♘xh4).
+    const line = play(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Qh4']);
+    const before = line.plies[4].fen;
+    const after = line.plies[5].fen;
+    let cache: EvalCache = {};
+    cache = rememberEval(cache, evalOf(before, { type: 'cp', value: 40 }, ['g8f6', 'd2d3']));
+    // Too shallow: ignored.
+    expect(rememberEval(cache, evalOf(after, { type: 'cp', value: 850 }, ['f3h4'], MIN_CLASSIFY_DEPTH - 1))).toBe(cache);
+    expect(classifyLine(line, cache, book)[5]).toBeNull();
+    cache = rememberEval(cache, evalOf(after, { type: 'cp', value: 850 }, ['f3h4', 'g8f6']));
+    const classes = classifyLine(line, cache, book);
+    expect(classes[5]?.classification).toBe('blunder');
+    expect(classes[5]?.winLoss).toBeGreaterThan(30);
+    expect(classes.slice(0, 5).map((c) => c?.classification)).toEqual(['book', 'book', 'book', 'book', 'book']);
+  });
+
+  it('keeps the deepest result per position', () => {
+    const fen = play(['d4']).plies[0].fen;
+    const shallow = evalOf(fen, { type: 'cp', value: 10 }, ['d7d5'], 13);
+    const deep = evalOf(fen, { type: 'cp', value: 20 }, ['g8f6'], 18);
+    let cache = rememberEval({}, shallow);
+    cache = rememberEval(cache, deep);
+    expect(cache[evalKey(fen)].depth).toBe(18);
+    expect(rememberEval(cache, shallow)).toBe(cache);
+    const res = toPositionEval({ fen, depth: 15, bestMove: 'g8f6', lines: [{ multipv: 2, depth: 15, score: { type: 'cp', value: 5 }, pv: ['d7d5'] }, { multipv: 1, depth: 15, score: { type: 'cp', value: 9 }, pv: ['g8f6'] }] });
+    expect(res.lines.map((x) => x.multipv)).toEqual([1, 2]);
+    expect(res.score).toEqual({ type: 'cp', value: 9 });
+  });
+
+  it('lists the positions the batch still needs (skipping deep, duplicate and terminal ones)', () => {
+    const line = play(['f3', 'e5', 'g4', 'Qh4#']);
+    const all = positionsToAnalyze(line, {});
+    expect(all).toHaveLength(4); // start + 3 (the final checkmate needs no engine)
+    const cache = rememberEval({}, evalOf(line.startFen, { type: 'cp', value: 20 }, ['e2e4'], 14, [{ score: { type: 'cp', value: 15 }, pv: ['d2d4'] }]));
+    expect(positionsToAnalyze(line, cache)).toHaveLength(3);
+  });
+});
+
+describe('full game review from the analysis board', () => {
+  it('keeps the loaded PGN tags and sets the result from the final position', () => {
+    const line = parseInput('[White "Morphy"]\n[Black "Duke Karl"]\n[Date "1858.11.02"]\n[Result "*"]\n\n1. f3 e5 2. g4 Qh4#')!;
+    expect(line.headers).toMatchObject({ White: 'Morphy', Black: 'Duke Karl' });
+    const pgn = reviewPgn(line);
+    const g = parseGame(pgn);
+    expect(g.headers.White).toBe('Morphy');
+    expect(g.headers.Result).toBe('0-1');
+    expect(g.plies.map((p) => p.san)).toEqual(['f3', 'e5', 'g4', 'Qh4#']);
+    // A line played on the board has no tags; the PGN still parses.
+    expect(parseGame(reviewPgn(play(['e4', 'e5']))).plies).toHaveLength(2);
+  });
+});

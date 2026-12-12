@@ -6,6 +6,7 @@ import { familyName, openingFamilyKey } from './openings';
 import {
   MOVE_CLASSES,
   PHASES,
+  SERIOUS_CLASSES,
   emptyClassCounts,
   type Color,
   type MistakeRecord,
@@ -19,7 +20,7 @@ import {
 /**
  * "Onde estou errando": aggregates the review index across games, counting only
  * the user's own moves (games without a known `playerColor` are skipped).
- * "Erros graves" = Erro + Blunder.
+ * "Erros graves" = Erro + Perdeu (miss) + Blunder.
  */
 
 export interface PhaseStat {
@@ -27,8 +28,9 @@ export interface PhaseStat {
   moves: number;
   inaccuracies: number;
   mistakes: number;
+  misses: number;
   blunders: number;
-  /** Mistakes + blunders per 100 moves in this phase. */
+  /** Mistakes + misses + blunders per 100 moves in this phase. */
   seriousPer100: number | null;
 }
 
@@ -44,6 +46,7 @@ export interface OpeningStat {
   avgAccuracy: number | null;
   inaccuracies: number;
   mistakes: number;
+  misses: number;
   blunders: number;
   seriousPerGame: number;
   wins: number;
@@ -55,6 +58,7 @@ export interface PieceStat {
   piece: PieceKind;
   inaccuracies: number;
   mistakes: number;
+  misses: number;
   blunders: number;
 }
 
@@ -100,7 +104,7 @@ export interface Insights {
 }
 
 export interface Weakness {
-  kind: 'blunder' | 'mistake' | 'inaccuracy';
+  kind: 'blunder' | 'miss' | 'mistake' | 'inaccuracy';
   phase: Phase;
   /** Opening family key concentrating those errors, if any. */
   opening: string | null;
@@ -140,7 +144,7 @@ function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>)
   return { list, withoutColor };
 }
 
-const isSerious = (c: MoveClass) => c === 'mistake' || c === 'blunder';
+const isSerious = (c: MoveClass) => SERIOUS_CLASSES.includes(c);
 
 export function computeInsights(
   games: StoredGame[],
@@ -154,7 +158,7 @@ export function computeInsights(
   const accs: number[] = [];
 
   const phase: Record<Phase, PhaseStat> = Object.fromEntries(
-    PHASES.map((p) => [p, { phase: p, moves: 0, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPer100: null }]),
+    PHASES.map((p) => [p, { phase: p, moves: 0, inaccuracies: 0, mistakes: 0, misses: 0, blunders: 0, seriousPer100: null }]),
   ) as Record<Phase, PhaseStat>;
   const openings = new Map<string, OpeningStat & { accSum: number; accN: number }>();
   const pieces = new Map<PieceKind, PieceStat>();
@@ -174,7 +178,7 @@ export function computeInsights(
     let o = openings.get(key);
     if (!o) {
       const name = key === UNKNOWN_OPENING_KEY ? msg(INSIGHT_TEXT, locale).unknownOpening : familyName(key, locale);
-      o = { key, name, games: 0, avgAccuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPerGame: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accN: 0 };
+      o = { key, name, games: 0, avgAccuracy: null, inaccuracies: 0, mistakes: 0, misses: 0, blunders: 0, seriousPerGame: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accN: 0 };
       openings.set(key, o);
     }
     o.games++;
@@ -191,7 +195,7 @@ export function computeInsights(
       const ph = phase[m.phase];
       let pc = pieces.get(m.piece);
       if (!pc) {
-        pc = { piece: m.piece, inaccuracies: 0, mistakes: 0, blunders: 0 };
+        pc = { piece: m.piece, inaccuracies: 0, mistakes: 0, misses: 0, blunders: 0 };
         pieces.set(m.piece, pc);
       }
       if (m.classification === 'inaccuracy') {
@@ -202,6 +206,10 @@ export function computeInsights(
         ph.mistakes++;
         o.mistakes++;
         pc.mistakes++;
+      } else if (m.classification === 'miss') {
+        ph.misses++;
+        o.misses++;
+        pc.misses++;
       } else if (m.classification === 'blunder') {
         ph.blunders++;
         o.blunders++;
@@ -230,20 +238,19 @@ export function computeInsights(
 
   for (const p of PHASES) {
     const s = phase[p];
-    s.seriousPer100 = s.moves > 0 ? ((s.mistakes + s.blunders) / s.moves) * 100 : null;
+    s.seriousPer100 = s.moves > 0 ? ((s.mistakes + s.misses + s.blunders) / s.moves) * 100 : null;
   }
 
   const byOpening: OpeningStat[] = [...openings.values()]
     .map(({ accSum, accN, ...o }) => ({
       ...o,
       avgAccuracy: accN > 0 ? accSum / accN : null,
-      seriousPerGame: (o.mistakes + o.blunders) / o.games,
+      seriousPerGame: (o.mistakes + o.misses + o.blunders) / o.games,
     }))
-    .sort((a, b) => b.mistakes + b.blunders - (a.mistakes + a.blunders) || b.games - a.games);
+    .sort((a, b) => b.mistakes + b.misses + b.blunders - (a.mistakes + a.misses + a.blunders) || b.games - a.games);
 
-  const byPiece = [...pieces.values()].sort(
-    (a, b) => b.blunders * 3 + b.mistakes * 2 + b.inaccuracies - (a.blunders * 3 + a.mistakes * 2 + a.inaccuracies),
-  );
+  const pieceScore = (p: PieceStat) => p.blunders * 3 + p.misses * 2.5 + p.mistakes * 2 + p.inaccuracies;
+  const byPiece = [...pieces.values()].sort((a, b) => pieceScore(b) - pieceScore(a));
 
   const motifStats: MotifStat[] = [...motifs.entries()]
     .map(([motif, v]) => ({ motif, count: v.count, games: v.games.size }))
@@ -304,7 +311,15 @@ export function weaknessText(w: Weakness, locale: Locale = getLocale()): string 
 function findWeakness(ins: Insights, list: UserGame[]): Weakness | null {
   if (ins.games === 0) return null;
   const kind: Weakness['kind'] | null =
-    ins.counts.blunder > 0 ? 'blunder' : ins.counts.mistake > 0 ? 'mistake' : ins.counts.inaccuracy > 0 ? 'inaccuracy' : null;
+    ins.counts.blunder > 0
+      ? 'blunder'
+      : ins.counts.miss > 0
+        ? 'miss'
+        : ins.counts.mistake > 0
+          ? 'mistake'
+          : ins.counts.inaccuracy > 0
+            ? 'inaccuracy'
+            : null;
   if (!kind) return null;
 
   // Phase with the most errors of that kind (ties → higher rate).

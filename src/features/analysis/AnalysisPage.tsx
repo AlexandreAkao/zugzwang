@@ -1,14 +1,31 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
-import { formatScore, getEngine, type AnalysisResult } from '../../engine/index.ts';
+import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
-import { currentFen, goTo, linePgn, newLine, parseInput, playMove, type MoveLine } from './line.ts';
+import { saveGame } from '../../lib/games.ts';
+import { analyzePositions } from '../review/analyze.ts';
+import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from '../review/labels.ts';
+import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
+import { loadProfile } from '../review/store.ts';
+import { ClassLegend } from '../review/ui.tsx';
+import { useBook } from '../review/useBook.ts';
+import {
+  BATCH_SETTINGS,
+  MIN_CLASSIFY_DEPTH,
+  classifyLine,
+  positionsToAnalyze,
+  rememberEval,
+  toPositionEval,
+  type EvalCache,
+  type LineMoveClass,
+} from './classify.ts';
+import { currentFen, goTo, linePgn, newLine, parseInput, playMove, reviewPgn, type MoveLine } from './line.ts';
 import { analysisMessages, type AnalysisMessages } from './messages.ts';
 
 /** Status line text, resolved at render time so it follows the current locale. */
@@ -36,6 +53,13 @@ export default function AnalysisPage() {
 function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const locale = useLocale();
   const m = useMessages(analysisMessages);
+  const l = useMessages(LABELS);
+  const navigate = useNavigate();
+  const book = useBook();
+  /** Engine results per position, for move classification (live analysis + batch). */
+  const [evals, setEvals] = useState<EvalCache>({});
+  const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
+  const batchRun = useRef<{ ctrl: AbortController; engine: ChessEngine } | null>(null);
   const [init] = useState(() => initialLine(params));
   const [line, setLine] = useState<MoveLine>(init.line);
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
@@ -67,11 +91,23 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     if (!engineOn) return;
     const ctrl = new AbortController();
     const engine = getEngine();
+    const remember = (res: AnalysisResult) => {
+      if (res.fen === fen && res.depth >= MIN_CLASSIFY_DEPTH) setEvals((c) => rememberEval(c, toPositionEval(res)));
+    };
     engine
-      .analyze(fen, { depth: ANALYSIS_DEPTH, multiPv: MULTI_PV, signal: ctrl.signal, onUpdate: setAnalysis })
+      .analyze(fen, {
+        depth: ANALYSIS_DEPTH,
+        multiPv: MULTI_PV,
+        signal: ctrl.signal,
+        onUpdate: (partial) => {
+          setAnalysis(partial);
+          remember(partial);
+        },
+      })
       .then((res) => {
         setAnalysis(res);
         setEngineError(null);
+        remember(res);
       })
       .catch((err: Error) => {
         if (err.name !== 'AbortError') setEngineError(err.message || '');
@@ -111,6 +147,96 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   }, [current, showArrows]);
 
   const lastPly = line.index > 0 ? line.plies[line.index - 1] : null;
+  const { startFen, plies, headers } = line;
+  const classes = useMemo(() => classifyLine({ startFen, plies, index: plies.length, headers }, evals, book), [startFen, plies, headers, evals, book]);
+  const lastClass = line.index > 0 ? classes[line.index - 1] : null;
+  const badge =
+    lastPly && lastClass
+      ? {
+          square: lastPly.to,
+          icon: CLASS_SYMBOL[lastClass.classification],
+          color: CLASS_COLOR[lastClass.classification],
+          label: l.classLabel[lastClass.classification],
+        }
+      : null;
+
+  const stopBatch = useCallback(() => {
+    const run = batchRun.current;
+    batchRun.current = null;
+    if (run) {
+      run.ctrl.abort();
+      run.engine.dispose();
+    }
+  }, []);
+  // Never leave a batch engine running after leaving the page.
+  useEffect(() => stopBatch, [stopBatch]);
+
+  /** "Classificar lances": quick batch analysis of every position of the line with a dedicated engine. */
+  function classifyAll() {
+    stopBatch();
+    const fens = positionsToAnalyze(line, evals);
+    if (fens.length === 0) {
+      setMessage({ text: (t) => t.classifyDone, tone: 'ok' });
+      return;
+    }
+    const ctrl = new AbortController();
+    const engine = createEngine();
+    const run = { ctrl, engine };
+    batchRun.current = run;
+    setBatch({ done: 0, total: fens.length });
+    setMessage(null);
+    analyzePositions(fens, engine, BATCH_SETTINGS, {
+      signal: ctrl.signal,
+      onProgress: (p) => {
+        if (batchRun.current !== run) return;
+        setBatch({ done: p.done, total: p.total });
+        setEvals((c) => rememberEval(c, p.position));
+      },
+    })
+      .then(() => {
+        if (batchRun.current === run) setMessage({ text: (t) => t.classifyDone, tone: 'ok' });
+      })
+      .catch((err: Error) => {
+        if (batchRun.current === run && err.name !== 'AbortError') {
+          const detail = err.message;
+          setMessage({ text: (t) => t.classifyError(detail), tone: 'error' });
+        }
+      })
+      .finally(() => {
+        if (batchRun.current === run) {
+          batchRun.current = null;
+          engine.dispose();
+        }
+        setBatch((b) => (batchRun.current ? b : null));
+      });
+  }
+
+  function cancelBatch() {
+    stopBatch();
+    setBatch(null);
+    setMessage({ text: (t) => t.classifyCancelled, tone: 'ok' });
+  }
+
+  /** "Revisar partida completa": save the line as a game and open its full review. */
+  function fullReview() {
+    try {
+      const pgn = reviewPgn(line);
+      const cand = candidateFromParsed(pgn, parseGame(pgn));
+      const game = saveGame({
+        pgn: cand.pgn,
+        white: cand.white,
+        black: cand.black,
+        result: cand.result,
+        playerColor: detectPlayerColor(cand.white, cand.black, loadProfile().usernames),
+        source: 'pgn',
+        playedAt: cand.playedAt,
+        opening: cand.opening,
+      });
+      navigate(`/revisao/partida/${game.id}`);
+    } catch {
+      setMessage({ text: (t) => t.invalidInput, tone: 'error' });
+    }
+  }
 
   function onMove(move: BoardMove): boolean {
     const next = playMove(line, move);
@@ -167,7 +293,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           <div className="flex gap-2">
             {engineOn && <EvalBar score={topScore} orientation={orientation} className="self-stretch" />}
             <div className="min-w-0 flex-1">
-              <Board fen={fen} orientation={orientation} onMove={onMove} arrows={arrows} lastMove={lastPly} />
+              <Board fen={fen} orientation={orientation} onMove={onMove} arrows={arrows} lastMove={lastPly} squareBadge={badge} />
             </div>
           </div>
           <div>
@@ -252,7 +378,55 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           </Card>
 
           <Card title={m.moves}>
-            <MoveList line={line} onSelect={(i) => setLine((l) => goTo(l, i))} />
+            {lastPly && lastClass && (
+              <p
+                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950"
+                style={{ backgroundColor: CLASS_COLOR[lastClass.classification] }}
+                data-testid="move-class"
+                title={l.classHelp[lastClass.classification]}
+              >
+                <span>{CLASS_SYMBOL[lastClass.classification]}</span>
+                <span>{l.classSentence[lastClass.classification](displaySan(lastPly.san))}</span>
+              </p>
+            )}
+            <MoveList line={line} classes={classes} onSelect={(i) => setLine((l) => goTo(l, i))} />
+            {line.plies.length > 0 && (
+              <div className="mt-3 border-t border-zinc-800 pt-3">
+                {batch ? (
+                  <div className="flex items-center gap-3">
+                    <Spinner className="h-4 w-4" />
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex justify-between text-xs text-zinc-400">
+                        <span>{m.classifying(Math.min(batch.done + 1, batch.total), batch.total)}</span>
+                        <span>{batch.total ? Math.round((batch.done / batch.total) * 100) : 0}%</span>
+                      </div>
+                      <div
+                        className="h-1.5 overflow-hidden rounded-full bg-zinc-800"
+                        role="progressbar"
+                        aria-valuenow={batch.total ? Math.round((batch.done / batch.total) * 100) : 0}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                      >
+                        <div className="h-full bg-accent-500 transition-[width]" style={{ width: `${batch.total ? (batch.done / batch.total) * 100 : 0}%` }} />
+                      </div>
+                    </div>
+                    <Button size="sm" variant="danger" onClick={cancelBatch}>
+                      {m.cancel}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" onClick={classifyAll} title={m.classifyHint}>
+                      {m.classify}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={fullReview} title={m.fullReviewHint}>
+                      {m.fullReview}
+                    </Button>
+                  </div>
+                )}
+                <ClassLegend />
+              </div>
+            )}
           </Card>
 
           <Card title={m.load}>
@@ -293,8 +467,17 @@ function NavButton({ label, onClick, disabled, children }: { label: string; onCl
   );
 }
 
-function MoveList({ line, onSelect }: { line: MoveLine; onSelect: (index: number) => void }) {
+function MoveList({
+  line,
+  classes,
+  onSelect,
+}: {
+  line: MoveLine;
+  classes: (LineMoveClass | null)[];
+  onSelect: (index: number) => void;
+}) {
   const m = useMessages(analysisMessages);
+  const l = useMessages(LABELS);
   if (line.plies.length === 0) return <p className="text-sm text-zinc-500">{m.makeAMove}</p>;
   const fenParts = line.startFen.split(' ');
   const blackFirst = fenParts[1] === 'b';
@@ -308,21 +491,28 @@ function MoveList({ line, onSelect }: { line: MoveLine; onSelect: (index: number
     else rows.push({ no, white: null, black: i });
   });
 
-  const cell = (i: number | null) =>
-    i === null ? (
-      <span className="px-2 text-zinc-600">…</span>
-    ) : (
+  const cell = (i: number | null) => {
+    if (i === null) return <span className="px-2 text-zinc-600">…</span>;
+    const cls = classes[i]?.classification;
+    return (
       <button
         type="button"
+        data-ply={i + 1}
         onClick={() => onSelect(i + 1)}
         className={cn(
-          'rounded px-2 py-0.5 text-left font-mono text-sm',
+          'flex items-center justify-between gap-1 rounded px-2 py-0.5 text-left font-mono text-sm',
           line.index === i + 1 ? 'bg-accent-500/20 text-accent-300' : 'text-zinc-200 hover:bg-zinc-800',
         )}
       >
-        {displaySan(line.plies[i].san)}
+        <span>{displaySan(line.plies[i].san)}</span>
+        {cls && cls !== 'good' && (
+          <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={l.classLabel[cls]} aria-label={l.classLabel[cls]} data-class={cls}>
+            {CLASS_SYMBOL[cls]}
+          </span>
+        )}
       </button>
     );
+  };
 
   return (
     <div className="max-h-64 overflow-y-auto">
