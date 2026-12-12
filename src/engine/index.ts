@@ -1,29 +1,20 @@
-// Checkpoint-1 stub: the Stockfish Web Worker implementation lands in checkpoint 2.
-// The public API below is final; code against it.
-import type { AnalysisResult, ChessEngine } from './types.ts';
+import { StockfishEngine } from './stockfish.ts';
+import type { ChessEngine } from './types.ts';
 
 export type * from './types.ts';
 export { winPercent } from './winPercent.ts';
+export { formatScore } from './format.ts';
+export { normalizeScore, parseInfoLine, parseBestMove, sideToMove } from './uci.ts';
 
-class StubEngine implements ChessEngine {
-  async ready(): Promise<void> {}
-  async analyze(fen: string): Promise<AnalysisResult> {
-    return { fen, depth: 0, bestMove: null, lines: [] };
-  }
-  async bestMove(): Promise<string | null> {
-    return null;
-  }
-  stop(): void {}
-  dispose(): void {}
-}
+let shared: StockfishEngine | null = null;
 
-let shared: ChessEngine | null = null;
-
+/** Shared app-wide engine (analysis board, play, opening hints). Do not dispose it. */
 export function getEngine(): ChessEngine {
-  shared ??= new StubEngine();
+  if (!shared || shared.isDisposed) shared = new StockfishEngine();
   return shared;
 }
 
+/** Dedicated engine instance (e.g. batch game review). The caller must dispose it. */
 export function createEngine(): ChessEngine {
-  return new StubEngine();
+  return new StockfishEngine();
 }
