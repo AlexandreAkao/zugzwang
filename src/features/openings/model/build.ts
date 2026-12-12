@@ -1,10 +1,15 @@
-import type { MoveNode } from './types.ts';
+import type { LocalizedText, MoveNode } from './types.ts';
 
-/** A move, optionally with a pt-BR comment. */
-export type Step = string | readonly [san: string, comment: string];
+/** Bilingual text for course data: `t('pt-BR text', 'English text')`. */
+export function t(pt: string, en: string): LocalizedText {
+  return { 'pt-BR': pt, en };
+}
+
+/** A move, optionally with a comment in pt-BR and English. */
+export type Step = string | readonly [san: string, pt: string, en: string];
 
 export interface VariationSpec {
-  name: string;
+  name: LocalizedText;
   weight: number;
   steps: readonly Step[];
   then: readonly VariationSpec[];
@@ -12,7 +17,7 @@ export interface VariationSpec {
 
 function toNode(step: Step): MoveNode {
   if (typeof step === 'string') return { san: step, children: [] };
-  return { san: step[0], comment: step[1], children: [] };
+  return { san: step[0], comment: t(step[1], step[2]), children: [] };
 }
 
 function chain(steps: readonly Step[], then: readonly VariationSpec[]): MoveNode {
@@ -40,7 +45,7 @@ export function line(steps: readonly Step[], then: readonly VariationSpec[] = []
  * the variation its name; following steps alternate user/opponent moves.
  */
 export function v(
-  name: string,
+  name: LocalizedText,
   weight: number,
   steps: readonly Step[],
   then: readonly VariationSpec[] = [],

@@ -1,207 +1,288 @@
-import { line, v } from '../model/build.ts';
+import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const jogoAberto: Opening = {
   id: 'jogo-aberto',
-  name: 'Defesa com 1...e5 (Jogo Aberto)',
-  englishName: 'Open Games (1...e5)',
+  name: t('Defesa com 1...e5 (Jogo Aberto)', 'Open Games (1...e5)'),
   eco: 'C20–C99',
   side: 'black',
-  description:
+  description: t(
     'A resposta mais clássica a 1.e4: disputar o centro de imediato com 1...e5. Aqui você aprende o que fazer contra cada ataque das brancas: Italiana, Evans, Espanhola, Escocesa, Quatro Cavalos, Vienense, Gambito do Rei, Jogo do Centro e Dinamarquês.',
+    "The most classical answer to 1.e4: fight for the center right away with 1...e5. Here you learn what to do against each of White's attacks: the Italian, the Evans Gambit, the Ruy Lopez, the Scotch, the Four Knights, the Vienna, the King's Gambit, the Center Game and the Danish Gambit.",
+  ),
   ideas: [
-    'Desenvolva rápido e roque cedo: em jogos abertos o tempo vale muito.',
-    'Defenda e5 com peças (...Nc6) e conteste o centro com ...d5 quando possível.',
-    'Contra gambitos, devolver o peão para completar o desenvolvimento costuma ser a melhor defesa.',
-    'Cuidado com f7: é o alvo preferido das brancas nas primeiras jogadas.',
+    t(
+      'Desenvolva rápido e roque cedo: em jogos abertos o tempo vale muito.',
+      'Develop quickly and castle early: in open games, every tempo counts.',
+    ),
+    t(
+      'Defenda e5 com peças (...Nc6) e conteste o centro com ...d5 quando possível.',
+      'Defend e5 with pieces (...Nc6) and challenge the center with ...d5 whenever you can.',
+    ),
+    t(
+      'Contra gambitos, devolver o peão para completar o desenvolvimento costuma ser a melhor defesa.',
+      'Against gambits, giving the pawn back to complete your development is often the best defense.',
+    ),
+    t(
+      'Cuidado com f7: é o alvo preferido das brancas nas primeiras jogadas.',
+      "Watch out for f7: it is White's favorite target in the first few moves.",
+    ),
   ],
   traps: [
     {
-      name: 'Armadilha de Blackburne (para as pretas)',
-      description:
+      name: t('Armadilha de Blackburne (para as pretas)', 'Blackburne Shilling Trap (for Black)'),
+      description: t(
         'Contra a Italiana, 3...Nd4!? provoca 4.Nxe5? Qg5! — se 5.Nxf7?? Qxg2 6.Rf1 Qxe4+ 7.Be2 Nf3# é mate.',
+        'Against the Italian, 3...Nd4!? invites 4.Nxe5? Qg5! — and if 5.Nxf7?? Qxg2 6.Rf1 Qxe4+ 7.Be2 Nf3# is mate.',
+      ),
       moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nd4', 'Nxe5', 'Qg5', 'Nxf7', 'Qxg2', 'Rf1', 'Qxe4+', 'Be2', 'Nf3#'],
     },
     {
-      name: 'Fried Liver (cuidado!)',
-      description:
+      name: t('Fried Liver (cuidado!)', 'Fried Liver Attack (watch out!)'),
+      description: t(
         'Na Dois Cavalos, recapturar 5...Nxd5? permite 6.Nxf7! com ataque fortíssimo. Por isso este repertório usa 3...Bc5 contra a Italiana.',
+        'In the Two Knights Defense, recapturing 5...Nxd5? allows 6.Nxf7! with a ferocious attack. That is why this repertoire meets the Italian with 3...Bc5.',
+      ),
       moves: ['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Nf6', 'Ng5', 'd5', 'exd5', 'Nxd5', 'Nxf7', 'Kxf7', 'Qf3+'],
     },
   ],
   tree: line(
     [
-      ['e4', '1.e4.'],
-      ['e5', 'Resposta clássica e simétrica: disputa o centro e libera o bispo de f8 e a dama.'],
+      ['e4', '1.e4.', '1.e4.'],
+      [
+        'e5',
+        'Resposta clássica e simétrica: disputa o centro e libera o bispo de f8 e a dama.',
+        'The classical, symmetrical reply: it fights for the center and frees the f8-bishop and the queen.',
+      ],
     ],
     [
       v(
-        'Com 2.Nf3',
+        t('Com 2.Nf3', 'With 2.Nf3'),
         75,
         [
-          ['Nf3', 'Ataca e5.'],
-          ['Nc6', 'Defende e5 desenvolvendo uma peça.'],
+          ['Nf3', 'Ataca e5.', 'Attacks e5.'],
+          ['Nc6', 'Defende e5 desenvolvendo uma peça.', 'Defends e5 while developing a piece.'],
         ],
         [
           v(
-            'Italiana (3.Bc4)',
+            t('Italiana (3.Bc4)', 'Italian (3.Bc4)'),
             35,
             [
-              ['Bc4', 'O bispo mira f7.'],
-              ['Bc5', 'Giuoco Piano: o bispo mira f2.'],
+              ['Bc4', 'O bispo mira f7.', 'The bishop eyes f7.'],
+              ['Bc5', 'Giuoco Piano: o bispo mira f2.', 'The Giuoco Piano: the bishop eyes f2.'],
             ],
             [
-              v('Giuoco Piano (4.c3)', 70, [
-                ['c3', 'Prepara d4.'],
-                ['Nf6', 'Contra-ataca e4 imediatamente.'],
+              v(t('Giuoco Piano (4.c3)', 'Giuoco Piano (4.c3)'), 70, [
+                ['c3', 'Prepara d4.', 'Prepares d4.'],
+                ['Nf6', 'Contra-ataca e4 imediatamente.', 'Counterattacks e4 immediately.'],
                 'd3',
-                ['d6', 'Sólido.'],
+                ['d6', 'Sólido.', 'Solid.'],
                 'O-O',
                 'O-O',
                 'Re1',
-                ['a6', 'Abre a casa a7 para o bispo.'],
+                ['a6', 'Abre a casa a7 para o bispo.', 'Makes room on a7 for the bishop.'],
                 'Bb3',
-                ['Ba7', 'O bispo fica seguro e continua mirando f2. Plano: ...Ne7–g6, ...c6 e ...d5.'],
+                [
+                  'Ba7',
+                  'O bispo fica seguro e continua mirando f2. Plano: ...Ne7–g6, ...c6 e ...d5.',
+                  'The bishop is safe and keeps eyeing f2. Plan: ...Ne7–g6, ...c6 and ...d5.',
+                ],
               ]),
-              v('Gambito Evans (4.b4)', 30, [
-                ['b4', 'Gambito Evans: um peão por um centro rápido com c3 e d4.'],
-                ['Bxb4', 'Aceite.'],
+              v(t('Gambito Evans (4.b4)', 'Evans Gambit (4.b4)'), 30, [
+                [
+                  'b4',
+                  'Gambito Evans: um peão por um centro rápido com c3 e d4.',
+                  'The Evans Gambit: a pawn for a quick center with c3 and d4.',
+                ],
+                ['Bxb4', 'Aceite.', 'Accept the gambit.'],
                 'c3',
-                ['Ba5', 'Mantém a pressão sobre c3.'],
+                ['Ba5', 'Mantém a pressão sobre c3.', 'Keeps the pressure on c3.'],
                 'd4',
-                ['d6', 'Defesa sólida: segura e5.'],
+                ['d6', 'Defesa sólida: segura e5.', 'A solid defense: holds e5.'],
                 'Qb3',
-                ['Qd7', 'Defende f7.'],
+                ['Qd7', 'Defende f7.', 'Defends f7.'],
                 'dxe5',
-                ['Bb6', 'O bispo recua para uma diagonal segura; as pretas consolidam e devolvem o peão no momento certo.'],
+                [
+                  'Bb6',
+                  'O bispo recua para uma diagonal segura; as pretas consolidam e devolvem o peão no momento certo.',
+                  'The bishop retreats to a safe diagonal; Black consolidates and returns the pawn at the right moment.',
+                ],
               ]),
             ],
           ),
           v(
-            'Espanhola (3.Bb5)',
+            t('Espanhola (3.Bb5)', 'Ruy Lopez (3.Bb5)'),
             35,
             [
-              ['Bb5', 'Pressiona o defensor de e5.'],
-              ['a6', 'Defesa Morphy: pergunta ao bispo.'],
+              ['Bb5', 'Pressiona o defensor de e5.', 'Pressures the defender of e5.'],
+              ['a6', 'Defesa Morphy: pergunta ao bispo.', 'The Morphy Defense: puts the question to the bishop.'],
             ],
             [
-              v('Espanhola Fechada (4.Ba4)', 70, [
+              v(t('Espanhola Fechada (4.Ba4)', 'Closed Ruy Lopez (4.Ba4)'), 70, [
                 'Ba4',
                 'Nf6',
                 'O-O',
-                ['Be7', 'Espanhola Fechada.'],
+                ['Be7', 'Espanhola Fechada.', 'The Closed Ruy Lopez.'],
                 'Re1',
-                ['b5', 'Livra-se da pressão sobre c6.'],
+                ['b5', 'Livra-se da pressão sobre c6.', 'Shakes off the pressure on c6.'],
                 'Bb3',
                 'd6',
                 'c3',
-                ['O-O', 'Plano: ...Na5 trocando o bispo, ...c5 e ...Bb7 ou ...Bg4.'],
+                [
+                  'O-O',
+                  'Plano: ...Na5 trocando o bispo, ...c5 e ...Bb7 ou ...Bg4.',
+                  'Plan: ...Na5 to trade off the bishop, then ...c5 and ...Bb7 or ...Bg4.',
+                ],
               ]),
-              v('Variante da Troca (4.Bxc6)', 30, [
-                ['Bxc6', 'Troca: as brancas ficam com melhor estrutura para o final.'],
-                ['dxc6', 'Recapture rumo ao centro: o par de bispos compensa.'],
+              v(t('Variante da Troca (4.Bxc6)', 'Exchange Variation (4.Bxc6)'), 30, [
+                [
+                  'Bxc6',
+                  'Troca: as brancas ficam com melhor estrutura para o final.',
+                  'The Exchange: White gets the better pawn structure for the endgame.',
+                ],
+                [
+                  'dxc6',
+                  'Recapture com o peão d para abrir linhas para os bispos: o par de bispos compensa.',
+                  'Recapture with the d-pawn to open lines for your bishops: the bishop pair compensates.',
+                ],
                 'O-O',
-                ['f6', 'Defende e5 com firmeza.'],
+                ['f6', 'Defende e5 com firmeza.', 'Defends e5 firmly.'],
                 'd4',
                 'exd4',
                 'Nxd4',
-                ['c5', 'Expulsa o cavalo.'],
+                ['c5', 'Expulsa o cavalo.', 'Kicks the knight away.'],
                 'Nb3',
-                ['Qxd1', 'Troca de damas: o par de bispos dá às pretas um final confortável.'],
+                [
+                  'Qxd1',
+                  'Troca de damas: o par de bispos dá às pretas um final confortável.',
+                  'Queens come off: the bishop pair gives Black a comfortable endgame.',
+                ],
               ]),
             ],
           ),
           v(
-            'Escocesa (3.d4)',
+            t('Escocesa (3.d4)', 'Scotch (3.d4)'),
             20,
             [
-              ['d4', 'Abre o centro imediatamente.'],
-              ['exd4', 'Necessário.'],
+              ['d4', 'Abre o centro imediatamente.', 'Opens the center immediately.'],
+              ['exd4', 'Necessário.', 'Necessary.'],
               'Nxd4',
-              ['Nf6', 'Ataca e4.'],
+              ['Nf6', 'Ataca e4.', 'Attacks e4.'],
             ],
             [
-              v('Mieses (5.Nxc6)', 55, [
+              v(t('Mieses (5.Nxc6)', 'Mieses (5.Nxc6)'), 55, [
                 'Nxc6',
-                ['bxc6', 'Recapture rumo ao centro.'],
+                ['bxc6', 'Recapture rumo ao centro.', 'Recapture toward the center.'],
                 'e5',
-                ['Qe7', 'Crava o peão de e5.'],
+                ['Qe7', 'Crava o peão de e5.', 'Pins the e5-pawn.'],
                 'Qe2',
                 'Nd5',
                 'c4',
-                ['Ba6', 'Pressiona c4; o cavalo de d5 pode voltar a b6.'],
+                [
+                  'Ba6',
+                  'Pressiona c4; o cavalo de d5 pode voltar a b6.',
+                  'Pressures c4; the d5-knight can drop back to b6.',
+                ],
               ]),
-              v('Quatro Cavalos Escocesa (5.Nc3)', 45, [
+              v(t('Quatro Cavalos Escocesa (5.Nc3)', 'Scotch Four Knights (5.Nc3)'), 45, [
                 'Nc3',
-                ['Bb4', 'Crava o cavalo e pressiona e4.'],
+                ['Bb4', 'Crava o cavalo e pressiona e4.', 'Pins the knight and pressures e4.'],
                 'Nxc6',
                 'bxc6',
                 'Bd3',
-                ['d5', 'Ruptura central libertadora.'],
+                ['d5', 'Ruptura central libertadora.', 'A liberating central break.'],
                 'exd5',
-                ['cxd5', 'Centro sólido; com ...O-O e ...c6, igualdade confortável.'],
+                [
+                  'cxd5',
+                  'Centro sólido; com ...O-O e ...c6, igualdade confortável.',
+                  'A solid center; after ...O-O and ...c6, comfortable equality.',
+                ],
               ]),
             ],
           ),
-          v('Quatro Cavalos (3.Nc3)', 10, [
+          v(t('Quatro Cavalos (3.Nc3)', 'Four Knights (3.Nc3)'), 10, [
             'Nc3',
             'Nf6',
             'Bb5',
-            ['Bb4', 'Simétrico.'],
+            ['Bb4', 'Simétrico.', 'Symmetrical.'],
             'O-O',
             'O-O',
             'd3',
             'd6',
             'Bg5',
-            ['Bxc3', 'Antes que Nd5 fique forte.'],
+            ['Bxc3', 'Antes que Nd5 fique forte.', 'Before Nd5 becomes strong.'],
             'bxc3',
-            ['Qe7', 'A manobra de Metger: ...Nd8–e6 para expulsar o bispo de g5.'],
+            [
+              'Qe7',
+              'A manobra de Metger: ...Nd8–e6 para expulsar o bispo de g5.',
+              'The Metger maneuver: ...Nd8–e6 to drive away the g5-bishop.',
+            ],
           ]),
         ],
       ),
       v(
-        'Vienense (2.Nc3)',
+        t('Vienense (2.Nc3)', 'Vienna (2.Nc3)'),
         10,
         [
-          ['Nc3', 'A Vienense: prepara f4.'],
+          ['Nc3', 'A Vienense: prepara f4.', 'The Vienna: prepares f4.'],
           'Nf6',
         ],
         [
-          v('Gambito Vienense (3.f4)', 50, [
-            ['f4', 'Gambito Vienense.'],
-            ['d5', 'A resposta mais forte: contra-ataque central.'],
+          v(t('Gambito Vienense (3.f4)', 'Vienna Gambit (3.f4)'), 50, [
+            ['f4', 'Gambito Vienense.', 'The Vienna Gambit.'],
+            ['d5', 'A resposta mais forte: contra-ataque central.', 'The strongest reply: a central counterattack.'],
             'fxe5',
-            ['Nxe4', 'Cavalo centralizado.'],
+            ['Nxe4', 'Cavalo centralizado.', 'A centralized knight.'],
             'Nf3',
             'Be7',
             'd4',
             'O-O',
             'Bd3',
-            ['f5', 'Reforça o cavalo de e4.'],
+            ['f5', 'Reforça o cavalo de e4.', 'Supports the e4-knight.'],
             'exf6',
-            ['Bxf6', 'As peças pretas estão ativas; ...Nc6 e ...Re8 a seguir.'],
+            [
+              'Bxf6',
+              'As peças pretas estão ativas; ...Nc6 e ...Re8 a seguir.',
+              "Black's pieces are active; ...Nc6 and ...Re8 come next.",
+            ],
           ]),
-          v('Com 3.Bc4', 50, [
-            ['Bc4', 'O bispo mira f7.'],
-            ['Nxe4', 'O truque do garfo: se 4.Nxe4, ...d5 recupera a peça.'],
-            ['Qh5', 'Ameaça Qxf7#.'],
-            ['Nd6', 'Defende f7.'],
+          v(t('Com 3.Bc4', 'With 3.Bc4'), 50, [
+            ['Bc4', 'O bispo mira f7.', 'The bishop eyes f7.'],
+            [
+              'Nxe4',
+              'O truque do garfo: se 4.Nxe4, ...d5 recupera a peça.',
+              'The fork trick: if 4.Nxe4, ...d5 regains the piece.',
+            ],
+            ['Qh5', 'Ameaça Qxf7#.', 'Threatens Qxf7#.'],
+            ['Nd6', 'Defende f7.', 'Defends f7.'],
             'Bb3',
-            ['Nc6', 'A afiada variante "Frankenstein-Drácula". (Mais calmo: 5...Be7.)'],
+            [
+              'Nc6',
+              'A afiada variante "Frankenstein-Drácula". (Mais calmo: 5...Be7.)',
+              'The sharp "Frankenstein-Dracula" Variation. (Calmer: 5...Be7.)',
+            ],
             'Nb5',
             'g6',
             'Qf3',
             'f5',
             'Qd5',
-            ['Qe7', 'Se 9.Nxc7+ Kd8 10.Nxa8 b6, as pretas sacrificam a torre e prendem o cavalo de a8, com ataque.'],
+            [
+              'Qe7',
+              'Se 9.Nxc7+ Kd8 10.Nxa8 b6, as pretas sacrificam a torre e prendem o cavalo de a8, com ataque.',
+              'After 9.Nxc7+ Kd8 10.Nxa8 b6, Black gives up the rook but traps the knight on a8, with an attack.',
+            ],
           ]),
         ],
       ),
-      v('Gambito do Rei (2.f4)', 8, [
-        ['f4', 'O romântico Gambito do Rei.'],
-        ['exf4', 'Aceite.'],
+      v(t('Gambito do Rei (2.f4)', "King's Gambit (2.f4)"), 8, [
+        ['f4', 'O romântico Gambito do Rei.', "The romantic King's Gambit."],
+        ['exf4', 'Aceite.', 'Accept the gambit.'],
         'Nf3',
-        ['d5', 'Defesa Moderna: devolve material para se desenvolver rápido.'],
+        [
+          'd5',
+          'Defesa Moderna: devolve material para se desenvolver rápido.',
+          'The Modern Defense: returns material to develop quickly.',
+        ],
         'exd5',
         'Nf6',
         'Bb5+',
@@ -209,21 +290,21 @@ export const jogoAberto: Opening = {
         'dxc6',
         'bxc6',
         'Bc4',
-        ['Nd5', 'Cavalo forte no centro, defendendo f4.'],
+        ['Nd5', 'Cavalo forte no centro, defendendo f4.', 'A strong central knight, defending f4.'],
         'O-O',
-        ['Bd6', 'Desenvolvimento rápido; o peão de f4 segue firme.'],
+        ['Bd6', 'Desenvolvimento rápido; o peão de f4 segue firme.', 'Rapid development; the f4-pawn holds firm.'],
       ]),
       v(
-        'Centro e Dinamarquês (2.d4)',
+        t('Centro e Dinamarquês (2.d4)', 'Center Game and Danish (2.d4)'),
         7,
         [
           'd4',
-          ['exd4', 'Capture.'],
+          ['exd4', 'Capture.', 'Take the pawn.'],
         ],
         [
-          v('Jogo do Centro (3.Qxd4)', 50, [
-            ['Qxd4', 'A dama sai cedo...'],
-            ['Nc6', '...e as pretas ganham tempo atacando-a.'],
+          v(t('Jogo do Centro (3.Qxd4)', 'Center Game (3.Qxd4)'), 50, [
+            ['Qxd4', 'A dama sai cedo...', 'The queen comes out early...'],
+            ['Nc6', '...e as pretas ganham tempo atacando-a.', '...and Black gains time by attacking it.'],
             'Qe3',
             'Nf6',
             'Nc3',
@@ -231,11 +312,15 @@ export const jogoAberto: Opening = {
             'Bd2',
             'O-O',
             'O-O-O',
-            ['Re8', 'Pressão sobre e4: as pretas estão mais desenvolvidas.'],
+            ['Re8', 'Pressão sobre e4: as pretas estão mais desenvolvidas.', 'Pressure on e4: Black is better developed.'],
           ]),
-          v('Gambito Dinamarquês (3.c3)', 50, [
-            ['c3', 'Gambito Dinamarquês.'],
-            ['d5', 'Recusa devolvendo o peão: a forma mais simples.'],
+          v(t('Gambito Dinamarquês (3.c3)', 'Danish Gambit (3.c3)'), 50, [
+            ['c3', 'Gambito Dinamarquês.', 'The Danish Gambit.'],
+            [
+              'd5',
+              'Recusa devolvendo o peão: a forma mais simples.',
+              'Decline it by returning the pawn: the simplest approach.',
+            ],
             'exd5',
             'Qxd5',
             'cxd4',
@@ -245,7 +330,11 @@ export const jogoAberto: Opening = {
             'Be2',
             'Bb4+',
             'Nc3',
-            ['Bxf3', 'Pressão sobre d4; as pretas jogam contra o peão isolado.'],
+            [
+              'Bxf3',
+              'Pressão sobre d4; as pretas jogam contra o peão isolado.',
+              'Pressure on d4; Black plays against the isolated pawn.',
+            ],
           ]),
         ],
       ),

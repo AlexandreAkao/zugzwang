@@ -1,3 +1,5 @@
+import { formatDate, getLocale, msg, type Locale } from '../../../i18n/index.ts';
+import { formatMessages } from '../messages.ts';
 import { addDays, isDue, type LineProgress } from './srs.ts';
 
 export type LineStatus = 'nova' | 'aprendendo' | 'revisar' | 'em-dia';
@@ -8,34 +10,40 @@ export function lineStatus(progress: LineProgress | undefined, today: string): L
   return 'em-dia';
 }
 
-export const STATUS_LABEL: Record<LineStatus, string> = {
-  nova: 'Nova',
-  aprendendo: 'Aprendendo',
-  revisar: 'Revisar hoje',
-  'em-dia': 'Em dia',
-};
-
-function shortDate(iso: string): string {
-  const [, m, d] = iso.split('-');
-  return `${d}/${m}`;
+/** Localized label for a line status. */
+export function statusLabel(status: LineStatus, locale: Locale = getLocale()): string {
+  return msg(formatMessages, locale).status[status];
 }
 
-/** Human pt-BR description of a review date relative to today. */
-export function formatDue(due: string, today: string): string {
-  if (due <= today) return 'hoje';
-  if (due === addDays(today, 1)) return 'amanhã';
+/** Short calendar date for an ISO day ("19/12" in pt-BR, "Dec 19" in English). */
+export function shortDate(iso: string, locale: Locale = getLocale()): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  // Built from local parts so the day never shifts with the time zone.
+  const date = new Date(y, m - 1, d);
+  return locale === 'pt-BR'
+    ? formatDate(date, { day: '2-digit', month: '2-digit' }, locale)
+    : formatDate(date, { month: 'short', day: 'numeric' }, locale);
+}
+
+/** Human description of a review date relative to today. */
+export function formatDue(due: string, today: string, locale: Locale = getLocale()): string {
+  const m = msg(formatMessages, locale);
+  if (due <= today) return m.today;
+  if (due === addDays(today, 1)) return m.tomorrow;
   for (let days = 2; days <= 60; days++) {
-    if (addDays(today, days) === due) return `em ${days} dias (${shortDate(due)})`;
+    if (addDays(today, days) === due) return m.inDays(days, shortDate(due, locale));
   }
-  return shortDate(due);
+  return shortDate(due, locale);
 }
 
-export function boxLabel(box: number): string {
-  return box === 0 ? 'Aprendendo' : `Nível ${box}`;
+export function boxLabel(box: number, locale: Locale = getLocale()): string {
+  const m = msg(formatMessages, locale);
+  return box === 0 ? m.learning : m.level(box);
 }
 
-export function sideLabel(side: 'white' | 'black'): string {
-  return side === 'white' ? 'Brancas' : 'Pretas';
+export function sideLabel(side: 'white' | 'black', locale: Locale = getLocale()): string {
+  const m = msg(formatMessages, locale);
+  return side === 'white' ? m.white : m.black;
 }
 
 /** Lowercase, accent-free text for searching. */

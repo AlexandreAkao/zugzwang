@@ -15,7 +15,7 @@ describe('figurine display helpers', () => {
   });
 
   it('labels variation nodes for display while keeping canonical labels in data', () => {
-    const giuoco = flattenVariations(getVariationTree(italiana)).find(({ node }) => node.name === 'Giuoco Piano')!.node;
+    const giuoco = flattenVariations(getVariationTree(italiana)).find(({ node }) => node.name['pt-BR'] === 'Giuoco Piano')!.node;
     expect(giuoco.label).toBe('3...Bc5');
     expect(dVariationLabel(italiana, giuoco)).toBe('3...♗c5');
   });
@@ -30,5 +30,11 @@ describe('figurine display helpers', () => {
     expect(dText('7.Ke2 fxg1=N+! e Bxh7+ grego')).toBe('7.♔e2 fxg1=♘+! e ♗xh7+ grego');
     expect(dText('Roque O-O-O, ECO B20–B99, Nível 3, Rei e Bispo.')).toBe('Roque O-O-O, ECO B20–B99, Nível 3, Rei e Bispo.');
     expect(dText(dText('Nf3'))).toBe('♘f3');
+  });
+
+  it('picks the requested language of bilingual text', () => {
+    const text = { 'pt-BR': 'Ameaça Nxf7.', en: 'Threatens Nxf7.' };
+    expect(dText(text)).toBe('Ameaça ♘xf7.');
+    expect(dText(text, 'en')).toBe('Threatens ♘xf7.');
   });
 });

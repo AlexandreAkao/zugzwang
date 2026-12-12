@@ -1,10 +1,13 @@
 import { Link } from 'react-router-dom';
+import { useLocale, useMessages, type LocalizedText } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
-import { STATUS_LABEL, sideLabel, type LineStatus } from '../model/format.ts';
+import { openingsMessages } from '../messages.ts';
+import { sideLabel, statusLabel, type LineStatus } from '../model/format.ts';
 import type { Side } from '../model/types.ts';
 import { dText } from './notation.ts';
 
 export function ProgressBar({ value, total, className, label }: { value: number; total: number; className?: string; label?: string }) {
+  const m = useMessages(openingsMessages).common;
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
   return (
     <div className={cn('w-full', className)}>
@@ -14,7 +17,7 @@ export function ProgressBar({ value, total, className, label }: { value: number;
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={value}
-        aria-label={label ?? 'Progresso'}
+        aria-label={label ?? m.progress}
       >
         <div className="h-full rounded-full bg-accent-500 transition-all" style={{ width: `${pct}%` }} />
       </div>
@@ -23,6 +26,7 @@ export function ProgressBar({ value, total, className, label }: { value: number;
 }
 
 export function SideBadge({ side }: { side: Side }) {
+  const locale = useLocale();
   return (
     <span
       className={cn(
@@ -31,7 +35,7 @@ export function SideBadge({ side }: { side: Side }) {
       )}
     >
       <span aria-hidden>{side === 'white' ? '♔' : '♚'}</span>
-      {sideLabel(side)}
+      {sideLabel(side, locale)}
     </span>
   );
 }
@@ -44,13 +48,17 @@ const STATUS_STYLE: Record<LineStatus, string> = {
 };
 
 export function StatusBadge({ status }: { status: LineStatus }) {
-  return <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>;
+  const locale = useLocale();
+  return (
+    <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', STATUS_STYLE[status])}>{statusLabel(status, locale)}</span>
+  );
 }
 
 export function AnalyzeLink({ fen, className }: { fen: string; className?: string }) {
+  const m = useMessages(openingsMessages).common;
   return (
     <Link to={`/analise?fen=${encodeURIComponent(fen)}`} className={cn('text-sm text-accent-400 hover:underline', className)}>
-      Analisar no tabuleiro ↗
+      {m.analyze}
     </Link>
   );
 }
@@ -63,7 +71,16 @@ export function BackLink({ to, children }: { to: string; children: React.ReactNo
   );
 }
 
-export function CommentBox({ title, text, tone = 'neutral' }: { title: string; text: string; tone?: 'neutral' | 'good' | 'bad' | 'info' }) {
+export function CommentBox({
+  title,
+  text,
+  tone = 'neutral',
+}: {
+  title: string;
+  text: LocalizedText | string;
+  tone?: 'neutral' | 'good' | 'bad' | 'info';
+}) {
+  const locale = useLocale();
   const tones = {
     neutral: 'border-zinc-800 bg-zinc-900/60',
     good: 'border-accent-500/40 bg-accent-500/10',
@@ -73,7 +90,7 @@ export function CommentBox({ title, text, tone = 'neutral' }: { title: string; t
   return (
     <div className={cn('rounded-lg border p-3 text-sm', tones[tone])}>
       <p className="mb-1 text-xs font-semibold text-zinc-400">{title}</p>
-      <p className="leading-relaxed text-zinc-200">{dText(text)}</p>
+      <p className="leading-relaxed text-zinc-200">{dText(text, locale)}</p>
     </div>
   );
 }
