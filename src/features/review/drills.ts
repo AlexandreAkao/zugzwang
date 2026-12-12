@@ -1,0 +1,193 @@
+import type { ChessEngine } from '../../engine/types';
+import type { StoredGame } from '../../lib/games';
+import { loadJSON, saveJSON } from '../../lib/storage';
+import { GOOD_MOVE_WINDOW, terminalOf } from './analyze';
+import { positionWinFor, sameMove } from './classify';
+import { KEYS } from './store';
+import type { Color, MoveClass, Motif, Phase, ReviewIndexEntry } from './types';
+import type { Score } from '../../engine/types';
+
+/**
+ * "Treinar meus erros": every Erro/Blunder (or missed/allowed mate) the user
+ * made becomes a "find the best move" puzzle, scheduled with a Leitner system.
+ */
+
+export interface Puzzle {
+  id: string;
+  gameId: string;
+  ply: number;
+  moveNumber: number;
+  fen: string;
+  color: Color;
+  playedSan: string;
+  playedUci: string;
+  bestMove: string;
+  bestSan: string | null;
+  solutionSan: string[];
+  goodMoves: string[];
+  classification: MoveClass;
+  winLoss: number;
+  winBefore: number;
+  evalBefore: Score;
+  phase: Phase;
+  motifs: Motif[];
+  opponent: string;
+  opening: string | null;
+}
+
+export interface DrillState {
+  box: number;
+  due: string;
+  attempts: number;
+  successes: number;
+  lastResult: 'pass' | 'fail' | null;
+  lastSeen: string | null;
+}
+
+/** Days until the next review for each Leitner box (box 0 = again today). */
+export const BOX_INTERVAL_DAYS = [0, 1, 3, 7, 16, 35];
+export const MASTERED_BOX = 4;
+const DAY = 24 * 60 * 60 * 1000;
+
+export function puzzleId(gameId: string, ply: number): string {
+  return `${gameId}:${ply}`;
+}
+
+/** Build puzzles from the user's serious mistakes in reviewed games. */
+export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIndexEntry>): Puzzle[] {
+  const out: Puzzle[] = [];
+  for (const g of games) {
+    const entry = index[g.id];
+    if (!entry || !g.playerColor) continue;
+    for (const m of entry.mistakes) {
+      if (m.color !== g.playerColor || !m.bestMove) continue;
+      const serious = m.classification === 'mistake' || m.classification === 'blunder' || m.missedMate !== null;
+      if (!serious) continue;
+      out.push({
+        id: puzzleId(g.id, m.ply),
+        gameId: g.id,
+        ply: m.ply,
+        moveNumber: m.moveNumber,
+        fen: m.fenBefore,
+        color: m.color,
+        playedSan: m.san,
+        playedUci: m.uci,
+        bestMove: m.bestMove,
+        bestSan: m.bestSan,
+        solutionSan: m.bestLineSan,
+        goodMoves: m.goodMoves.length ? m.goodMoves : [m.bestMove],
+        classification: m.classification,
+        winLoss: m.winLoss,
+        winBefore: m.winBefore,
+        evalBefore: m.evalBefore,
+        phase: m.phase,
+        motifs: m.motifs,
+        opponent: g.playerColor === 'white' ? g.black : g.white,
+        opening: g.opening ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+export function loadDrillStates(): Record<string, DrillState> {
+  const s = loadJSON<Record<string, DrillState>>(KEYS.drills, {});
+  return s && typeof s === 'object' ? s : {};
+}
+
+export function saveDrillStates(states: Record<string, DrillState>): void {
+  saveJSON(KEYS.drills, states);
+}
+
+/** Leitner update: pass → next box, fail → back to box 0 (due again today). */
+export function gradeDrill(prev: DrillState | undefined, correct: boolean, now: Date = new Date()): DrillState {
+  const box = correct ? Math.min((prev?.box ?? 0) + 1, BOX_INTERVAL_DAYS.length - 1) : 0;
+  const due = new Date(now.getTime() + BOX_INTERVAL_DAYS[box] * DAY).toISOString();
+  return {
+    box,
+    due,
+    attempts: (prev?.attempts ?? 0) + 1,
+    successes: (prev?.successes ?? 0) + (correct ? 1 : 0),
+    lastResult: correct ? 'pass' : 'fail',
+    lastSeen: now.toISOString(),
+  };
+}
+
+export function recordDrillResult(id: string, correct: boolean, now: Date = new Date()): DrillState {
+  const states = loadDrillStates();
+  const next = gradeDrill(states[id], correct, now);
+  states[id] = next;
+  saveDrillStates(states);
+  return next;
+}
+
+export function isDue(state: DrillState | undefined, now: Date = new Date()): boolean {
+  return !state || new Date(state.due).getTime() <= now.getTime();
+}
+
+/** Due puzzles: failed ones first, then new ones (biggest blunders first), then scheduled. */
+export function duePuzzles(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): Puzzle[] {
+  const rank = (p: Puzzle) => {
+    const s = states[p.id];
+    if (!s) return 1;
+    if (s.lastResult === 'fail') return 0;
+    return 2;
+  };
+  return puzzles
+    .filter((p) => isDue(states[p.id], now))
+    .sort((a, b) => rank(a) - rank(b) || b.winLoss - a.winLoss);
+}
+
+export interface DrillStats {
+  total: number;
+  due: number;
+  fresh: number;
+  mastered: number;
+}
+
+export function drillStats(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): DrillStats {
+  let due = 0;
+  let fresh = 0;
+  let mastered = 0;
+  for (const p of puzzles) {
+    const s = states[p.id];
+    if (!s) fresh++;
+    if (isDue(s, now)) due++;
+    if (s && s.box >= MASTERED_BOX) mastered++;
+  }
+  return { total: puzzles.length, due, fresh, mastered };
+}
+
+export type MoveVerdict = 'best' | 'good' | 'played' | 'unknown';
+
+/** Instant check against stored data: engine best, MultiPV within the window, or the original mistake. */
+export function checkDrillMove(p: Puzzle, uci: string): MoveVerdict {
+  if (sameMove(uci, p.bestMove)) return 'best';
+  if (p.goodMoves.some((m) => sameMove(m, uci))) return 'good';
+  if (sameMove(uci, p.playedUci)) return 'played';
+  return 'unknown';
+}
+
+/**
+ * Re-check an unknown move with the engine: accept it if the position after it
+ * is within GOOD_MOVE_WINDOW win% of the stored pre-move evaluation.
+ */
+export async function recheckDrillMove(
+  p: Puzzle,
+  fenAfter: string,
+  engine: ChessEngine,
+  opts: { depth?: number; signal?: AbortSignal } = {},
+): Promise<{ accepted: boolean; winLoss: number }> {
+  const terminal = terminalOf(fenAfter);
+  if (terminal === 'checkmate') return { accepted: true, winLoss: 0 };
+  const before = positionWinFor({ score: p.evalBefore, fen: p.fen }, p.color);
+  let afterWin: number;
+  if (terminal === 'draw') afterWin = 50;
+  else {
+    const res = await engine.analyze(fenAfter, { depth: opts.depth ?? 14, multiPv: 1, signal: opts.signal });
+    const score = res.lines[0]?.score ?? { type: 'cp' as const, value: 0 };
+    afterWin = positionWinFor({ score, fen: fenAfter }, p.color);
+  }
+  const winLoss = Math.max(0, before - afterWin);
+  return { accepted: winLoss <= GOOD_MOVE_WINDOW, winLoss };
+}

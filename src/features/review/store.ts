@@ -1,0 +1,135 @@
+import type { StoredGame } from '../../lib/games';
+import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
+import { buildGameReview, hashPgn, toIndexEntry } from './analyze';
+import { DEFAULT_SETTINGS, type GameReview, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
+
+/** Storage keys (auto-prefixed with 'zugzwang:' by the storage module). */
+export const KEYS = {
+  analysis: (gameId: string) => `review:analysis:${gameId}`,
+  index: 'review:index',
+  settings: 'review:settings',
+  profile: 'review:profile',
+  drills: 'review:drills',
+} as const;
+
+export interface ReviewProfile {
+  /** Usernames/names that identify the user in PGN tags (for playerColor detection). */
+  usernames: string[];
+  lichess: string;
+  chesscom: string;
+}
+
+const EMPTY_PROFILE: ReviewProfile = { usernames: [], lichess: '', chesscom: '' };
+
+export function loadProfile(): ReviewProfile {
+  const p = loadJSON<Partial<ReviewProfile>>(KEYS.profile, EMPTY_PROFILE);
+  return {
+    usernames: Array.isArray(p.usernames) ? p.usernames.filter((u) => typeof u === 'string') : [],
+    lichess: typeof p.lichess === 'string' ? p.lichess : '',
+    chesscom: typeof p.chesscom === 'string' ? p.chesscom : '',
+  };
+}
+
+export function saveProfile(p: ReviewProfile): void {
+  saveJSON(KEYS.profile, p);
+}
+
+/** Remember a username (deduped, case-insensitive) for color detection. */
+export function rememberUsername(name: string): ReviewProfile {
+  const p = loadProfile();
+  const n = name.trim();
+  if (n && !p.usernames.some((u) => u.toLowerCase() === n.toLowerCase())) {
+    p.usernames = [...p.usernames, n];
+    saveProfile(p);
+  }
+  return p;
+}
+
+export function loadSettings(): ReviewSettings {
+  const s = loadJSON<Partial<ReviewSettings>>(KEYS.settings, DEFAULT_SETTINGS);
+  return {
+    depth: typeof s.depth === 'number' && s.depth >= 6 && s.depth <= 30 ? s.depth : DEFAULT_SETTINGS.depth,
+    movetimeMs: typeof s.movetimeMs === 'number' && s.movetimeMs >= 50 ? s.movetimeMs : null,
+    multiPv: typeof s.multiPv === 'number' && s.multiPv >= 1 && s.multiPv <= 5 ? s.multiPv : DEFAULT_SETTINGS.multiPv,
+  };
+}
+
+export function saveSettings(s: ReviewSettings): void {
+  saveJSON(KEYS.settings, s);
+}
+
+export function loadIndex(): Record<string, ReviewIndexEntry> {
+  const idx = loadJSON<Record<string, ReviewIndexEntry>>(KEYS.index, {});
+  return idx && typeof idx === 'object' ? idx : {};
+}
+
+function saveIndex(idx: Record<string, ReviewIndexEntry>): void {
+  saveJSON(KEYS.index, idx);
+}
+
+export function loadAnalysis(gameId: string): StoredAnalysis | null {
+  const a = loadJSON<StoredAnalysis | null>(KEYS.analysis(gameId), null);
+  if (!a || a.version !== 1 || !Array.isArray(a.positions)) return null;
+  return a;
+}
+
+const reviewCache = new Map<string, GameReview>();
+
+/**
+ * Persist an analysis and its index entry. Returns false when the raw analysis
+ * could not be stored (quota) — the index entry is still saved so insights work.
+ */
+export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
+  const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
+  let stored = true;
+  try {
+    saveJSON(KEYS.analysis(game.id), analysis);
+  } catch {
+    stored = false;
+  }
+  const idx = loadIndex();
+  idx[game.id] = toIndexEntry(review);
+  saveIndex(idx);
+  reviewCache.set(cacheKey(game, analysis), review);
+  return { review, stored };
+}
+
+function cacheKey(game: StoredGame, a: StoredAnalysis): string {
+  return `${game.id}:${a.analyzedAt}:${a.pgnHash}`;
+}
+
+/** Cached review for a game, or null when it was never analyzed or the PGN changed. */
+export function loadReview(game: StoredGame): GameReview | null {
+  const a = loadAnalysis(game.id);
+  if (!a || a.pgnHash !== hashPgn(game.pgn)) return null;
+  const key = cacheKey(game, a);
+  const hit = reviewCache.get(key);
+  if (hit) return hit;
+  try {
+    const review = buildGameReview(game.id, game.pgn, a.positions, a.settings, a.analyzedAt);
+    reviewCache.set(key, review);
+    // Keep the index in sync (e.g. after heuristics changed or index was lost).
+    const idx = loadIndex();
+    if (!idx[game.id] || idx[game.id].analyzedAt !== a.analyzedAt) {
+      idx[game.id] = toIndexEntry(review);
+      saveIndex(idx);
+    }
+    return review;
+  } catch {
+    return null;
+  }
+}
+
+export function deleteReview(gameId: string): void {
+  removeKey(KEYS.analysis(gameId));
+  const idx = loadIndex();
+  if (idx[gameId]) {
+    delete idx[gameId];
+    saveIndex(idx);
+  }
+  for (const k of reviewCache.keys()) if (k.startsWith(`${gameId}:`)) reviewCache.delete(k);
+}
+
+export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {
+  return !!index[gameId];
+}
