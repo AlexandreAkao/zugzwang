@@ -1,4 +1,4 @@
-import type { MoveNode } from './types';
+import type { MoveNode } from './types.ts';
 
 /** A move, optionally with a pt-BR comment. */
 export type Step = string | readonly [san: string, comment: string];

@@ -1,6 +1,6 @@
-import { getLines, getVariationTree, flattenVariations } from './lines';
-import { isDue, isNew, type ProgressMap } from './srs';
-import type { Opening, OpeningLine } from './types';
+import { getLines, getVariationTree, flattenVariations } from './lines.ts';
+import { isDue, isNew, type ProgressMap } from './srs.ts';
+import type { Opening, OpeningLine } from './types.ts';
 
 /** How the opponent should play during training. */
 export type TrainingSelection =

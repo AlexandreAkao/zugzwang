@@ -1,4 +1,7 @@
-// STUB created by @foundation — owned and replaced by @openings.
+import { OPENINGS } from './data/index.ts';
+import { allLines, statsForLines } from './model/stats.ts';
+import { loadProgress, todayISO } from './progressStore.ts';
+
 export interface OpeningsSummary {
   linesLearned: number;
   linesTotal: number;
@@ -6,5 +9,6 @@ export interface OpeningsSummary {
 }
 
 export function getOpeningsSummary(): OpeningsSummary {
-  return { linesLearned: 0, linesTotal: 0, dueForReview: 0 };
+  const stats = statsForLines(allLines(OPENINGS), loadProgress(), todayISO());
+  return { linesLearned: stats.learned, linesTotal: stats.total, dueForReview: stats.due };
 }

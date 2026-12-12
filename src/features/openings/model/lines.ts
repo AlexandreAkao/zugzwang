@@ -1,4 +1,4 @@
-import type { MoveNode, Opening, OpeningLine, Side } from './types';
+import type { MoveNode, Opening, OpeningLine, Side } from './types.ts';
 
 export const STANDARD_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 

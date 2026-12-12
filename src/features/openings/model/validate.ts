@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
-import { getLines, isUserPly, startFenOf } from './lines';
-import type { MoveNode, Opening } from './types';
+import { getLines, isUserPly, startFenOf } from './lines.ts';
+import type { MoveNode, Opening } from './types.ts';
 
 export const MIN_LINE_PLIES = 8;
 export const MAX_LINE_PLIES = 16;

@@ -1,6 +1,6 @@
-import { getLines } from './lines';
-import { isDue, isLearned, type ProgressMap } from './srs';
-import type { Opening, OpeningLine } from './types';
+import { getLines } from './lines.ts';
+import { isDue, isLearned, type ProgressMap } from './srs.ts';
+import type { Opening, OpeningLine } from './types.ts';
 
 export interface ProgressStats {
   learned: number;

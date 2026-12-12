@@ -1,5 +1,5 @@
-import { line, v } from '../model/build';
-import type { Opening } from '../model/types';
+import { line, v } from '../model/build.ts';
+import type { Opening } from '../model/types.ts';
 
 export const francesa: Opening = {
   id: 'francesa',
