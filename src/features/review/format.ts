@@ -1,3 +1,4 @@
+import { displaySan, formatSanLine } from '../../lib/chess.ts';
 import type { Color } from './types.ts';
 
 /** "05/03/2024" (pt-BR), or '' when unknown/invalid. */
@@ -34,4 +35,16 @@ export function percent(v: number | null | undefined, digits = 1): string {
 /** "1 erro" / "3 erros". */
 export function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
+}
+
+const SAN_TOKEN = /\b([KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h](?:x[a-h])?[1-8]=[QRBN][+#]?)/g;
+
+/** Figurine notation for display, also inside free text ("O melhor era Nf3." → "O melhor era ♘f3."). */
+export function fig(text: string): string {
+  return text.replace(SAN_TOKEN, (m) => displaySan(m));
+}
+
+/** Numbered SAN line in figurine notation. */
+export function figLine(fen: string, sans: string[]): string {
+  return formatSanLine(fen, sans.map((s) => displaySan(s)));
 }

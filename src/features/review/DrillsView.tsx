@@ -16,10 +16,9 @@ import {
   recordDrillResult,
   type Puzzle,
 } from './drills.ts';
-import { colorLabel, formatDate } from './format.ts';
+import { colorLabel, fig, figLine, formatDate } from './format.ts';
 import { CLASS_COLOR, CLASS_LABEL, MOTIF_LABEL, PHASE_LABEL } from './labels.ts';
 import { displayOpening } from './openings.ts';
-import { formatSanLine } from './pgn.ts';
 import { loadIndex } from './store.ts';
 import { LinkButton, StatTile } from './ui.tsx';
 
@@ -241,7 +240,7 @@ function PuzzleCard({
               role="status"
             >
               {mode === 'checking' && <Spinner className="h-4 w-4" />}
-              {feedback}
+              {fig(feedback)}
             </div>
           )}
 
@@ -249,12 +248,12 @@ function PuzzleCard({
             <div className="mt-3 space-y-2 text-sm">
               <p>
                 <span className="text-zinc-400">Solução: </span>
-                <span className="font-mono text-emerald-300">{formatSanLine(puzzle.fen, puzzle.solutionSan.length ? puzzle.solutionSan : [puzzle.bestSan ?? ''])}</span>
+                <span className="font-mono text-emerald-300">{figLine(puzzle.fen, puzzle.solutionSan.length ? puzzle.solutionSan : [puzzle.bestSan ?? ''])}</span>
               </p>
               <p>
                 <span className="text-zinc-400">Na partida você jogou </span>
                 <span className="font-mono" style={{ color: CLASS_COLOR[puzzle.classification] }}>
-                  {puzzle.playedSan}
+                  {fig(puzzle.playedSan)}
                 </span>{' '}
                 <span className="text-zinc-400">
                   ({CLASS_LABEL[puzzle.classification]}, −{puzzle.winLoss.toFixed(0)}% de chance de vitória)

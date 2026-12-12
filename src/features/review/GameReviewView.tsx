@@ -10,11 +10,11 @@ import { formatScore, positionWhiteWin } from './classify.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { CLASS_COLOR, CLASS_LABEL, CLASS_SYMBOL, PHASE_LABEL } from './labels.ts';
 import { displayOpening } from './openings.ts';
-import { formatSanLine, parseGame, type ParsedGame } from './pgn.ts';
+import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { MOVE_CLASSES, type GameReview, type MoveReview, type ReviewSettings } from './types.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
-import { formatDate } from './format.ts';
+import { fig, figLine, formatDate } from './format.ts';
 import { LinkButton, ResultBadge } from './ui.tsx';
 
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
@@ -125,7 +125,7 @@ function GameReview({ game }: { game: StoredGame }) {
         .map((m) => ({
           ply: m.ply,
           color: CLASS_COLOR[m.classification],
-          label: `${m.moveNumber}${m.color === 'white' ? '.' : '...'} ${m.san} — ${CLASS_LABEL[m.classification]}`,
+          label: `${m.moveNumber}${m.color === 'white' ? '.' : '...'} ${fig(m.san)} — ${CLASS_LABEL[m.classification]}`,
         }))
     : [];
 
@@ -386,14 +386,14 @@ function MovePanel(props: {
     return (
       <Card title="Lance">
         <p className="text-sm text-zinc-300">
-          {props.sanFallback}{' '}
+          {props.sanFallback ? fig(props.sanFallback) : null}{' '}
           <span className="text-zinc-500">{props.analyzing ? '— aguardando análise…' : '— sem análise'}</span>
         </p>
         {props.evalText && <p className="mt-1 text-sm text-zinc-300">Avaliação: {props.evalText}</p>}
       </Card>
     );
   }
-  const label = `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${move.san}`;
+  const label = `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${fig(move.san)}`;
   const color = CLASS_COLOR[move.classification];
   const bad = isMistakeMove(move);
   return (
@@ -430,20 +430,20 @@ function MovePanel(props: {
       {move.explanation.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-200">
           {move.explanation.map((t) => (
-            <li key={t}>{t}</li>
+            <li key={t}>{fig(t)}</li>
           ))}
         </ul>
       )}
       {move.classification !== 'best' && move.bestLineSan.length > 0 && (
         <div className="mt-3 rounded-lg border border-emerald-900/60 bg-emerald-950/30 p-2 text-sm">
           <span className="text-emerald-300">Melhor linha: </span>
-          <span className="font-mono text-zinc-200">{formatSanLine(move.fenBefore, move.bestLineSan)}</span>
+          <span className="font-mono text-zinc-200">{figLine(move.fenBefore, move.bestLineSan)}</span>
         </div>
       )}
       {bad && move.replyLineSan.length > 0 && (
         <div className="mt-2 rounded-lg border border-red-900/50 bg-red-950/20 p-2 text-sm">
-          <span className="text-red-300">Depois de {move.san}: </span>
-          <span className="font-mono text-zinc-200">{formatSanLine(move.fenAfter, move.replyLineSan)}</span>
+          <span className="text-red-300">Depois de {fig(move.san)}: </span>
+          <span className="font-mono text-zinc-200">{figLine(move.fenAfter, move.replyLineSan)}</span>
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -489,7 +489,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
           ply === n && 'bg-zinc-700 text-white',
         )}
       >
-        <span>{info.san}</span>
+        <span>{fig(info.san)}</span>
         {showSymbol && (
           <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={CLASS_LABEL[cls]}>
             {CLASS_SYMBOL[cls]}

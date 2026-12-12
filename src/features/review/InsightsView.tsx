@@ -5,7 +5,7 @@ import { Card, PageHeader } from '../../components/ui.tsx';
 import { listGames } from '../../lib/games.ts';
 import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates } from './drills.ts';
-import { formatDate, percent, plural } from './format.ts';
+import { fig, formatDate, percent, plural } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, CLASS_LABEL, MOTIF_LABEL, PHASE_HEURISTIC_TEXT, PHASE_LABEL, PIECE_LABEL } from './labels.ts';
 import { displayOpening } from './openings.ts';
@@ -217,7 +217,7 @@ function InsightsBody({ ins }: { ins: Insights }) {
 function WorstCard({ w }: { w: WorstPosition }) {
   const arrows = [{ from: w.uci.slice(0, 2), to: w.uci.slice(2, 4), color: CLASS_COLOR[w.classification] }];
   if (w.bestMove && w.bestMove !== w.uci) arrows.push({ from: w.bestMove.slice(0, 2), to: w.bestMove.slice(2, 4), color: 'rgba(34,197,94,0.85)' });
-  const moveLabel = `${w.moveNumber}${w.color === 'white' ? '.' : '...'} ${w.san}`;
+  const moveLabel = `${w.moveNumber}${w.color === 'white' ? '.' : '...'} ${fig(w.san)}`;
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
       <div className="mx-auto w-full max-w-[240px]">
@@ -233,12 +233,12 @@ function WorstCard({ w }: { w: WorstPosition }) {
           </span>
         </div>
         <div className="mt-1 text-zinc-300">
-          Melhor: <span className="font-mono text-emerald-300">{w.bestSan ?? '—'}</span>
+          Melhor: <span className="font-mono text-emerald-300">{w.bestSan ? fig(w.bestSan) : '—'}</span>
           <span className="ml-2 text-xs text-zinc-500">
             {formatScore(w.evalBefore)} → {formatScore(w.evalAfter)} · −{w.winLoss.toFixed(0)}%
           </span>
         </div>
-        {w.explanation[0] && <p className="mt-1 text-xs text-zinc-400">{w.explanation[0]}</p>}
+        {w.explanation[0] && <p className="mt-1 text-xs text-zinc-400">{fig(w.explanation[0])}</p>}
         <p className="mt-1 truncate text-xs text-zinc-500" title={displayOpening(w.opening)}>
           vs {w.opponent} · {PHASE_LABEL[w.phase]} · {displayOpening(w.opening)}
           {w.playedAt ? ` · ${formatDate(w.playedAt)}` : ''}
