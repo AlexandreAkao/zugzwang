@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import type { LocalizedText } from '../../i18n/index.ts';
 import { uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import type { Puzzle } from './puzzles.ts';
@@ -9,11 +10,31 @@ const RECENT_LIMIT = 300;
 
 export type Difficulty = 'auto' | 'easy' | 'medium' | 'hard';
 
-export const DIFFICULTIES: Array<{ id: Difficulty; label: string; description: string; range?: [number, number] }> = [
-  { id: 'auto', label: 'Automático', description: 'Problemas próximos do seu rating.' },
-  { id: 'easy', label: 'Fácil', description: 'Rating até 1300.', range: [0, 1300] },
-  { id: 'medium', label: 'Médio', description: 'Rating de 1300 a 1700.', range: [1300, 1700] },
-  { id: 'hard', label: 'Difícil', description: 'Rating acima de 1700.', range: [1700, 9999] },
+/** `label`/`description` are LocalizedText: pick with `tx()`. */
+export const DIFFICULTIES: Array<{ id: Difficulty; label: LocalizedText; description: LocalizedText; range?: [number, number] }> = [
+  {
+    id: 'auto',
+    label: { 'pt-BR': 'Automático', en: 'Automatic' },
+    description: { 'pt-BR': 'Problemas próximos do seu rating.', en: 'Puzzles close to your rating.' },
+  },
+  {
+    id: 'easy',
+    label: { 'pt-BR': 'Fácil', en: 'Easy' },
+    description: { 'pt-BR': 'Rating até 1300.', en: 'Rating up to 1300.' },
+    range: [0, 1300],
+  },
+  {
+    id: 'medium',
+    label: { 'pt-BR': 'Médio', en: 'Medium' },
+    description: { 'pt-BR': 'Rating de 1300 a 1700.', en: 'Rating from 1300 to 1700.' },
+    range: [1300, 1700],
+  },
+  {
+    id: 'hard',
+    label: { 'pt-BR': 'Difícil', en: 'Hard' },
+    description: { 'pt-BR': 'Rating acima de 1700.', en: 'Rating above 1700.' },
+    range: [1700, 9999],
+  },
 ];
 
 export interface PuzzleFilters {

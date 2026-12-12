@@ -1,5 +1,6 @@
 import { Chess, validateFen } from 'chess.js';
 import type { BoardMove } from '../components/Board.tsx';
+import { defineMessages, getLocale, type Locale } from '../i18n/index.ts';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -56,13 +57,33 @@ export function formatSanLine(fen: string, sans: string[]): string {
   return out.join(' ');
 }
 
-/** Short pt-BR description of a finished game, or null if the game is not over. */
-export function gameOverReason(chess: Chess): string | null {
-  if (chess.isCheckmate()) return 'Xeque-mate';
-  if (chess.isStalemate()) return 'Afogamento';
-  if (chess.isInsufficientMaterial()) return 'Material insuficiente';
-  if (chess.isThreefoldRepetition()) return 'Repetição tripla';
-  if (chess.isDrawByFiftyMoves()) return 'Regra dos 50 lances';
-  if (chess.isDraw()) return 'Empate';
+const GAME_OVER = defineMessages({
+  'pt-BR': {
+    checkmate: 'Xeque-mate',
+    stalemate: 'Afogamento',
+    insufficient: 'Material insuficiente',
+    threefold: 'Repetição tripla',
+    fiftyMoves: 'Regra dos 50 lances',
+    draw: 'Empate',
+  },
+  en: {
+    checkmate: 'Checkmate',
+    stalemate: 'Stalemate',
+    insufficient: 'Insufficient material',
+    threefold: 'Threefold repetition',
+    fiftyMoves: '50-move rule',
+    draw: 'Draw',
+  },
+});
+
+/** Short description of a finished game in the given (default: current) locale, or null if the game is not over. */
+export function gameOverReason(chess: Chess, locale: Locale = getLocale()): string | null {
+  const m = GAME_OVER[locale];
+  if (chess.isCheckmate()) return m.checkmate;
+  if (chess.isStalemate()) return m.stalemate;
+  if (chess.isInsufficientMaterial()) return m.insufficient;
+  if (chess.isThreefoldRepetition()) return m.threefold;
+  if (chess.isDrawByFiftyMoves()) return m.fiftyMoves;
+  if (chess.isDraw()) return m.draw;
   return null;
 }

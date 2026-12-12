@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
+import { setLocale } from '../i18n/index.ts';
 import { START_FEN, displaySan, formatSanLine, gameOverReason, isValidFen, pvToSan, uciToMove } from './chess.ts';
 
 describe('chess helpers', () => {
@@ -22,6 +23,19 @@ describe('chess helpers', () => {
     const mate = new Chess('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3');
     expect(gameOverReason(mate)).toBe('Xeque-mate');
     expect(gameOverReason(new Chess())).toBeNull();
+  });
+
+  it('describes game over in English', () => {
+    const mate = new Chess('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3');
+    const stalemate = new Chess('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1');
+    const bare = new Chess('8/8/8/4k3/8/8/8/4K3 w - - 0 1');
+    expect(gameOverReason(mate, 'en')).toBe('Checkmate');
+    expect(gameOverReason(stalemate, 'en')).toBe('Stalemate');
+    expect(gameOverReason(bare, 'en')).toBe('Insufficient material');
+    expect(gameOverReason(stalemate)).toBe('Afogamento');
+    setLocale('en');
+    expect(gameOverReason(mate)).toBe('Checkmate');
+    expect(gameOverReason(new Chess(), 'en')).toBeNull();
   });
 
   it('renders SAN with figurines for display', () => {

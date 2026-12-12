@@ -6,7 +6,7 @@ Zugzwang is a web app for studying chess in your own browser. You learn openings
 
 There is no server and no account. Your data stays in the browser's `localStorage`, and the engine (Stockfish 19, the single-threaded *lite* WASM build) runs in a Web Worker.
 
-The interface is in Brazilian Portuguese. Moves are shown in figurine notation (♘f3, ♖d8#), so they read the same in any language.
+The interface is available in English and Brazilian Portuguese. Use the **PT | EN** switch in the header to change languages. On your first visit the app follows your browser's language (any `pt*` language gives Portuguese, anything else gives English), and after that it remembers your choice. Moves are shown in figurine notation (♘f3, ♖d8#), so they read the same in both languages.
 
 ## Features
 
@@ -79,10 +79,11 @@ Vite, React 19 and TypeScript (strict), react-router-dom, [chess.js](https://git
 
 ```
 src/
-  components/   Board, EvalBar, AppShell and UI components
+  components/   Board, EvalBar, AppShell (with the PT | EN switch) and UI components
+  i18n/         small in-house i18n (pt-BR/en): locale store, defineMessages, formatters
   engine/       Stockfish UCI wrapper (Web Worker), types, winPercent
   lib/          storage (localStorage), saved games, chess helpers
-  features/
+  features/     each feature keeps its strings in its own messages.ts
     home/       home dashboard
     analysis/   analysis board
     play/       play against Stockfish

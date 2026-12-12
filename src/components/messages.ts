@@ -36,3 +36,21 @@ export const shellMessages = defineMessages({
     loading: 'Loading',
   },
 });
+
+export const boardMessages = defineMessages({
+  'pt-BR': {
+    promotionDialog: 'Escolha a peça de promoção',
+    promoteTo: 'Promover para',
+    pieces: { q: 'Dama', r: 'Torre', b: 'Bispo', n: 'Cavalo' },
+  },
+  en: {
+    promotionDialog: 'Choose the promotion piece',
+    promoteTo: 'Promote to',
+    pieces: { q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' },
+  },
+});
+
+export const evalBarMessages = defineMessages({
+  'pt-BR': { label: 'Avaliação', none: 'sem avaliação' },
+  en: { label: 'Evaluation', none: 'no evaluation' },
+});

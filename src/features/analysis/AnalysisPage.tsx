@@ -5,20 +5,25 @@ import { Board, type BoardArrow, type BoardMove } from '../../components/Board.t
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { formatScore, getEngine, type AnalysisResult } from '../../engine/index.ts';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { currentFen, goTo, linePgn, newLine, parseInput, playMove, type MoveLine } from './line.ts';
+import { analysisMessages, type AnalysisMessages } from './messages.ts';
+
+/** Status line text, resolved at render time so it follows the current locale. */
+type StatusMessage = { text: (m: AnalysisMessages) => string; tone: 'error' | 'ok' };
 
 const ANALYSIS_DEPTH = 22;
 const MULTI_PV = 3;
 const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
 const LINE_COLORS = ['rgba(16, 185, 129, 0.85)', 'rgba(56, 189, 248, 0.7)', 'rgba(250, 204, 21, 0.6)'];
 
-function initialLine(params: URLSearchParams): { line: MoveLine; error: string | null } {
+function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean } {
   const raw = params.get('pgn') ?? params.get('fen');
-  if (!raw) return { line: newLine(), error: null };
+  if (!raw) return { line: newLine(), error: false };
   const parsed = parseInput(raw);
-  return parsed ? { line: parsed, error: null } : { line: newLine(), error: 'Não foi possível ler a posição/partida da URL.' };
+  return parsed ? { line: parsed, error: false } : { line: newLine(), error: true };
 }
 
 export default function AnalysisPage() {
@@ -29,6 +34,8 @@ export default function AnalysisPage() {
 }
 
 function AnalysisBoard({ params }: { params: URLSearchParams }) {
+  const locale = useLocale();
+  const m = useMessages(analysisMessages);
   const [init] = useState(() => initialLine(params));
   const [line, setLine] = useState<MoveLine>(init.line);
   const [orientation, setOrientation] = useState<'white' | 'black'>(() =>
@@ -37,20 +44,23 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const [engineOn, setEngineOn] = useState(true);
   const [showArrows, setShowArrows] = useState(true);
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  /** Raw engine error message ('' → generic localized text), or null. */
   const [engineError, setEngineError] = useState<string | null>(null);
   const [input, setInput] = useState('');
-  const [message, setMessage] = useState<{ text: string; tone: 'error' | 'ok' } | null>(
-    init.error ? { text: init.error, tone: 'error' } : null,
+  const [message, setMessage] = useState<StatusMessage | null>(
+    init.error ? { text: (t) => t.urlError, tone: 'error' } : null,
   );
 
   const fen = currentFen(line);
   const gameOver = useMemo(() => {
     try {
-      return gameOverReason(new Chess(fen));
+      const chess = new Chess(fen);
+      const reason = gameOverReason(chess, locale);
+      return reason ? { reason, checkmate: chess.isCheckmate() } : null;
     } catch {
       return null;
     }
-  }, [fen]);
+  }, [fen, locale]);
 
   // Live engine analysis of the current position.
   useEffect(() => {
@@ -64,7 +74,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         setEngineError(null);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') setEngineError(err.message || 'Erro no motor');
+        if (err.name !== 'AbortError') setEngineError(err.message || '');
       });
     return () => ctrl.abort();
   }, [fen, engineOn]);
@@ -94,8 +104,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     return current.lines
       .filter((l) => l.pv.length > 0)
       .map((l, i) => {
-        const m = uciToMove(l.pv[0]);
-        return { from: m.from, to: m.to, color: LINE_COLORS[i] ?? LINE_COLORS[2] };
+        const mv = uciToMove(l.pv[0]);
+        return { from: mv.from, to: mv.to, color: LINE_COLORS[i] ?? LINE_COLORS[2] };
       })
       .reverse(); // draw the best line last (on top)
   }, [current, showArrows]);
@@ -117,35 +127,36 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   function loadInput() {
     const parsed = parseInput(input);
     if (!parsed) {
-      setMessage({ text: 'FEN ou PGN inválido.', tone: 'error' });
+      setMessage({ text: (t) => t.invalidInput, tone: 'error' });
       return;
     }
     setLine(parsed);
     setInput('');
-    setMessage({ text: parsed.plies.length ? `Partida carregada (${parsed.plies.length} lances).` : 'Posição carregada.', tone: 'ok' });
+    const n = parsed.plies.length;
+    setMessage({ text: (t) => (n ? t.loadedGame(n) : t.loadedPosition), tone: 'ok' });
   }
 
   async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setMessage({ text: `${label} copiado.`, tone: 'ok' });
+      setMessage({ text: (t) => t.copied(label), tone: 'ok' });
     } catch {
-      setMessage({ text: `Não foi possível copiar o ${label}.`, tone: 'error' });
+      setMessage({ text: (t) => t.copyFailed(label), tone: 'error' });
     }
   }
 
   return (
     <div>
       <PageHeader
-        title="Análise"
-        subtitle="Explore posições com o Stockfish. Use ← e → para navegar pelos lances."
+        title={m.title}
+        subtitle={m.subtitle}
         actions={
           <>
-            <Button size="sm" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title="Atalho: F">
-              ⇅ Girar tabuleiro
+            <Button size="sm" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title={m.flipHint}>
+              {m.flip}
             </Button>
             <Button size="sm" onClick={() => setLine(newLine())}>
-              Nova análise
+              {m.newAnalysis}
             </Button>
           </>
         }
@@ -161,22 +172,22 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           </div>
           <div>
             <div className="mt-3 flex items-center justify-center gap-2">
-              <NavButton label="Início" onClick={() => setLine((l) => goTo(l, 0))} disabled={line.index === 0}>⏮</NavButton>
-              <NavButton label="Lance anterior (←)" onClick={() => setLine((l) => goTo(l, l.index - 1))} disabled={line.index === 0}>◀</NavButton>
-              <NavButton label="Próximo lance (→)" onClick={() => setLine((l) => goTo(l, l.index + 1))} disabled={line.index >= line.plies.length}>▶</NavButton>
-              <NavButton label="Fim" onClick={() => setLine((l) => goTo(l, l.plies.length))} disabled={line.index >= line.plies.length}>⏭</NavButton>
+              <NavButton label={m.nav.start} onClick={() => setLine((l) => goTo(l, 0))} disabled={line.index === 0}>⏮</NavButton>
+              <NavButton label={m.nav.prev} onClick={() => setLine((l) => goTo(l, l.index - 1))} disabled={line.index === 0}>◀</NavButton>
+              <NavButton label={m.nav.next} onClick={() => setLine((l) => goTo(l, l.index + 1))} disabled={line.index >= line.plies.length}>▶</NavButton>
+              <NavButton label={m.nav.end} onClick={() => setLine((l) => goTo(l, l.plies.length))} disabled={line.index >= line.plies.length}>⏭</NavButton>
             </div>
           </div>
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
           <Card
-            title="Motor"
+            title={m.engine}
             actions={
               <div className="flex items-center gap-3 text-xs text-zinc-400">
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} className="accent-emerald-500" />
-                  Setas
+                  {m.arrows}
                 </label>
                 <label className="flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={engineOn} onChange={(e) => setEngineOn(e.target.checked)} className="accent-emerald-500" />
@@ -186,23 +197,23 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             }
           >
             {!engineOn ? (
-              <p className="text-sm text-zinc-500">Análise desligada.</p>
-            ) : engineError ? (
-              <p className="text-sm text-red-400">{engineError}</p>
+              <p className="text-sm text-zinc-500">{m.engineOff}</p>
+            ) : engineError !== null ? (
+              <p className="text-sm text-red-400">{engineError || m.engineError}</p>
             ) : gameOver ? (
               <p className="text-sm text-zinc-300">
-                {gameOver}
-                {gameOver === 'Xeque-mate' && (fen.split(' ')[1] === 'w' ? ' — as pretas venceram.' : ' — as brancas venceram.')}
+                {gameOver.reason}
+                {gameOver.checkmate && (fen.split(' ')[1] === 'w' ? m.blackWon : m.whiteWon)}
               </p>
             ) : !current || current.lines.length === 0 ? (
               <div className="flex items-center gap-2 text-sm text-zinc-400">
-                <Spinner className="h-4 w-4" /> Calculando…
+                <Spinner className="h-4 w-4" /> {m.calculating}
               </div>
             ) : (
               <div>
                 <div className="mb-2 flex items-baseline justify-between text-xs text-zinc-500">
                   <span>Stockfish 19 · lite</span>
-                  <span data-testid="engine-depth">profundidade {current.depth}</span>
+                  <span data-testid="engine-depth">{m.depth(current.depth)}</span>
                 </div>
                 <ul className="space-y-1.5">
                   {current.lines.map((l, i) => {
@@ -213,7 +224,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
                           type="button"
                           onClick={() => l.pv[0] && playUci(l.pv[0])}
                           className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-800"
-                          title="Jogar o primeiro lance desta linha"
+                          title={m.playFirstMove}
                         >
                           <span
                             className={cn(
@@ -240,31 +251,31 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             )}
           </Card>
 
-          <Card title="Lances">
+          <Card title={m.moves}>
             <MoveList line={line} onSelect={(i) => setLine((l) => goTo(l, i))} />
           </Card>
 
-          <Card title="Carregar posição ou partida">
+          <Card title={m.load}>
             <textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Cole um FEN ou PGN…"
+              placeholder={m.placeholder}
               rows={3}
               className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-accent-500 focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={loadInput} disabled={!input.trim()}>
-                Carregar
+                {m.loadButton}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => copy(fen, 'FEN')}>
-                Copiar FEN
+                {m.copyFen}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => copy(linePgn(line), 'PGN')} disabled={line.plies.length === 0}>
-                Copiar PGN
+                {m.copyPgn}
               </Button>
             </div>
             {message && (
-              <p className={cn('mt-2 text-xs', message.tone === 'error' ? 'text-red-400' : 'text-accent-400')}>{message.text}</p>
+              <p className={cn('mt-2 text-xs', message.tone === 'error' ? 'text-red-400' : 'text-accent-400')}>{message.text(m)}</p>
             )}
             <p className="mt-2 break-all font-mono text-[11px] text-zinc-600">{fen}</p>
           </Card>
@@ -283,7 +294,8 @@ function NavButton({ label, onClick, disabled, children }: { label: string; onCl
 }
 
 function MoveList({ line, onSelect }: { line: MoveLine; onSelect: (index: number) => void }) {
-  if (line.plies.length === 0) return <p className="text-sm text-zinc-500">Faça um lance no tabuleiro.</p>;
+  const m = useMessages(analysisMessages);
+  if (line.plies.length === 0) return <p className="text-sm text-zinc-500">{m.makeAMove}</p>;
   const fenParts = line.startFen.split(' ');
   const blackFirst = fenParts[1] === 'b';
   const firstNo = Number(fenParts[5]) || 1;

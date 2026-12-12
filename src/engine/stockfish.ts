@@ -1,6 +1,18 @@
 import { Chess } from 'chess.js';
 import type { AnalysisResult, AnalyzeOptions, ChessEngine, EngineLine, PlayOptions } from './types.ts';
 import { parseBestMove, parseInfoLine, sideToMove } from './uci.ts';
+import { defineMessages, msg } from '../i18n/index.ts';
+
+const ENGINE_MESSAGES = defineMessages({
+  'pt-BR': {
+    cancelled: 'A análise foi cancelada',
+    loadFailed: (detail: string) => `Falha ao carregar o Stockfish${detail ? `: ${detail}` : ''}`,
+  },
+  en: {
+    cancelled: 'The analysis was cancelled',
+    loadFailed: (detail) => `Failed to load Stockfish${detail ? `: ${detail}` : ''}`,
+  },
+});
 
 /** Minimal Worker surface used by the engine (lets tests inject a fake). */
 export interface EngineWorker {
@@ -23,7 +35,7 @@ const MIN_ELO = 1320;
 const MAX_ELO = 3190;
 
 function abortError(): Error {
-  const err = new Error('A análise foi cancelada');
+  const err = new Error(msg(ENGINE_MESSAGES).cancelled);
   err.name = 'AbortError';
   return err;
 }
@@ -162,7 +174,7 @@ export class StockfishEngine implements ChessEngine {
     this.worker = worker;
     const failed = new Promise<never>((_, reject) => {
       worker.onerror = (ev: ErrorEvent) => {
-        const err = new Error(`Falha ao carregar o Stockfish${ev?.message ? `: ${ev.message}` : ''}`);
+        const err = new Error(msg(ENGINE_MESSAGES).loadFailed(ev?.message ?? ''));
         reject(err);
         this.failCurrent?.(err);
       };

@@ -3,6 +3,8 @@ import { Chess } from 'chess.js';
 import { uciToMove } from '../../lib/chess.ts';
 import { PUZZLES } from './puzzles.ts';
 import { FILTER_THEMES, THEME_LABELS, themeLabel } from './themes.ts';
+import { DIFFICULTIES } from './trainer.ts';
+import { setLocale } from '../../i18n/index.ts';
 
 describe('bundled puzzles', () => {
   it('has a reasonable, well-spread set', () => {
@@ -36,5 +38,28 @@ describe('bundled puzzles', () => {
     expect(themeLabel('fork')).toBe('Garfo');
     expect(themeLabel('pin')).toBe('Cravada');
     expect(themeLabel('unknownTheme')).toBe('unknownTheme');
+  });
+
+  it('every theme label is complete in both languages, with standard English terms', () => {
+    for (const [key, label] of Object.entries(THEME_LABELS)) {
+      expect(label['pt-BR'], key).toBeTruthy();
+      expect(label.en, key).toBeTruthy();
+      expect(label.en, key).not.toMatch(/[À-ÿĀ-ž]/);
+    }
+    expect(themeLabel('fork', 'en')).toBe('Fork');
+    expect(themeLabel('pin', 'en')).toBe('Pin');
+    expect(themeLabel('skewer', 'en')).toBe('Skewer');
+    expect(themeLabel('discoveredAttack', 'en')).toBe('Discovered attack');
+    expect(themeLabel('mateIn1', 'en')).toBe('Mate in 1');
+    setLocale('en');
+    expect(themeLabel('backRankMate')).toBe('Back rank mate');
+    expect(themeLabel('unknownTheme')).toBe('unknownTheme');
+  });
+
+  it('difficulty labels exist in both languages', () => {
+    for (const d of DIFFICULTIES) {
+      expect(d.label['pt-BR'] && d.label.en && d.description['pt-BR'] && d.description.en, d.id).toBeTruthy();
+      expect(d.label.en + d.description.en, d.id).not.toMatch(/[À-ÿ]/);
+    }
   });
 });

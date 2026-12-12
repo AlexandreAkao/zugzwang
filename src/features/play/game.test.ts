@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildPgn, outcomeOf, replay, resignOutcome, takebackPlies, verdict, type BotGame } from './game.ts';
+import { setLocale } from '../../i18n/index.ts';
+import { buildPgn, outcomeOf, playerNames, replay, resignOutcome, takebackPlies, verdict, type BotGame } from './game.ts';
+import { BOT_LEVELS } from './levels.ts';
 
 const base: BotGame = { playerColor: 'white', levelId: 3, moves: [], startedAt: '2026-12-12T15:00:00.000Z' };
 
@@ -22,6 +24,29 @@ describe('play game helpers', () => {
     expect(resignOutcome('white')).toEqual({ result: '0-1', reason: 'Desistência' });
     expect(verdict('0-1', 'white')).toBe('loss');
     expect(verdict('1/2-1/2', 'black')).toBe('draw');
+  });
+
+  it('writes English names, headers and reasons in English', () => {
+    const game: BotGame = { ...base, playerColor: 'black', moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'] };
+    const outcome = outcomeOf(replay(game.moves), 'en')!;
+    expect(outcome).toEqual({ result: '0-1', reason: 'Checkmate' });
+    const pgn = buildPgn(game, outcome, 'en');
+    expect(pgn).toContain('[Event "Game against Stockfish"]');
+    expect(pgn).toContain('[White "Stockfish level 3"]');
+    expect(pgn).toContain('[Black "You"]');
+    expect(pgn).toContain('[Termination "Checkmate"]');
+    setLocale('en');
+    expect(resignOutcome('black')).toEqual({ result: '1-0', reason: 'Resignation' });
+    expect(playerNames(game)).toEqual({ white: 'Stockfish level 3', black: 'You' });
+  });
+
+  it('has every bot level named in both languages', () => {
+    for (const l of BOT_LEVELS) {
+      expect(l.name['pt-BR']).toBeTruthy();
+      expect(l.name.en).toBeTruthy();
+      expect(l.name.en).not.toMatch(/[À-ÿ]/);
+    }
+    expect(BOT_LEVELS.map((l) => l.name.en)).toContain('Beginner');
   });
 
   it('computes takeback plies', () => {
