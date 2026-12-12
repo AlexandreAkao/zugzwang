@@ -11,3 +11,5 @@ test-results/
 public/engine/
 *.tsbuildinfo
 .compozy/
+.vercel
+.env*
