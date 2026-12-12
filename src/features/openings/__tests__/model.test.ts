@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { line, v } from '../model/build.ts';
+import { line, t, v } from '../model/build.ts';
 import {
   childrenAt,
   flattenVariations,
@@ -15,33 +15,34 @@ import { validateOpening } from '../model/validate.ts';
 
 const fixture: Opening = {
   id: 'fx',
-  name: 'Fixture',
-  englishName: 'Fixture',
+  name: t('Fixture', 'Fixture'),
   eco: 'C50',
   side: 'white',
-  description: '',
+  description: t('Uma abertura de teste.', 'A test opening.'),
   ideas: [],
   traps: [],
-  tree: line(['e4', 'e5', ['Nf3', 'ataca e5']], [
-    v('Principal', 3, ['Nc6', 'Bc4'], [
-      v('Giuoco', 1, ['Bc5', 'c3', 'Nf6', 'd3']),
-      v('Dois Cavalos', 1, ['Nf6', 'd3', 'Bc5', 'c3']),
+  tree: line(['e4', 'e5', ['Nf3', 'ataca e5', 'attacks e5']], [
+    v(t('Principal', 'Main'), 3, ['Nc6', 'Bc4'], [
+      v(t('Giuoco', 'Giuoco'), 1, ['Bc5', 'c3', 'Nf6', 'd3']),
+      v(t('Dois Cavalos', 'Two Knights'), 1, ['Nf6', 'd3', 'Bc5', 'c3']),
     ]),
-    v('Philidor', 1, ['d6', 'd4', 'exd4', 'Nxd4', 'Nf6', 'Nc3']),
+    v(t('Philidor', 'Philidor'), 1, ['d6', 'd4', 'exd4', 'Nxd4', 'Nf6', 'Nc3']),
   ]),
 };
 
 describe('tree builder and lines', () => {
   it('builds the expected lines with names and weights', () => {
     const lines = getLines(fixture);
-    expect(lines.map((l) => l.name)).toEqual(['Principal › Giuoco', 'Principal › Dois Cavalos', 'Philidor']);
+    expect(lines.map((l) => l.name['pt-BR'])).toEqual(['Principal › Giuoco', 'Principal › Dois Cavalos', 'Philidor']);
+    expect(lines.map((l) => l.name.en)).toEqual(['Main › Giuoco', 'Main › Two Knights', 'Philidor']);
+    expect(lines[1].names).toEqual([t('Principal', 'Main'), t('Dois Cavalos', 'Two Knights')]);
     expect(lines[0].sans).toEqual(['e4', 'e5', 'Nf3', 'Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3']);
     expect(lines[0].id).toBe('fx:e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d3');
     expect(lines.map((l) => l.weight)).toEqual([0.375, 0.375, 0.25]);
   });
 
   it('keeps comments on steps', () => {
-    expect(nodeAt(fixture, ['e4', 'e5', 'Nf3'])?.comment).toBe('ataca e5');
+    expect(nodeAt(fixture, ['e4', 'e5', 'Nf3'])?.comment).toEqual({ 'pt-BR': 'ataca e5', en: 'attacks e5' });
     expect(nodeAt(fixture, [])).toBeUndefined();
     expect(childrenAt(fixture, ['e4', 'e5', 'Nf3']).map((n) => n.san)).toEqual(['Nc6', 'd6']);
     expect(childrenAt(fixture, ['d4'])).toEqual([]);
@@ -65,7 +66,7 @@ describe('tree builder and lines', () => {
 
   it('builds a nested variation tree with line ids', () => {
     const tree = getVariationTree(fixture);
-    expect(tree.map((n) => [n.label, n.name, n.lineIds.length])).toEqual([
+    expect(tree.map((n) => [n.label, n.name['pt-BR'], n.lineIds.length])).toEqual([
       ['2...Nc6', 'Principal', 2],
       ['2...d6', 'Philidor', 1],
     ]);
@@ -83,9 +84,9 @@ describe('tree builder and lines', () => {
     const broken: Opening = {
       ...fixture,
       tree: line(['e4', 'e5', 'Nf3'], [
-        v('A', 1, ['Nc6', 'Bb5+', 'a6', 'Ba4', 'Nf6', 'O-O']),
-        v('', 1, ['Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3']),
-        v('B', 1, ['d6', 'Ke3']),
+        v(t('A', 'A'), 1, ['Nc6', 'Bb5+', 'a6', 'Ba4', 'Nf6', 'O-O']),
+        v(t('', ''), 1, ['Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3']),
+        v(t('B', 'B'), 1, ['d6', 'Ke3']),
       ]),
     };
     const problems = validateOpening(broken).join('\n');
@@ -93,5 +94,20 @@ describe('tree builder and lines', () => {
     expect(problems).toContain('sem nome');
     expect(problems).toContain('SAN não canônico Bb5+');
     expect(problems).toContain('lance ilegal Ke3');
+  });
+
+  it('flags text missing one of the languages', () => {
+    const halfTranslated: Opening = {
+      ...fixture,
+      description: t('Só em português.', ''),
+      tree: line(['e4', 'e5', ['Nf3', 'ataca e5', '']], [
+        v(t('Principal', ''), 1, ['Nc6', 'Bc4', 'Bc5', 'c3', 'Nf6', 'd3']),
+        v(t('Philidor', 'Philidor'), 1, ['d6', 'd4', 'exd4', 'Nxd4', 'Nf6', 'Nc3']),
+      ]),
+    };
+    const problems = validateOpening(halfTranslated).join('\n');
+    expect(problems).toContain('descrição sem pt-BR e en');
+    expect(problems).toContain('comentário de Nf3 sem pt-BR e en');
+    expect(problems).toContain('alternativa Nc6 do oponente sem nome');
   });
 });

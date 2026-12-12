@@ -1,7 +1,9 @@
 import { formatScore } from '../engine/format.ts';
 import type { Score } from '../engine/types.ts';
 import { winPercent } from '../engine/winPercent.ts';
+import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { evalBarMessages } from './messages.ts';
 
 export interface EvalBarProps {
   /** White-POV score, or null while unknown. */
@@ -12,6 +14,7 @@ export interface EvalBarProps {
 
 /** Vertical evaluation bar (stretch it to the board height via the parent). */
 export function EvalBar({ score, orientation = 'white', className }: EvalBarProps) {
+  const m = useMessages(evalBarMessages);
   const pct = score ? winPercent(score) : 50;
   const whiteAhead = pct >= 50;
   const label = score ? formatScore(score, 1).replace(/^[+-]/, '') : '';
@@ -23,11 +26,11 @@ export function EvalBar({ score, orientation = 'white', className }: EvalBarProp
     <div
       className={cn('relative w-6 shrink-0 overflow-hidden rounded-md bg-zinc-700 ring-1 ring-zinc-800', className)}
       role="meter"
-      aria-label="Avaliação"
+      aria-label={m.label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
-      aria-valuetext={score ? formatScore(score) : 'sem avaliação'}
+      aria-valuetext={score ? formatScore(score) : m.none}
       title={score ? formatScore(score) : undefined}
     >
       <div

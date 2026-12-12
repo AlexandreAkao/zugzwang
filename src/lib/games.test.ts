@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { deleteGame, getGame, listGames, saveGame, updateGame } from './games.ts';
+import { deleteGame, displayPlayerName, getGame, listGames, saveGame, updateGame } from './games.ts';
 import { loadJSON, removeKey, saveJSON } from './storage.ts';
 
 const base = {
@@ -55,5 +55,16 @@ describe('games', () => {
     saveGame({ ...base, pgn: '1. c4 *', playedAt: '2025-06-01T10:00:00.000Z' });
     saveGame({ ...base, pgn: '1. Nf3 *', playedAt: '2024-12-31' });
     expect(listGames().map((g) => g.pgn)).toEqual(['1. c4 *', '1. Nf3 *', '1. d4 *']);
+  });
+});
+
+describe('displayPlayerName', () => {
+  it('localizes the app labels and passes other names through', () => {
+    expect(displayPlayerName('Você', 'en')).toBe('You');
+    expect(displayPlayerName('You', 'pt-BR')).toBe('Você');
+    expect(displayPlayerName('Stockfish nível 3', 'en')).toBe('Stockfish level 3');
+    expect(displayPlayerName('Stockfish level 8', 'pt-BR')).toBe('Stockfish nível 8');
+    expect(displayPlayerName('Magnus')).toBe('Magnus');
+    expect(displayPlayerName('Stockfish nível 3')).toBe('Stockfish nível 3');
   });
 });

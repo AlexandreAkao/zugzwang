@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
+import { tacticsMessages } from './messages.ts';
 import { FILTER_THEMES, themeLabel } from './themes.ts';
 import {
   DIFFICULTIES,
@@ -81,6 +83,8 @@ export default function TacticsPage() {
   const [stats, setStats] = useState<TacticsStats>(init.stats);
   const [filters, setFilters] = useState<PuzzleFilters>(init.filters);
   const [run, setRun] = useState<Run | null>(init.run);
+  const locale = useLocale();
+  const m = useMessages(tacticsMessages);
 
   const puzzleId = run?.puzzle.id;
   const phase = run?.phase;
@@ -171,7 +175,7 @@ export default function TacticsPage() {
 
   return (
     <div>
-      <PageHeader title="Táticas" subtitle="Resolva problemas táticos de partidas reais e treine seus padrões." />
+      <PageHeader title={m.title} subtitle={m.subtitle} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="w-full" style={{ maxWidth: BOARD_MAX_WIDTH }}>
           {run ? (
@@ -187,7 +191,7 @@ export default function TacticsPage() {
             />
           ) : (
             <Card>
-              <p className="text-sm text-zinc-400">Nenhum problema encontrado com esses filtros.</p>
+              <p className="text-sm text-zinc-400">{m.noPuzzles}</p>
             </Card>
           )}
         </div>
@@ -199,18 +203,18 @@ export default function TacticsPage() {
               <div className="mt-4 flex flex-wrap gap-2">
                 {run.phase === 'done' ? (
                   <Button variant="primary" onClick={() => nextPuzzle()} data-testid="next-puzzle">
-                    Próximo →
+                    {m.next}
                   </Button>
                 ) : (
                   <>
                     <Button size="sm" onClick={showHint} disabled={run.phase !== 'playing' || run.hint}>
-                      💡 Dica
+                      {m.hint}
                     </Button>
                     <Button size="sm" onClick={reveal} disabled={run.phase !== 'playing'}>
-                      Ver solução
+                      {m.showSolution}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => nextPuzzle()}>
-                      Pular
+                      {m.skip}
                     </Button>
                   </>
                 )}
@@ -218,7 +222,7 @@ export default function TacticsPage() {
                   to={`/analise?fen=${encodeURIComponent(run.fen)}`}
                   className="inline-flex h-8 items-center rounded-lg px-3 text-sm text-accent-400 hover:bg-zinc-800"
                 >
-                  Analisar no tabuleiro
+                  {m.analyze}
                 </Link>
               </div>
               {run.phase === 'done' && (
@@ -226,14 +230,14 @@ export default function TacticsPage() {
                   <div className="flex flex-wrap gap-1.5">
                     {run.puzzle.themes.map((t) => (
                       <span key={t} className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">
-                        {themeLabel(t)}
+                        {themeLabel(t, locale)}
                       </span>
                     ))}
                   </div>
                   <p className="mt-2">
-                    Problema {run.puzzle.id} · rating {run.puzzle.rating} ·{' '}
+                    {m.puzzleInfo(run.puzzle.id, run.puzzle.rating)}{' '}
                     <a href={lichessPuzzleUrl(run.puzzle.id)} target="_blank" rel="noreferrer" className="text-accent-400 hover:underline">
-                      ver no Lichess
+                      {m.viewOnLichess}
                     </a>
                   </p>
                 </div>
@@ -243,9 +247,9 @@ export default function TacticsPage() {
 
           <StatsCard stats={stats} />
 
-          <Card title="Filtros">
+          <Card title={m.filters}>
             <label className="mb-1 block text-sm text-zinc-400" htmlFor="tactics-theme">
-              Tema
+              {m.theme}
             </label>
             <select
               id="tactics-theme"
@@ -253,15 +257,15 @@ export default function TacticsPage() {
               onChange={(e) => changeFilters({ theme: e.target.value })}
               className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent-500 focus:outline-none"
             >
-              <option value="all">Todos os temas ({PUZZLES.length})</option>
+              <option value="all">{m.allThemes(PUZZLES.length)}</option>
               {FILTER_THEMES.map((t) => (
                 <option key={t} value={t}>
-                  {themeLabel(t)} ({themeCounts[t] ?? 0})
+                  {themeLabel(t, locale)} ({themeCounts[t] ?? 0})
                 </option>
               ))}
             </select>
-            <p className="mb-1 mt-4 text-sm text-zinc-400">Dificuldade</p>
-            <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-950 p-1" role="radiogroup" aria-label="Dificuldade">
+            <p className="mb-1 mt-4 text-sm text-zinc-400">{m.difficulty}</p>
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-950 p-1" role="radiogroup" aria-label={m.difficulty}>
               {DIFFICULTIES.map((d) => (
                 <button
                   key={d.id}
@@ -274,16 +278,16 @@ export default function TacticsPage() {
                     filters.difficulty === d.id ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-100',
                   )}
                 >
-                  {d.label}
+                  {tx(d.label, locale)}
                 </button>
               ))}
             </div>
             <p className="mt-2 text-xs text-zinc-500">
-              {DIFFICULTIES.find((d) => d.id === filters.difficulty)?.description}
+              {tx(DIFFICULTIES.find((d) => d.id === filters.difficulty)?.description ?? '', locale)}
             </p>
           </Card>
 
-          <p className="text-xs text-zinc-600">Problemas do banco de dados público do Lichess (CC0).</p>
+          <p className="text-xs text-zinc-600">{m.source}</p>
         </div>
       </div>
     </div>
@@ -291,52 +295,52 @@ export default function TacticsPage() {
 }
 
 function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; rating: number }) {
-  const side = color === 'white' ? 'brancas' : 'pretas';
+  const f = useMessages(tacticsMessages).feedback;
   let tone: 'neutral' | 'good' | 'bad' = 'neutral';
   let title: string;
   let text: string | null = null;
 
   switch (run.phase) {
     case 'intro':
-      title = 'Observe o lance do adversário…';
+      title = f.watch;
       break;
     case 'opponent':
       tone = 'good';
-      title = 'Correto!';
-      text = 'Aguarde a resposta do adversário…';
+      title = f.correct;
+      text = f.waitReply;
       break;
     case 'revealing':
       tone = 'bad';
-      title = 'Mostrando a solução…';
+      title = f.revealing;
       break;
     case 'playing':
       if (run.wrong) {
         tone = 'bad';
-        title = 'Não é esse o lance.';
-        text = 'Tente de novo ou veja a solução.';
+        title = f.wrong;
+        text = f.tryAgain;
       } else if (run.ply > 1) {
         tone = 'good';
-        title = 'Correto! Continue…';
-        text = `Encontre o próximo lance das ${side}.`;
+        title = f.keepGoing;
+        text = f.findNext(color);
       } else {
-        title = `Sua vez: jogue com as ${side}.`;
+        title = f.yourTurn(color);
         const setup = setupMoveText(run.puzzle);
-        text = `${setup ? `O adversário jogou ${setup}. ` : ''}${run.hint ? 'A peça destacada é a que deve se mover.' : 'Encontre o melhor lance.'}`;
+        text = `${setup ? f.opponentPlayed(setup) : ''}${run.hint ? f.hintText : f.findBest}`;
       }
       break;
     default:
       if (run.revealed) {
         tone = 'bad';
-        title = 'Solução exibida.';
+        title = f.solutionShown;
       } else if (run.outcome === 'failed') {
         tone = 'bad';
-        title = 'Resolvido, mas houve um erro.';
+        title = f.solvedWithError;
       } else if (run.outcome === 'assisted') {
         tone = 'good';
-        title = 'Resolvido com dica.';
+        title = f.solvedWithHint;
       } else {
         tone = 'good';
-        title = 'Resolvido! 🎉';
+        title = f.solved;
       }
   }
 
@@ -347,18 +351,18 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
           <p className={cn('text-lg font-semibold', tone === 'good' && 'text-accent-400', tone === 'bad' && 'text-red-400')}>{title}</p>
           {text && <p className="mt-0.5 text-sm text-zinc-400">{text}</p>}
         </div>
-        <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-zinc-100' : 'bg-zinc-900')} title={`Você joga de ${side}`} />
+        <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-zinc-100' : 'bg-zinc-900')} title={f.youPlay(color)} />
       </div>
       {run.phase === 'intro' && <Spinner className="mt-2 h-4 w-4" />}
       {run.phase === 'done' && (
         <p className="mt-2 font-mono text-sm text-zinc-300" data-testid="puzzle-solution">
-          <span className="font-sans text-zinc-500">Solução: </span>
+          <span className="font-sans text-zinc-500">{f.solution}</span>
           {solutionText(run.puzzle)}
         </p>
       )}
       {run.delta !== null && run.phase === 'done' && (
         <p className="mt-2 text-sm text-zinc-400">
-          Seu rating: <span className="font-semibold text-zinc-100">{rating}</span>{' '}
+          {f.yourRating} <span className="font-semibold text-zinc-100">{rating}</span>{' '}
           <span className={cn('font-mono', run.delta > 0 ? 'text-accent-400' : run.delta < 0 ? 'text-red-400' : 'text-zinc-500')}>
             ({run.delta > 0 ? '+' : ''}
             {run.delta})
@@ -370,6 +374,8 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
 }
 
 function StatsCard({ stats }: { stats: TacticsStats }) {
+  const locale = useLocale();
+  const m = useMessages(tacticsMessages).stats;
   const accuracy = stats.played > 0 ? Math.round((stats.solved / stats.played) * 100) : null;
   const themes = FILTER_THEMES.map((t) => ({ t, s: stats.themes[t] }))
     .filter((x) => x.s && x.s.attempts > 0)
@@ -377,11 +383,11 @@ function StatsCard({ stats }: { stats: TacticsStats }) {
     .slice(0, 8);
 
   return (
-    <Card title="Seu desempenho">
+    <Card title={m.title}>
       <div className="grid grid-cols-3 gap-2">
-        <MiniStat label="Rating" value={String(stats.rating)} testId="tactics-rating" />
-        <MiniStat label="Sequência" value={`${stats.streak}${stats.streak >= 3 ? ' 🔥' : ''}`} hint={`Melhor: ${stats.bestStreak}`} />
-        <MiniStat label="Acertos" value={accuracy === null ? '—' : `${accuracy}%`} hint={`${stats.solved}/${stats.played}`} />
+        <MiniStat label={m.rating} value={String(stats.rating)} testId="tactics-rating" />
+        <MiniStat label={m.streak} value={`${stats.streak}${stats.streak >= 3 ? ' 🔥' : ''}`} hint={m.best(stats.bestStreak)} />
+        <MiniStat label={m.accuracy} value={accuracy === null ? '—' : `${accuracy}%`} hint={`${stats.solved}/${stats.played}`} />
       </div>
       {themes.length > 0 ? (
         <ul className="mt-4 space-y-2">
@@ -390,7 +396,7 @@ function StatsCard({ stats }: { stats: TacticsStats }) {
             return (
               <li key={t} className="text-sm">
                 <div className="flex justify-between text-zinc-300">
-                  <span>{themeLabel(t)}</span>
+                  <span>{themeLabel(t, locale)}</span>
                   <span className="tabular-nums text-zinc-500">
                     {s.solved}/{s.attempts} · {pct}%
                   </span>
@@ -403,7 +409,7 @@ function StatsCard({ stats }: { stats: TacticsStats }) {
           })}
         </ul>
       ) : (
-        <p className="mt-3 text-sm text-zinc-500">Resolva alguns problemas para ver seu aproveitamento por tema.</p>
+        <p className="mt-3 text-sm text-zinc-500">{m.empty}</p>
       )}
     </Card>
   );

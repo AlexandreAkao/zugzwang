@@ -6,6 +6,8 @@ Zugzwang é um app web para estudar xadrez no seu próprio navegador. Você apre
 
 Não há servidor nem conta. Os dados ficam no `localStorage` do navegador, e o motor (Stockfish 19, versão WASM *lite* single-thread) roda num Web Worker.
 
+A interface está disponível em português do Brasil e em inglês. Use a chave **PT | EN** no cabeçalho para mudar o idioma. Na primeira visita o app segue o idioma do navegador (qualquer idioma `pt*` abre em português, os outros em inglês) e depois lembra a sua escolha. Os lances aparecem em notação com figuras (♘f3, ♖d8#), que se lê igual nos dois idiomas.
+
 ## Funcionalidades
 
 - **Início**: painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
@@ -17,7 +19,7 @@ Não há servidor nem conta. Os dados ficam no `localStorage` do navegador, e o 
   - Lance fora do repertório: a peça volta, o app mostra o lance certo com a explicação e o Stockfish compara os dois.
   - Revisão espaçada por linha (Leitner) e fila "Para revisar hoje". Busca por nome ou código ECO.
 - **Táticas** (`/taticas`): 722 problemas do banco público do Lichess (CC0), de 800 a 2200 de rating, em 23 temas.
-  - Os temas aparecem em português: garfo, cravada, espeto, ataque descoberto, mates em 1, 2 e 3, e outros.
+  - Os temas aparecem no idioma escolhido: garfo, cravada, espeto, ataque descoberto, mates em 1, 2 e 3, e outros.
   - Filtros por tema e por dificuldade (automática, fácil, média ou difícil).
   - Botões de dica e de ver solução. Um rating próprio sobe e desce conforme os acertos, com sequência de acertos e aproveitamento por tema.
 - **Jogar** (`/jogar`): partidas contra o Stockfish em 8 níveis, de iniciante ao máximo.
@@ -66,10 +68,11 @@ Vite, React 19 e TypeScript (strict), react-router-dom, [chess.js](https://githu
 
 ```
 src/
-  components/   Board, EvalBar, AppShell e componentes de UI
+  components/   Board, EvalBar, AppShell (com a chave PT | EN) e componentes de UI
+  i18n/         i18n próprio e pequeno (pt-BR/en): idioma atual, defineMessages, formatadores
   engine/       wrapper UCI do Stockfish (Web Worker), tipos, winPercent
   lib/          storage (localStorage), partidas salvas, utilitários de xadrez
-  features/
+  features/     cada funcionalidade guarda seus textos no próprio messages.ts
     home/       painel inicial
     analysis/   tabuleiro de análise
     play/       jogar contra o Stockfish

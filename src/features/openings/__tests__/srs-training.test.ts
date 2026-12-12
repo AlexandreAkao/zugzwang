@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getOpening } from '../data/index.ts';
-import { getLines, getVariationTree } from '../model/lines.ts';
+import { getLines, getVariationTree, type VariationNode } from '../model/lines.ts';
 import { addDays, isDue, isLearned, reviewLine, toISODate, MAX_BOX, type ProgressMap } from '../model/srs.ts';
 import { dueLines, statsForOpening } from '../model/stats.ts';
 import {
@@ -75,7 +75,7 @@ describe('Leitner scheduling', () => {
 describe('training selection', () => {
   const opening = getOpening('caro-kann')!;
   const lines = getLines(opening);
-  const flat = (nodes = getVariationTree(opening)): { key: string; name: string; lineIds: string[] }[] =>
+  const flat = (nodes = getVariationTree(opening)): VariationNode[] =>
     nodes.flatMap((n) => [n, ...flat(n.children)]);
 
   it('random mode uses every line', () => {
@@ -83,7 +83,8 @@ describe('training selection', () => {
   });
 
   it('variation mode restricts to the chosen named variation (e.g. Avanço)', () => {
-    const avanco = flat().find((n) => n.name.startsWith('Avanço'))!;
+    const avanco = flat().find((n) => n.name['pt-BR'].startsWith('Avanço'))!;
+    expect(avanco.name.en).toBe('Advance (3.e5)');
     const chosen = resolveSelection(opening, { mode: 'variation', key: avanco.key });
     expect(chosen.length).toBe(2);
     for (const l of chosen) expect(l.sans.slice(0, 5)).toEqual(['e4', 'c6', 'd4', 'd5', 'e5']);
@@ -97,7 +98,7 @@ describe('training selection', () => {
 });
 
 describe('pickNextLine', () => {
-  const mk = (id: string, weight: number): OpeningLine => ({ id, openingId: 'x', sans: [], names: [], name: id, weight });
+  const mk = (id: string, weight: number): OpeningLine => ({ id, openingId: 'x', sans: [], names: [], name: { 'pt-BR': id, en: id }, weight });
   const a = mk('a', 0.7);
   const b = mk('b', 0.3);
 
@@ -127,7 +128,7 @@ describe('pickNextLine', () => {
 });
 
 describe('trainer state', () => {
-  const l: OpeningLine = { id: 'x', openingId: 'x', sans: ['e4', 'c6', 'd4', 'd5'], names: [], name: 'x', weight: 1 };
+  const l: OpeningLine = { id: 'x', openingId: 'x', sans: ['e4', 'c6', 'd4', 'd5'], names: [], name: { 'pt-BR': 'x', en: 'x' }, weight: 1 };
 
   it('advances on correct moves and finishes at the end of the line', () => {
     let s = initialTrainerState();

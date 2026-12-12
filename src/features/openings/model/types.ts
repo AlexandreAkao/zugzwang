@@ -1,3 +1,7 @@
+import type { LocalizedText } from '../../../i18n/index.ts';
+
+export type { LocalizedText };
+
 /** Side of the board the user plays in a course. */
 export type Side = 'white' | 'black';
 
@@ -12,33 +16,31 @@ export type Side = 'white' | 'black';
 export interface MoveNode {
   /** Move in canonical SAN as produced by chess.js (with +/# suffixes). */
   san: string;
-  /** Short pt-BR explanation shown when this move is played. */
-  comment?: string;
+  /** Short explanation shown when this move is played. */
+  comment?: LocalizedText;
   /** Variation name, required for opponent alternatives at a branch point. */
-  name?: string;
+  name?: LocalizedText;
   /** Relative popularity used for weighted-random opponent choice (default 1). */
   weight?: number;
   children: MoveNode[];
 }
 
 export interface Trap {
-  name: string;
-  description: string;
+  name: LocalizedText;
+  description: LocalizedText;
   /** Optional SAN sequence from the course start position demonstrating it. */
   moves?: string[];
 }
 
 export interface Opening {
   id: string;
-  /** pt-BR name. */
-  name: string;
-  /** Common English name. */
-  englishName: string;
+  /** Course name (en: the standard English opening name). */
+  name: LocalizedText;
   eco: string;
   /** Side the user plays: white = "abertura", black = "defesa". */
   side: Side;
-  description: string;
-  ideas: string[];
+  description: LocalizedText;
+  ideas: LocalizedText[];
   traps: Trap[];
   /** Optional custom start FEN (defaults to the standard initial position). */
   startFen?: string;
@@ -53,9 +55,9 @@ export interface OpeningLine {
   openingId: string;
   sans: string[];
   /** Variation names chosen along the path (outermost first). */
-  names: string[];
-  /** Display name, e.g. "Dois Cavalos › Fried Liver". */
-  name: string;
+  names: LocalizedText[];
+  /** Display name, e.g. "Dois Cavalos › Fried Liver" / "Two Knights › Fried Liver". */
+  name: LocalizedText;
   /** Probability of reaching this line under weighted-random opponent play (lines of an opening sum to 1). */
   weight: number;
 }

@@ -1,7 +1,9 @@
 import { useId, useMemo, useState, type CSSProperties } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { Chessboard, defaultPieces, type Arrow, type PieceDropHandlerArgs, type PieceHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
+import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { boardMessages } from './messages.ts';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 
@@ -87,6 +89,7 @@ export function Board({
   className,
 }: BoardProps) {
   const id = useId();
+  const m = useMessages(boardMessages);
   const canInteract = (interactive ?? Boolean(onMove)) && Boolean(onMove);
   const position = useMemo(() => parsePosition(fen), [fen]);
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null);
@@ -190,10 +193,10 @@ export function Board({
           className="absolute inset-0 z-20 grid place-items-center rounded-md bg-zinc-950/70"
           onClick={() => setPromotion(null)}
           role="dialog"
-          aria-label="Escolha a peça de promoção"
+          aria-label={m.promotionDialog}
         >
           <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <p className="mb-2 text-center text-sm text-zinc-300">Promover para</p>
+            <p className="mb-2 text-center text-sm text-zinc-300">{m.promoteTo}</p>
             <div className="flex gap-2">
               {(['q', 'r', 'b', 'n'] as const).map((p) => {
                 const key = `${pendingPromotion.color}${p.toUpperCase()}`;
@@ -204,8 +207,8 @@ export function Board({
                     type="button"
                     onClick={() => choosePromotion(p)}
                     className="h-16 w-16 rounded-lg bg-zinc-800 p-1 hover:bg-zinc-700"
-                    aria-label={PROMOTION_LABELS[p]}
-                    title={PROMOTION_LABELS[p]}
+                    aria-label={m.pieces[p]}
+                    title={m.pieces[p]}
                   >
                     {render ? render() : p.toUpperCase()}
                   </button>
@@ -219,9 +222,3 @@ export function Board({
   );
 }
 
-const PROMOTION_LABELS: Record<PromotionPiece, string> = {
-  q: 'Dama',
-  r: 'Torre',
-  b: 'Bispo',
-  n: 'Cavalo',
-};

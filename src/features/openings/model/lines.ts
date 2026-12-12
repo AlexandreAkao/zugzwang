@@ -1,4 +1,4 @@
-import type { MoveNode, Opening, OpeningLine, Side } from './types.ts';
+import type { LocalizedText, MoveNode, Opening, OpeningLine, Side } from './types.ts';
 
 export const STANDARD_START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
@@ -50,6 +50,14 @@ export function lineId(openingId: string, sans: readonly string[]): string {
   return `${openingId}:${sans.join(' ')}`;
 }
 
+const MAIN_LINE: LocalizedText = { 'pt-BR': 'Linha principal', en: 'Main line' };
+
+/** Joins variation names into a display name in both languages ("A › B"). */
+export function joinNames(names: readonly LocalizedText[]): LocalizedText {
+  if (names.length === 0) return MAIN_LINE;
+  return { 'pt-BR': names.map((n) => n['pt-BR']).join(' › '), en: names.map((n) => n.en).join(' › ') };
+}
+
 const linesCache = new WeakMap<Opening, OpeningLine[]>();
 
 /** Every root-to-leaf line of an opening, in tree order. */
@@ -58,7 +66,7 @@ export function getLines(opening: Opening): OpeningLine[] {
   if (cached) return cached;
 
   const lines: OpeningLine[] = [];
-  const walk = (siblings: MoveNode[], sans: string[], names: string[], weight: number) => {
+  const walk = (siblings: MoveNode[], sans: string[], names: LocalizedText[], weight: number) => {
     const total = siblings.reduce((sum, n) => sum + (n.weight ?? 1), 0);
     for (const node of siblings) {
       const share = siblings.length > 1 ? (node.weight ?? 1) / total : 1;
@@ -71,7 +79,7 @@ export function getLines(opening: Opening): OpeningLine[] {
           openingId: opening.id,
           sans: nextSans,
           names: nextNames,
-          name: nextNames.length > 0 ? nextNames.join(' › ') : 'Linha principal',
+          name: joinNames(nextNames),
           weight: nextWeight,
         });
       } else {
@@ -106,7 +114,7 @@ export function nodeAt(opening: Opening, sans: readonly string[]): MoveNode | un
 export interface VariationNode {
   /** Path (SANs joined by spaces) up to and including the variation's first move. */
   key: string;
-  name: string;
+  name: LocalizedText;
   /** e.g. "3...Bc5" (canonical SAN). */
   label: string;
   /** Ply index and SAN of the variation's first move. */
