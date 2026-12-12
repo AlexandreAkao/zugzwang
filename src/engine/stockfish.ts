@@ -1,6 +1,7 @@
 import { Chess } from 'chess.js';
 import type { AnalysisResult, AnalyzeOptions, ChessEngine, EngineLine, PlayOptions } from './types.ts';
 import { parseBestMove, parseInfoLine, sideToMove } from './uci.ts';
+import { getLocale } from '../i18n/index.ts';
 
 /** Minimal Worker surface used by the engine (lets tests inject a fake). */
 export interface EngineWorker {
@@ -23,7 +24,7 @@ const MIN_ELO = 1320;
 const MAX_ELO = 3190;
 
 function abortError(): Error {
-  const err = new Error('A análise foi cancelada');
+  const err = new Error(getLocale() === 'en' ? 'The analysis was cancelled' : 'A análise foi cancelada');
   err.name = 'AbortError';
   return err;
 }

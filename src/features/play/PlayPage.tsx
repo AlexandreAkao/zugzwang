@@ -3,8 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Board, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
+import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { displaySan, formatSanLine, START_FEN, uciToMove } from '../../lib/chess.ts';
+import { displaySan, formatSanLine, gameOverReason, START_FEN, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage.ts';
 import {
@@ -20,6 +21,7 @@ import {
   type PlayerColor,
 } from './game.ts';
 import { BOT_LEVELS, getLevel } from './levels.ts';
+import { gameMessages, playMessages } from './messages.ts';
 
 const CURRENT_KEY = 'play:current';
 const PREFS_KEY = 'play:prefs';
@@ -36,6 +38,7 @@ interface Prefs {
 interface Finished extends GameOutcome {
   gameId: string;
   pgn: string;
+  resigned: boolean;
 }
 
 export default function PlayPage() {
@@ -74,6 +77,7 @@ export default function PlayPage() {
 }
 
 function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
+  const m = useMessages(playMessages);
   const [prefs, setPrefs] = useState<Prefs>(() => loadJSON<Prefs>(PREFS_KEY, { color: 'white', levelId: 3 }));
 
   function start() {
@@ -83,21 +87,21 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
   }
 
   const colorOptions: Array<{ value: ColorChoice; label: string; icon: string }> = [
-    { value: 'white', label: 'Brancas', icon: '♔' },
-    { value: 'random', label: 'Aleatório', icon: '⚄' },
-    { value: 'black', label: 'Pretas', icon: '♚' },
+    { value: 'white', label: m.colors.white, icon: '♔' },
+    { value: 'random', label: m.colors.random, icon: '⚄' },
+    { value: 'black', label: m.colors.black, icon: '♚' },
   ];
 
   return (
     <div>
-      <PageHeader title="Jogar" subtitle="Jogue contra o Stockfish e depois revise a partida." />
+      <PageHeader title={m.title} subtitle={m.setupSubtitle} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="pointer-events-none opacity-60" style={{ maxWidth: BOARD_MAX_WIDTH }}>
           <Board fen={START_FEN} orientation={prefs.color === 'black' ? 'black' : 'white'} />
         </div>
-        <Card title="Nova partida">
-          <p className="mb-2 text-sm text-zinc-400">Jogar com</p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Cor">
+        <Card title={m.newGame}>
+          <p className="mb-2 text-sm text-zinc-400">{m.playAs}</p>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={m.color}>
             {colorOptions.map((o) => (
               <button
                 key={o.value}
@@ -118,8 +122,8 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
             ))}
           </div>
 
-          <p className="mb-2 mt-5 text-sm text-zinc-400">Nível</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="radiogroup" aria-label="Nível">
+          <p className="mb-2 mt-5 text-sm text-zinc-400">{m.level}</p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="radiogroup" aria-label={m.level}>
             {BOT_LEVELS.map((l) => (
               <button
                 key={l.id}
@@ -135,7 +139,7 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
                 )}
               >
                 <span className="block text-sm font-medium text-zinc-100">
-                  {l.id}. {l.name}
+                  {l.id}. {tx(l.name)}
                 </span>
                 <span className="block text-xs text-zinc-500">{l.rating}</span>
               </button>
@@ -143,7 +147,7 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
           </div>
 
           <Button variant="primary" className="mt-6 w-full" onClick={start}>
-            Começar partida
+            {m.start}
           </Button>
         </Card>
       </div>
@@ -161,11 +165,13 @@ interface MatchProps {
 
 function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const navigate = useNavigate();
+  const locale = useLocale();
+  const m = useMessages(playMessages);
   const [engineError, setEngineError] = useState<string | null>(null);
   const chess = useMemo(() => replay(game.moves), [game.moves]);
   const fen = chess.fen();
   const level = getLevel(game.levelId);
-  const names = playerNames(game);
+  const names = playerNames(game, locale);
   const playerTurn = chess.turn() === game.playerColor[0];
   const botTurn = !finished && !playerTurn && !chess.isGameOver();
   const history = useMemo(() => chess.history({ verbose: true }), [chess]);
@@ -181,11 +187,11 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     const nextGame: BotGame = { ...game, moves: [...game.moves, uci] };
     onChange(nextGame);
     const outcome = outcomeOf(next);
-    if (outcome) finish(nextGame, outcome);
+    if (outcome) finish(nextGame, outcome, false);
     return true;
   }
 
-  function finish(g: BotGame, outcome: GameOutcome) {
+  function finish(g: BotGame, outcome: GameOutcome, resigned: boolean) {
     const pgn = buildPgn(g, outcome);
     const n = playerNames(g);
     const saved = saveGame({
@@ -198,7 +204,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
       playedAt: g.startedAt,
       opening: null,
     });
-    onFinish({ ...outcome, gameId: saved.id, pgn });
+    onFinish({ ...outcome, gameId: saved.id, pgn, resigned });
   }
 
   // Bot's move.
@@ -222,7 +228,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         commit(uci);
       })
       .catch((err: Error) => {
-        if (!cancelled) setEngineError(err.message || 'Erro no motor');
+        if (!cancelled) setEngineError(err.message || '');
       });
     return () => {
       cancelled = true;
@@ -244,26 +250,32 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   }
 
   function resign() {
-    if (finished || !window.confirm('Tem certeza de que deseja desistir?')) return;
-    finish(game, resignOutcome(game.playerColor));
+    if (finished || !window.confirm(m.confirmResign)) return;
+    finish(game, resignOutcome(game.playerColor), true);
   }
 
   function newGame() {
-    if (!finished && game.moves.length > 0 && !window.confirm('Abandonar a partida atual? Ela não será salva.')) return;
+    if (!finished && game.moves.length > 0 && !window.confirm(m.confirmAbandon)) return;
     onNewGame();
   }
 
-  const sans = history.map((m) => displaySan(m.san));
+  const sans = history.map((h) => displaySan(h.san));
   const v = finished ? verdict(finished.result, game.playerColor) : null;
+  // The saved reason is in the locale of the moment the game ended; re-derive it for display.
+  const finishedReason = finished
+    ? finished.resigned
+      ? gameMessages[locale].resignation
+      : (gameOverReason(chess, locale) ?? finished.reason)
+    : null;
 
   return (
     <div>
       <PageHeader
-        title="Jogar"
-        subtitle={`Você joga de ${game.playerColor === 'white' ? 'brancas' : 'pretas'} contra o Stockfish — nível ${level.id} (${level.name}, ${level.rating}).`}
+        title={m.title}
+        subtitle={m.matchSubtitle(game.playerColor, level.id, tx(level.name, locale), level.rating)}
         actions={
           <Button size="sm" onClick={newGame}>
-            Nova partida
+            {m.newGame}
           </Button>
         }
       />
@@ -283,18 +295,18 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         <div className="flex min-w-0 flex-col gap-4">
           {finished ? (
             <Card className={cn(v === 'win' && 'border-accent-500/60', v === 'loss' && 'border-red-500/50')}>
-              <p className="text-xs uppercase tracking-wide text-zinc-500">Fim de partida · {finished.result}</p>
+              <p className="text-xs uppercase tracking-wide text-zinc-500">{m.gameOver(finished.result)}</p>
               <h2 className="mt-1 text-2xl font-semibold" data-testid="game-verdict">
-                {v === 'win' ? 'Você venceu!' : v === 'loss' ? 'Você perdeu' : 'Empate'}
+                {v === 'win' ? m.won : v === 'loss' ? m.lost : m.draw}
               </h2>
-              <p className="mt-1 text-sm text-zinc-400">{finished.reason}</p>
+              <p className="mt-1 text-sm text-zinc-400">{finishedReason}</p>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button variant="primary" onClick={() => navigate(`/revisao/partida/${finished.gameId}`)}>
-                  Revisar partida
+                  {m.reviewGame}
                 </Button>
-                <Button onClick={() => navigate(`/analise?pgn=${encodeURIComponent(finished.pgn)}`)}>Abrir na análise</Button>
+                <Button onClick={() => navigate(`/analise?pgn=${encodeURIComponent(finished.pgn)}`)}>{m.openInAnalysis}</Button>
                 <Button variant="ghost" onClick={onNewGame}>
-                  Nova partida
+                  {m.newGame}
                 </Button>
               </div>
             </Card>
@@ -304,37 +316,37 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
                 <div className="flex items-center gap-2 text-sm" data-testid="turn-status">
                   {botTurn ? (
                     <>
-                      <Spinner className="h-4 w-4" /> <span className="text-zinc-300">Stockfish está pensando…</span>
+                      <Spinner className="h-4 w-4" /> <span className="text-zinc-300">{m.thinking}</span>
                     </>
                   ) : (
-                    <span className="font-medium text-accent-400">Sua vez{chess.inCheck() ? ' — xeque!' : ''}</span>
+                    <span className="font-medium text-accent-400">{m.yourTurn}{chess.inCheck() ? m.check : ''}</span>
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <Button size="sm" onClick={takeback} disabled={!undo} title="Desfazer seu último lance">
-                    ↶ Voltar lance
+                  <Button size="sm" onClick={takeback} disabled={!undo} title={m.takebackHint}>
+                    {m.takeback}
                   </Button>
                   <Button size="sm" variant="danger" onClick={resign} disabled={game.moves.length < 2}>
-                    Desistir
+                    {m.resign}
                   </Button>
                 </div>
               </div>
-              {engineError && <p className="mt-2 text-sm text-red-400">{engineError}</p>}
+              {engineError !== null && <p className="mt-2 text-sm text-red-400">{engineError || m.engineError}</p>}
             </Card>
           )}
 
-          <Card title="Lances">
+          <Card title={m.moves}>
             {sans.length === 0 ? (
-              <p className="text-sm text-zinc-500">{playerTurn ? 'Faça o primeiro lance.' : 'Aguardando o Stockfish…'}</p>
+              <p className="text-sm text-zinc-500">{playerTurn ? m.firstMove : m.waiting}</p>
             ) : (
               <p className="max-h-72 overflow-y-auto font-mono text-sm leading-relaxed text-zinc-300">{formatSanLine(START_FEN, sans)}</p>
             )}
           </Card>
 
           <p className="text-xs text-zinc-500">
-            Dica: as partidas terminadas ficam salvas neste navegador e aparecem em{' '}
+            {m.tipBefore}{' '}
             <Link to="/revisao" className="text-accent-400 hover:underline">
-              Revisão
+              {m.tipLink}
             </Link>
             .
           </p>
@@ -345,11 +357,12 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
 }
 
 function PlayerTag({ name, active, thinking }: { name: string; active: boolean; thinking?: boolean }) {
+  const m = useMessages(playMessages);
   return (
     <div className="flex items-center gap-2 py-2 text-sm">
       <span className={cn('h-2 w-2 rounded-full', active ? 'bg-accent-400' : 'bg-zinc-700')} />
       <span className={cn('font-medium', active ? 'text-zinc-100' : 'text-zinc-400')}>{name}</span>
-      {thinking && <span className="text-xs text-zinc-500">pensando…</span>}
+      {thinking && <span className="text-xs text-zinc-500">{m.tagThinking}</span>}
     </div>
   );
 }

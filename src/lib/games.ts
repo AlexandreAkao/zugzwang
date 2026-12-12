@@ -1,3 +1,4 @@
+import { defineMessages, getLocale, type Locale } from '../i18n/index.ts';
 import { uid } from './id.ts';
 import { loadJSON, saveJSON } from './storage.ts';
 
@@ -76,4 +77,23 @@ export function updateGame(id: string, patch: Partial<StoredGame>): StoredGame |
 
 export function deleteGame(id: string): void {
   writeAll(readAll().filter((g) => g.id !== id));
+}
+
+/** The app's own player labels, written into saved games in the locale active at save time. */
+export const playerLabels = defineMessages({
+  'pt-BR': { you: 'Você', bot: (level: number | string) => `Stockfish nível ${level}` },
+  en: { you: 'You', bot: (level) => `Stockfish level ${level}` },
+});
+
+const BOT_NAME = /^Stockfish (?:nível|level) (\d+)$/;
+
+/**
+ * Display form of a stored player name: the app's own labels ("Você"/"You",
+ * "Stockfish nível N"/"Stockfish level N") follow the current locale; any other name passes through.
+ */
+export function displayPlayerName(name: string, locale: Locale = getLocale()): string {
+  const labels = playerLabels[locale];
+  if (name === playerLabels['pt-BR'].you || name === playerLabels.en.you) return labels.you;
+  const bot = BOT_NAME.exec(name);
+  return bot ? labels.bot(bot[1]) : name;
 }
