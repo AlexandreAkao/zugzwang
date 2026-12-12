@@ -79,8 +79,9 @@ export async function analyzePositions(
         depth: 0,
         bestMove: null,
         lines: [],
+        // Same convention as the engine: checkmate = mate ±1, the sign shows the winner.
         score: terminal === 'checkmate'
-          ? { type: 'mate', value: 0 }
+          ? { type: 'mate', value: fenTurn(fen) === 'white' ? -1 : 1 }
           : { type: 'cp', value: 0 },
       };
     } else {

@@ -1,4 +1,5 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js';
+import { formatSanLine, pvToSan } from '../../lib/chess.ts';
 import type { Color, PieceKind } from './types';
 import { openingFromMoves, openingFromTags } from './openings';
 
@@ -95,7 +96,7 @@ export function parseGame(pgn: string): ParsedGame {
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const bad = /Invalid move in PGN: (.+)/.exec(msg);
-    throw new Error(bad ? `Lance inválido no PGN: ${bad[1]}` : 'PGN inválido ou mal formatado');
+    throw new Error(bad ? `Lance inválido no PGN: ${bad[1]}` : 'PGN inválido ou mal formatado', { cause: e });
   }
   const headers = { ...parseHeaders(pgn), ...stripNulls(chess.getHeaders()) };
   const verbose = chess.history({ verbose: true });
@@ -220,37 +221,9 @@ export function openingOfPgn(pgn: string): string | null {
   }
 }
 
-/** Convert a UCI line to SAN from `fen`; stops at the first illegal move. */
+/** Convert a UCI line to SAN from `fen` (shared helper); stops at the first illegal move. */
 export function uciLineToSan(fen: string, uci: string[], max = 12): string[] {
-  const out: string[] = [];
-  let chess: Chess;
-  try {
-    chess = new Chess(fen);
-  } catch {
-    return out;
-  }
-  for (const m of uci.slice(0, max)) {
-    try {
-      const mv = chess.move({ from: m.slice(0, 2), to: m.slice(2, 4), promotion: m.length > 4 ? m[4] : undefined });
-      out.push(mv.san);
-    } catch {
-      break;
-    }
-  }
-  return out;
+  return pvToSan(fen, uci, Math.min(max, uci.length));
 }
 
-/** Prefix SAN moves with move numbers ("12. Nf3 Nc6 13. d4" / "12... Nc6 13. d4"). */
-export function formatSanLine(fen: string, sans: string[]): string {
-  const parts = fen.split(' ');
-  let moveNo = Number(parts[5]) || 1;
-  let white = parts[1] !== 'b';
-  const out: string[] = [];
-  sans.forEach((san, i) => {
-    if (white) out.push(`${moveNo}. ${san}`);
-    else out.push(i === 0 ? `${moveNo}... ${san}` : san);
-    if (!white) moveNo++;
-    white = !white;
-  });
-  return out.join(' ');
-}
+export { formatSanLine };
