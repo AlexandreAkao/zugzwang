@@ -2,12 +2,15 @@ import { Chess } from 'chess.js';
 import type { ChessEngine, EngineLine } from '../../engine/types';
 import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, reconcileGame, sameMove } from './classify';
 import { msg } from '../../i18n/index.ts';
+import { getLoadedBook, startsInBook, type OpeningBook } from './book';
 import { explainReasons, renderReasons } from './explain';
+import { classifyMove } from './moveClass';
 import { ERRORS } from './messages';
 import { parseGame, uciLineToSan } from './pgn';
 import { detectPhases } from './phase';
 import {
   ERROR_CLASSES,
+  SERIOUS_CLASSES,
   emptyClassCounts,
   emptyPhaseCounts,
   type GameReview,
@@ -111,14 +114,31 @@ export async function analyzePositions(
   return out;
 }
 
-/** Turn a game + its engine evaluations into the full per-move review. */
+/**
+ * Classifier generation written into index entries (`ReviewIndexEntry.classifier`):
+ * 1 = chess.com classes without the opening book, 2 = with it.
+ */
+export const CLASSIFIER_VERSION = 2;
+
+export interface BuildOptions {
+  /** Opening book for Book moves; defaults to the book if it has been loaded (`loadBook`). */
+  book?: OpeningBook | null;
+}
+
+/**
+ * Turn a game + its engine evaluations into the full per-move review. Every
+ * class is derived here from the stored evaluations, so reviews cached by
+ * older versions get the current classes without re-analysis.
+ */
 export function buildGameReview(
   gameId: string,
   pgn: string,
   positions: PositionEval[],
   settings: ReviewSettings,
   analyzedAt: string,
+  opts: BuildOptions = {},
 ): GameReview {
+  const book = opts.book === undefined ? getLoadedBook() : opts.book;
   const game = parseGame(pgn);
   if (positions.length !== game.fens.length) {
     throw new Error(msg(ERRORS).analysisMismatch(positions.length, game.fens.length));
@@ -131,6 +151,8 @@ export function buildGameReview(
 
   const recon = reconcileGame(positions, game.plies);
   const moveAccs: number[] = [];
+  let inBookSoFar = startsInBook(game.startFen, book);
+  let prevLoss: number | null = null;
   const moves: MoveReview[] = game.plies.map((p, i) => {
     const eff = recon.moves[i];
     const after = recon.values[i + 1];
@@ -144,10 +166,25 @@ export function buildGameReview(
     const goodMoves = eff.goodMoves.filter((m) => j.classification === 'best' || !sameMove(m, p.uci));
     moveAccs.push(j.accuracy);
 
+    const classification = classifyMove({
+      judgement: j,
+      mover: p.color,
+      fenBefore: p.fenBefore,
+      fenAfter: p.fenAfter,
+      uci: p.uci,
+      inBook: inBookSoFar && !!book?.has(p.fenAfter),
+      lines: positions[i].lines,
+      replyPv,
+      prevOpponentLoss: prevLoss,
+    });
+    inBookSoFar = classification === 'book';
+    prevLoss = j.winLoss;
+
     const isBest = j.classification === 'best' || (!!bestMove && sameMove(p.uci, bestMove));
     const expl = explainReasons({
       mover: p.color,
-      classification: j.classification,
+      // Book moves need no explanation; every other move is explained from the engine bucket.
+      classification: classification === 'book' ? 'book' : j.classification,
       fenBefore: p.fenBefore,
       fenAfter: p.fenAfter,
       san: p.san,
@@ -163,7 +200,7 @@ export function buildGameReview(
       isBest,
     });
 
-    counts[p.color][j.classification]++;
+    counts[p.color][classification]++;
     phaseMoves[p.color][phases[i]]++;
 
     return {
@@ -185,7 +222,8 @@ export function buildGameReview(
       winAfter: j.winAfter,
       winLoss: j.winLoss,
       accuracy: j.accuracy,
-      classification: j.classification,
+      classification,
+      judged: j.classification,
       missedMate: j.missedMate,
       allowedMate: j.allowedMate,
       bestMove,
@@ -221,6 +259,7 @@ export function buildGameReview(
     counts,
     phaseMoves,
     phaseStart: { middlegame: middle >= 0 ? middle + 1 : null, endgame: end >= 0 ? end + 1 : null },
+    withBook: !!book,
   };
 }
 
@@ -265,5 +304,11 @@ export function toIndexEntry(review: GameReview): ReviewIndexEntry {
     counts: review.counts,
     phaseMoves: review.phaseMoves,
     mistakes: review.moves.filter(isMistakeMove).map(toMistakeRecord),
+    classifier: review.withBook ? CLASSIFIER_VERSION : 1,
   };
+}
+
+/** Serious enough for drills / worst positions: mistake, miss, blunder, or a mate lost or allowed. */
+export function isSeriousMove(m: Pick<MoveReview, 'classification' | 'missedMate' | 'allowedMate'>): boolean {
+  return SERIOUS_CLASSES.includes(m.classification) || m.missedMate !== null || m.allowedMate !== null;
 }

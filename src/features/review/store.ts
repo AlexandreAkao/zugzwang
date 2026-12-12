@@ -1,6 +1,7 @@
-import type { StoredGame } from '../../lib/games';
+import { getGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
-import { buildGameReview, hashPgn, toIndexEntry } from './analyze';
+import { buildGameReview, CLASSIFIER_VERSION, hashPgn, toIndexEntry } from './analyze';
+import { getLoadedBook, loadBook } from './book';
 import { DEFAULT_SETTINGS, type GameReview, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
 /** Storage keys (auto-prefixed with 'zugzwang:' by the storage module). */
@@ -97,7 +98,8 @@ export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review
 }
 
 function cacheKey(game: StoredGame, a: StoredAnalysis): string {
-  return `${game.id}:${a.analyzedAt}:${a.pgnHash}`;
+  // The opening book changes the classes (Book moves), so it is part of the key.
+  return `${game.id}:${a.analyzedAt}:${a.pgnHash}:${getLoadedBook() ? 'book' : ''}`;
 }
 
 /** Cached review for a game, or null when it was never analyzed or the PGN changed. */
@@ -115,14 +117,50 @@ export function loadReview(game: StoredGame): GameReview | null {
     reviewCache.set(key, review);
   }
   // Keep the index in sync (e.g. after heuristics changed or index was lost), and
-  // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes.
+  // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes
+  // or before the chess.com-style classes (book, brilliant, great, miss, forced).
   const idx = loadIndex();
   const current = idx[game.id];
-  if (!current || current.analyzedAt !== a.analyzedAt || hasLegacyExplanations(current)) {
+  if (!current || current.analyzedAt !== a.analyzedAt || hasLegacyExplanations(current) || isStaleEntry(current, review.withBook)) {
     idx[game.id] = toIndexEntry(review);
     saveIndex(idx);
   }
   return review;
+}
+
+/** Rewrite a game's index entry from `review` when the stored one is missing or older. */
+export function syncIndexEntry(review: GameReview): void {
+  const idx = loadIndex();
+  const current = idx[review.gameId];
+  if (current && current.analyzedAt === review.analyzedAt && !isStaleEntry(current, review.withBook)) return;
+  idx[review.gameId] = toIndexEntry(review);
+  saveIndex(idx);
+}
+
+/** Entry built by an older classifier than the one available now (see `ReviewIndexEntry.classifier`). */
+export function isStaleEntry(entry: ReviewIndexEntry, withBook: boolean = !!getLoadedBook()): boolean {
+  return (entry.classifier ?? 0) < (withBook ? CLASSIFIER_VERSION : 1);
+}
+
+/**
+ * Rebuild every index entry written by an older classifier from its cached
+ * evaluations (no engine involved), after loading the opening book. Returns how
+ * many entries changed. Idempotent, so running it twice (StrictMode) is harmless.
+ */
+export async function refreshStaleIndex(): Promise<number> {
+  try {
+    await loadBook();
+  } catch {
+    /* offline without the book chunk: classes without Book still upgrade */
+  }
+  const idx = loadIndex();
+  let changed = 0;
+  for (const [gameId, entry] of Object.entries(idx)) {
+    if (!isStaleEntry(entry)) continue;
+    const game = getGame(gameId);
+    if (game && loadReview(game)) changed++;
+  }
+  return changed;
 }
 
 /** Index entry written before explanations became locale-independent reason codes. */

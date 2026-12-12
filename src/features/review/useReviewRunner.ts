@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createEngine } from '../../engine/index.ts';
 import type { ChessEngine } from '../../engine/types.ts';
 import { updateGame, type StoredGame } from '../../lib/games.ts';
-import { analyzePositions, hashPgn } from './analyze.ts';
+import { analyzePositions, buildGameReview, hashPgn } from './analyze.ts';
 import { openingOfPgn, parseGame } from './pgn.ts';
-import { loadReview, saveReview } from './store.ts';
+import { loadReview, saveReview, syncIndexEntry } from './store.ts';
 import type { GameReview, PositionEval, ReviewSettings, StoredAnalysis } from './types.ts';
+import { useBook } from './useBook.ts';
 
 export type RunStatus = 'idle' | 'running' | 'done' | 'cancelled' | 'error';
 
@@ -26,13 +27,29 @@ export interface ReviewRunner {
  * instance (disposed at the end / on unmount) and caches the result.
  */
 export function useReviewRunner(game: StoredGame | undefined): ReviewRunner {
-  const [review, setReview] = useState<GameReview | null>(() => (game ? loadReview(game) : null));
-  const [status, setStatus] = useState<RunStatus>(() => (review ? 'done' : 'idle'));
+  const [built, setReview] = useState<GameReview | null>(() => (game ? loadReview(game) : null));
+  const [status, setStatus] = useState<RunStatus>(() => (built ? 'done' : 'idle'));
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [partial, setPartial] = useState<PositionEval[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState(false);
   const run = useRef<{ ctrl: AbortController; engine: ChessEngine } | null>(null);
+  const book = useBook();
+
+  // Book moves need the opening book (a lazy chunk): once it has loaded, re-derive
+  // the classes of a review built without it from the same evaluations…
+  const review = useMemo(() => {
+    if (!built || !book || built.withBook || !game) return built;
+    try {
+      return buildGameReview(game.id, game.pgn, built.positions, built.settings, built.analyzedAt, { book });
+    } catch {
+      return built;
+    }
+  }, [built, book, game]);
+  // …and keep its index entry (insights, drills) in sync.
+  useEffect(() => {
+    if (review && review !== built) syncIndexEntry(review);
+  }, [review, built]);
 
   const stopRun = useCallback(() => {
     const r = run.current;

@@ -3,11 +3,41 @@ import type { EngineLine, Score } from '../../engine/types';
 export type Color = 'white' | 'black';
 export type ByColor<T> = { white: T; black: T };
 
-/** Move quality buckets (localized labels live in `messages.ts`). */
-export type MoveClass = 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
-export const MOVE_CLASSES: MoveClass[] = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+/**
+ * Move quality buckets, chess.com style (localized labels live in `labels.ts`).
+ * The six lichess buckets (best … blunder) come from `judgeMove`; `classifyMove`
+ * (moveClass.ts) refines them into book, forced, brilliant, great and miss.
+ */
+export type MoveClass =
+  | 'book'
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder'
+  | 'forced';
+/** Display order (chess.com review summary order; forced last). */
+export const MOVE_CLASSES: MoveClass[] = [
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'book',
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
+  'forced',
+];
 /** Classes that count as an error for insights/drills. */
-export const ERROR_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
+export const ERROR_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'miss', 'blunder'];
+/** Errors serious enough to become drills and "worst positions". */
+export const SERIOUS_CLASSES: MoveClass[] = ['mistake', 'miss', 'blunder'];
 
 export type Phase = 'opening' | 'middlegame' | 'endgame';
 export const PHASES: Phase[] = ['opening', 'middlegame', 'endgame'];
@@ -99,6 +129,8 @@ export interface MoveReview {
   winLoss: number;
   accuracy: number;
   classification: MoveClass;
+  /** Engine-only (lichess) bucket before the book/forced/brilliant/great/miss refinements. */
+  judged: MoveClass;
   /** Mover had mate in N before this move and lost it. */
   missedMate: number | null;
   /** After this move the opponent has mate in N. */
@@ -135,6 +167,8 @@ export interface GameReview {
   phaseMoves: ByColor<Record<Phase, number>>;
   /** Ply (1-based) where middlegame / endgame starts, null when never reached. */
   phaseStart: { middlegame: number | null; endgame: number | null };
+  /** Whether Book moves were detected (the opening book was available). */
+  withBook: boolean;
 }
 
 /** Compact per-move record kept in the review index for insights and drills. */
@@ -174,12 +208,31 @@ export interface ReviewIndexEntry {
   accuracy: ByColor<number | null>;
   counts: ByColor<Record<MoveClass, number>>;
   phaseMoves: ByColor<Record<Phase, number>>;
-  /** Inaccuracies, mistakes and blunders of both colors. */
+  /** Inaccuracies, mistakes, misses and blunders of both colors. */
   mistakes: MistakeRecord[];
+  /**
+   * Classifier generation the entry was built with (see `CLASSIFIER_VERSION`):
+   * missing = six lichess buckets only, 1 = chess.com classes without the
+   * opening book, 2 = with the book. Older entries are rebuilt from the cached
+   * evaluations (no re-analysis).
+   */
+  classifier?: number;
 }
 
 export function emptyClassCounts(): Record<MoveClass, number> {
-  return { best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+  return {
+    book: 0,
+    brilliant: 0,
+    great: 0,
+    best: 0,
+    excellent: 0,
+    good: 0,
+    inaccuracy: 0,
+    mistake: 0,
+    miss: 0,
+    blunder: 0,
+    forced: 0,
+  };
 }
 
 export function emptyPhaseCounts(): Record<Phase, number> {

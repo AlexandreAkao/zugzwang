@@ -1,29 +1,43 @@
 import { defineMessages, msg, type Locale } from '../../i18n/index.ts';
 import type { Color, Motif, MoveClass, Phase, PieceKind } from './types';
 
-/** Short glyph shown next to moves. */
+/** Short glyph shown next to moves and on the board (chess.com style). */
 export const CLASS_SYMBOL: Record<MoveClass, string> = {
+  book: '📖',
+  brilliant: '!!',
+  great: '!',
   best: '★',
-  excellent: '!',
+  excellent: '👍',
   good: '✓',
   inaccuracy: '?!',
   mistake: '?',
+  miss: '✗',
   blunder: '??',
+  forced: '□',
 };
 
-/** Hex colors (also used for board arrows). */
+/** Hex colors (also used for board arrows and badges). */
 export const CLASS_COLOR: Record<MoveClass, string> = {
+  book: '#a88865',
+  brilliant: '#1baca6',
+  great: '#5b8bd6',
   best: '#22c55e',
   excellent: '#4ade80',
   good: '#94a3b8',
   inaccuracy: '#facc15',
   mistake: '#fb923c',
+  miss: '#f472b6',
   blunder: '#ef4444',
+  forced: '#a1a1aa',
 };
 
 interface LabelSet {
   classLabel: Record<MoveClass, string>;
   classPlural: Record<MoveClass, string>;
+  /** "♘f3 é um lance teórico" / "♘f3 is a book move" (`san` already formatted). */
+  classSentence: Record<MoveClass, (san: string) => string>;
+  /** One-line meaning of each class (legend tooltips). */
+  classHelp: Record<MoveClass, string>;
   phase: Record<Phase, string>;
   /** "na abertura" / "in the opening". */
   phaseIn: Record<Phase, string>;
@@ -39,20 +53,56 @@ interface LabelSet {
 export const LABELS = defineMessages<LabelSet>({
   'pt-BR': {
     classLabel: {
+      book: 'Teórico',
+      brilliant: 'Brilhante',
+      great: 'Ótimo',
       best: 'Melhor',
       excellent: 'Excelente',
       good: 'Bom',
       inaccuracy: 'Imprecisão',
       mistake: 'Erro',
+      miss: 'Perdeu',
       blunder: 'Blunder',
+      forced: 'Forçado',
     },
     classPlural: {
+      book: 'Lances teóricos',
+      brilliant: 'Brilhantes',
+      great: 'Ótimos',
       best: 'Melhores',
       excellent: 'Excelentes',
       good: 'Bons',
       inaccuracy: 'Imprecisões',
       mistake: 'Erros',
+      miss: 'Chances perdidas',
       blunder: 'Blunders',
+      forced: 'Forçados',
+    },
+    classSentence: {
+      book: (san) => `${san} é um lance teórico`,
+      brilliant: (san) => `${san} é brilhante!!`,
+      great: (san) => `${san} é um ótimo lance!`,
+      best: (san) => `${san} é o melhor lance`,
+      excellent: (san) => `${san} é excelente`,
+      good: (san) => `${san} é um bom lance`,
+      inaccuracy: (san) => `${san} é uma imprecisão`,
+      mistake: (san) => `${san} é um erro`,
+      miss: (san) => `${san} perdeu uma chance`,
+      blunder: (san) => `${san} é um blunder`,
+      forced: (san) => `${san} era o único lance`,
+    },
+    classHelp: {
+      book: 'Posição conhecida da teoria de aberturas.',
+      brilliant: 'Sacrifício de material correto, que o motor aprova.',
+      great: 'O único lance bom: as alternativas eram bem piores.',
+      best: 'O lance escolhido pelo motor.',
+      excellent: 'Quase igual ao melhor (perde menos de 2% de chance de vitória).',
+      good: 'Perde de 2% a 5% de chance de vitória.',
+      inaccuracy: 'Perde de 5% a 10% de chance de vitória.',
+      mistake: 'Perde de 10% a 15% de chance de vitória.',
+      miss: 'Não aproveitou a chance (em geral um erro do adversário) e a vantagem escapou.',
+      blunder: 'Perde 15% ou mais de chance de vitória.',
+      forced: 'O único lance legal.',
     },
     phase: { opening: 'Abertura', middlegame: 'Meio-jogo', endgame: 'Final' },
     phaseIn: { opening: 'na abertura', middlegame: 'no meio-jogo', endgame: 'no final' },
@@ -76,20 +126,56 @@ export const LABELS = defineMessages<LabelSet>({
   },
   en: {
     classLabel: {
+      book: 'Book',
+      brilliant: 'Brilliant',
+      great: 'Great',
       best: 'Best',
       excellent: 'Excellent',
       good: 'Good',
       inaccuracy: 'Inaccuracy',
       mistake: 'Mistake',
+      miss: 'Miss',
       blunder: 'Blunder',
+      forced: 'Forced',
     },
     classPlural: {
+      book: 'Book moves',
+      brilliant: 'Brilliant moves',
+      great: 'Great moves',
       best: 'Best moves',
       excellent: 'Excellent moves',
       good: 'Good moves',
       inaccuracy: 'Inaccuracies',
       mistake: 'Mistakes',
+      miss: 'Misses',
       blunder: 'Blunders',
+      forced: 'Forced moves',
+    },
+    classSentence: {
+      book: (san) => `${san} is a book move`,
+      brilliant: (san) => `${san} is brilliant!!`,
+      great: (san) => `${san} is a great move!`,
+      best: (san) => `${san} is the best move`,
+      excellent: (san) => `${san} is excellent`,
+      good: (san) => `${san} is a good move`,
+      inaccuracy: (san) => `${san} is an inaccuracy`,
+      mistake: (san) => `${san} is a mistake`,
+      miss: (san) => `${san} is a miss`,
+      blunder: (san) => `${san} is a blunder`,
+      forced: (san) => `${san} was the only move`,
+    },
+    classHelp: {
+      book: 'A known position from opening theory.',
+      brilliant: 'A sound material sacrifice the engine approves of.',
+      great: 'The only good move: the alternatives were much worse.',
+      best: 'The engine’s choice.',
+      excellent: 'Almost as good as the best (loses under 2% winning chances).',
+      good: 'Loses 2% to 5% winning chances.',
+      inaccuracy: 'Loses 5% to 10% winning chances.',
+      mistake: 'Loses 10% to 15% winning chances.',
+      miss: 'Failed to punish (usually an opponent’s error) and let the advantage slip.',
+      blunder: 'Loses 15% or more winning chances.',
+      forced: 'The only legal move.',
     },
     phase: { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
     phaseIn: { opening: 'in the opening', middlegame: 'in the middlegame', endgame: 'in the endgame' },

@@ -19,6 +19,15 @@ export interface BoardArrow {
   color?: string;
 }
 
+/** Small round icon drawn at the top-right corner of a square (e.g. a move's class). */
+export interface SquareBadge {
+  square: string;
+  icon: string;
+  color: string;
+  /** Accessible name / tooltip. */
+  label?: string;
+}
+
 export interface BoardProps {
   fen: string;
   orientation?: 'white' | 'black';
@@ -29,6 +38,8 @@ export interface BoardProps {
   arrows?: BoardArrow[];
   squareStyles?: Record<string, CSSProperties>;
   lastMove?: { from: string; to: string } | null;
+  /** Optional icon on one square, chess.com style (e.g. "!!" on the destination of the shown move). */
+  squareBadge?: SquareBadge | null;
   className?: string;
 }
 
@@ -86,6 +97,7 @@ export function Board({
   arrows,
   squareStyles,
   lastMove,
+  squareBadge,
   className,
 }: BoardProps) {
   const id = useId();
@@ -188,6 +200,7 @@ export function Board({
           animationDurationInMs: 180,
         }}
       />
+      {squareBadge && <BadgeOverlay badge={squareBadge} orientation={orientation} />}
       {pendingPromotion && (
         <div
           className="absolute inset-0 z-20 grid place-items-center rounded-md bg-zinc-950/70"
@@ -222,3 +235,37 @@ export function Board({
   );
 }
 
+
+/** Absolutely positioned over the board; sizes follow the board width (container query units). */
+function BadgeOverlay({ badge, orientation }: { badge: SquareBadge; orientation: 'white' | 'black' }) {
+  const file = badge.square.charCodeAt(0) - 97;
+  const rank = Number(badge.square[1]);
+  if (!(file >= 0 && file < 8 && rank >= 1 && rank <= 8)) return null;
+  const col = orientation === 'white' ? file : 7 - file;
+  const row = orientation === 'white' ? 8 - rank : rank - 1;
+  const long = [...badge.icon].length > 1 && !/\p{Extended_Pictographic}/u.test(badge.icon);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10" style={{ containerType: 'size' }} aria-hidden={!badge.label}>
+      <span
+        data-testid="square-badge"
+        data-square={badge.square}
+        role={badge.label ? 'img' : undefined}
+        aria-label={badge.label}
+        title={badge.label}
+        className="absolute flex items-center justify-center rounded-full font-extrabold leading-none text-white shadow-md ring-2 ring-white/90"
+        style={{
+          backgroundColor: badge.color,
+          width: '5.4cqw',
+          height: '5.4cqw',
+          fontSize: long ? '2.5cqw' : '3cqw',
+          // Overlap the square's top-right corner, but stay inside the board.
+          left: `min(calc(100% - 5.4cqw), calc(${(col + 1) * 12.5}% - 3.6cqw))`,
+          top: `max(0px, calc(${row * 12.5}% - 1.8cqw))`,
+          letterSpacing: long ? '-0.05em' : undefined,
+        }}
+      >
+        {badge.icon}
+      </span>
+    </div>
+  );
+}

@@ -292,7 +292,7 @@ export const GAME = defineMessages({
     flipTitle: 'Girar tabuleiro (F)',
     flip: '⇅ Girar',
     graphHelp:
-      'Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = erros e blunders. Teclas ← → navegam.',
+      'Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = lances brilhantes, ótimos, erros, chances perdidas e blunders. Teclas ← → navegam.',
     graphAria: 'Gráfico de avaliação — clique para ir ao lance',
     presetQuick: 'Rápida (profundidade 10)',
     presetNormal: 'Normal (profundidade 14)',
@@ -328,6 +328,7 @@ export const GAME = defineMessages({
     showAfter: 'Ver posição após o lance',
     showBefore: 'Ver posição antes do lance',
     moves: 'Lances',
+    legend: 'Legenda das classificações',
   },
   en: {
     notFound: 'Game not found.',
@@ -348,7 +349,8 @@ export const GAME = defineMessages({
     nextMistake: 'Next mistake →',
     flipTitle: 'Flip board (F)',
     flip: '⇅ Flip',
-    graphHelp: 'White’s winning chances over the game. Click to jump to a move; dots = mistakes and blunders. ← → keys navigate.',
+    graphHelp:
+      'White’s winning chances over the game. Click to jump to a move; dots = brilliant and great moves, mistakes, misses and blunders. ← → keys navigate.',
     graphAria: 'Evaluation graph — click to jump to a move',
     presetQuick: 'Quick (depth 10)',
     presetNormal: 'Normal (depth 14)',
@@ -384,6 +386,7 @@ export const GAME = defineMessages({
     showAfter: 'Show position after the move',
     showBefore: 'Show position before the move',
     moves: 'Moves',
+    legend: 'Classification legend',
   },
 });
 

@@ -7,7 +7,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
 import { isMistakeMove } from './analyze.ts';
-import { formatScore, positionWhiteWin } from './classify.ts';
+import { formatScore, positionWhiteWin, sameMove } from './classify.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { renderReasons } from './explain.ts';
 import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
@@ -15,12 +15,21 @@ import { COMMON, GAME } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
-import { MOVE_CLASSES, type GameReview, type MoveReview, type ReviewSettings } from './types.ts';
+import { MOVE_CLASSES, type GameReview, type MoveClass, type MoveReview, type ReviewSettings } from './types.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
 import { fig, figLine, fixed, formatDate, percent, playerName } from './format.ts';
-import { LinkButton, ResultBadge } from './ui.tsx';
+import { ClassIcon, ClassLegend, LinkButton, ResultBadge } from './ui.tsx';
 
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
+/** Moves marked on the eval graph (chess.com marks the key moments). */
+const GRAPH_CLASSES: MoveClass[] = ['brilliant', 'great', 'miss', 'mistake', 'blunder'];
+/** Classes whose move needs no "best line" box (the move was as good as it gets). */
+const TOP_CLASSES: MoveClass[] = ['brilliant', 'great', 'best', 'forced'];
+
+/** Was the played move the engine's own choice? */
+function playedBest(m: MoveReview): boolean {
+  return TOP_CLASSES.includes(m.classification) || (!!m.bestMove && sameMove(m.uci, m.bestMove));
+}
 
 type PresetLabel = 'presetQuick' | 'presetNormal' | 'presetDeep' | 'preset300' | 'preset1000';
 
@@ -130,14 +139,18 @@ function GameReview({ game }: { game: StoredGame }) {
   if (move) {
     const bad = isMistakeMove(move);
     if (bad || showBefore) arrows.push({ from: move.from, to: move.to, color: CLASS_COLOR[move.classification] });
-    if (move.bestMove && move.classification !== 'best') {
+    if (move.bestMove && !playedBest(move)) {
       arrows.push({ from: move.bestMove.slice(0, 2), to: move.bestMove.slice(2, 4), color: BEST_ARROW });
     }
   }
+  const badge =
+    move && plyInfo && !showBefore
+      ? { square: plyInfo.to, icon: CLASS_SYMBOL[move.classification], color: CLASS_COLOR[move.classification], label: l.classLabel[move.classification] }
+      : null;
 
   const markers: GraphMarker[] = review
     ? review.moves
-        .filter((m) => m.classification === 'mistake' || m.classification === 'blunder' || m.missedMate !== null)
+        .filter((m) => GRAPH_CLASSES.includes(m.classification) || m.missedMate !== null)
         .map((m) => ({
           ply: m.ply,
           color: CLASS_COLOR[m.classification],
@@ -195,6 +208,7 @@ function GameReview({ game }: { game: StoredGame }) {
               orientation={orientation}
               arrows={arrows}
               lastMove={plyInfo && !showBefore ? { from: plyInfo.from, to: plyInfo.to } : null}
+              squareBadge={badge}
               className="min-w-0 flex-1"
             />
           </div>
@@ -357,16 +371,18 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
               </td>
             ))}
           </tr>
-          {MOVE_CLASSES.map((c) => (
-            <tr key={c} className="border-t border-zinc-800/60">
-              <td className="py-1">
-                <span className="mr-2 inline-block w-6 text-center font-bold" style={{ color: CLASS_COLOR[c] }}>
-                  {CLASS_SYMBOL[c]}
-                </span>
+          {MOVE_CLASSES.filter((c) => c !== 'forced' || review.counts.white.forced + review.counts.black.forced > 0).map((c) => (
+            <tr key={c} className="border-t border-zinc-800/60" data-testid={`summary-${c}`}>
+              <td className="py-1" title={l.classHelp[c]}>
+                <ClassIcon cls={c} className="mr-2" />
                 <span className="text-zinc-300">{l.classLabel[c]}</span>
               </td>
               {sides.map((s) => (
-                <td key={s.color} className="py-1 text-right tabular-nums text-zinc-200">
+                <td
+                  key={s.color}
+                  className="py-1 text-right tabular-nums text-zinc-200"
+                  style={review.counts[s.color][c] > 0 ? { color: CLASS_COLOR[c] } : undefined}
+                >
                   {review.counts[s.color][c]}
                 </td>
               ))}
@@ -424,8 +440,14 @@ function MovePanel(props: {
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-semibold">{label}</span>
-        <span className="rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950" style={{ backgroundColor: color }}>
-          {CLASS_SYMBOL[move.classification]} {l.classLabel[move.classification]}
+        <span
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950"
+          style={{ backgroundColor: color }}
+          data-testid="move-class"
+          title={l.classHelp[move.classification]}
+        >
+          <span>{CLASS_SYMBOL[move.classification]}</span>
+          <span>{l.classSentence[move.classification](fig(move.san))}</span>
         </span>
         {move.missedMate !== null && (
           <span className="rounded-md bg-red-500/20 px-2 py-0.5 text-sm font-medium text-red-300">
@@ -453,7 +475,7 @@ function MovePanel(props: {
           ))}
         </ul>
       )}
-      {move.classification !== 'best' && move.bestLineSan.length > 0 && (
+      {!playedBest(move) && move.bestLineSan.length > 0 && (
         <div className="mt-3 rounded-lg border border-emerald-900/60 bg-emerald-950/30 p-2 text-sm">
           <span className="text-emerald-300">{t.bestLine}</span>
           <span className="font-mono text-zinc-200">{figLine(move.fenBefore, move.bestLineSan)}</span>
@@ -466,7 +488,7 @@ function MovePanel(props: {
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        {move.classification !== 'best' && (
+        {!playedBest(move) && (
           <Button size="sm" variant={props.showBefore ? 'primary' : 'secondary'} onClick={props.onToggleBefore}>
             {props.showBefore ? t.showAfter : t.showBefore}
           </Button>
@@ -512,7 +534,13 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
       >
         <span>{fig(info.san)}</span>
         {showSymbol && (
-          <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={l.classLabel[cls]}>
+          <span
+            className="text-xs font-bold"
+            style={{ color: CLASS_COLOR[cls] }}
+            title={l.classLabel[cls]}
+            aria-label={l.classLabel[cls]}
+            data-class={cls}
+          >
             {CLASS_SYMBOL[cls]}
           </span>
         )}
@@ -533,13 +561,8 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
           ))}
         </div>
       </div>
-      <p className="mt-2 text-xs text-zinc-500">
-        {MOVE_CLASSES.filter((c) => c !== 'good').map((c) => (
-          <span key={c} className="mr-3 whitespace-nowrap">
-            <span className="font-bold" style={{ color: CLASS_COLOR[c] }}>{CLASS_SYMBOL[c]}</span> {l.classLabel[c]}
-          </span>
-        ))}
-      </p>
+      <ClassLegend />
     </Card>
   );
 }
+

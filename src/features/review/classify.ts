@@ -117,12 +117,18 @@ function classFromLoss(rawLoss: number): MoveClass {
   return 'good';
 }
 
+/** How bad a class is (0 = top move). Refined classes sit next to their lichess bucket. */
 const SEVERITY: Record<MoveClass, number> = {
+  brilliant: 0,
+  great: 0,
   best: 0,
+  book: 0,
+  forced: 0,
   excellent: 1,
   good: 2,
   inaccuracy: 3,
   mistake: 4,
+  miss: 4.5,
   blunder: 5,
 };
 
