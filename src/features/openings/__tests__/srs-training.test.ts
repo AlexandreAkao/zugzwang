@@ -169,7 +169,7 @@ describe('stats', () => {
       [l2.id]: { box: 1, due: '2026-12-10', lastReviewed: today, reps: 1, lapses: 0 },
       [l3.id]: { box: 0, due: '2026-12-12', lastReviewed: today, reps: 1, lapses: 1 },
     };
-    expect(statsForOpening(opening, progress, today)).toEqual({ learned: 2, total: 4, due: 2 });
+    expect(statsForOpening(opening, progress, today)).toEqual({ learned: 2, total: getLines(opening).length, due: 2 });
     expect(dueLines([opening], progress, today).map((l) => l.id)).toEqual([l2.id, l3.id]);
   });
 });

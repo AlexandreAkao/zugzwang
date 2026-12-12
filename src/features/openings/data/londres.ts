@@ -53,18 +53,30 @@ export const londres: Opening = {
             'O-O',
             ['Bd3', 'Bispo na diagonal b1–h7, mirando o roque preto. Plano: O-O, Ne5, Qf3 ou Qe2 e e4.'],
           ]),
-          v('Ataque rápido com ...c5 e ...Qb6', 40, [
-            ['c5', 'As pretas atacam d4 antes de desenvolver o cavalo de g8.'],
-            ['e3', 'Mantém a estrutura.'],
-            'Nc6',
-            ['c3', 'Apoia d4.'],
-            ['Qb6', 'Ataca b2, que o bispo de f4 deixou sem defesa.'],
-            ['Qb3', 'Defende b2 e oferece a troca de damas.'],
-            ['c4', 'Ganha tempo sobre a dama.'],
-            ['Qc2', 'A dama volta, ainda defendendo b2.'],
-            ['Bf5', 'Ataca a dama de novo.'],
-            ['Qc1', 'Defende b2 e o bispo de f4. A seguir Nd2, Ngf3 e b3 ou e4 para atacar a cadeia ...c4.'],
-          ]),
+          v(
+            'Ataque rápido com ...c5 e ...Qb6',
+            40,
+            [
+              ['c5', 'As pretas atacam d4 antes de desenvolver o cavalo de g8.'],
+              ['e3', 'Mantém a estrutura.'],
+              'Nc6',
+              ['c3', 'Apoia d4.'],
+              ['Qb6', 'Ataca b2, que o bispo de f4 deixou sem defesa.'],
+              ['Qb3', 'Defende b2 e oferece a troca de damas.'],
+              ['c4', 'Ganha tempo sobre a dama.'],
+              ['Qc2', 'A dama volta: defende b2 e vigia a diagonal c2–h7.'],
+            ],
+            [
+              v('6...Nf6 (sólido)', 75, [
+                ['Nf6', 'Desenvolvimento natural; o cavalo controla e4.'],
+                ['Nd2', 'Prepara e4 (ou b3) para quebrar a cadeia c4–d5. Depois: Ngf3, Be2 e roque.'],
+              ]),
+              v('6...Bf5? (erro)', 25, [
+                ['Bf5', 'Parece ganhar tempo atacando a dama, mas a diagonal c2–f5 está aberta!'],
+                ['Qxf5', 'Ganha o bispo de graça. Se 7...Qxb2 8.Qxd5, as brancas ficam com uma peça a mais.'],
+              ]),
+            ],
+          ),
         ],
       ),
       v(
