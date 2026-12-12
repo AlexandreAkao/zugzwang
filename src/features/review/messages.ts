@@ -81,7 +81,6 @@ export const ERRORS = defineMessages({
       'como alternativa, baixe o PGN das suas partidas no site e cole aqui.',
     invalidUsername: 'Nome de usuário inválido.',
     unexpectedChessCom: 'Resposta inesperada do Chess.com.',
-    stockfishLevel: (n: number) => `Stockfish nível ${n}`,
     anonymous: 'Anônimo',
     analysisCancelled: 'Análise cancelada',
     analysisMismatch: (positions: number, expected: number) =>
@@ -102,7 +101,6 @@ export const ERRORS = defineMessages({
       'alternatively, download the PGN of your games from the site and paste it here.',
     invalidUsername: 'Invalid username.',
     unexpectedChessCom: 'Unexpected response from Chess.com.',
-    stockfishLevel: (n: number) => `Stockfish level ${n}`,
     anonymous: 'Anonymous',
     analysisCancelled: 'Analysis cancelled',
     analysisMismatch: (positions: number, expected: number) =>

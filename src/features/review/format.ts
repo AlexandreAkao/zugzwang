@@ -1,6 +1,8 @@
 import { formatDate as formatLocaleDate, formatNumber, msg, type Locale } from '../../i18n/index.ts';
 import { displaySan, formatSanLine } from '../../lib/chess.ts';
+import { displayPlayerName } from '../../lib/games.ts';
 import { LABELS } from './labels.ts';
+import { ERRORS } from './messages.ts';
 import type { Color } from './types.ts';
 
 /** "05/03/2024" (pt-BR) / "03/05/2024" (en), or '' when unknown/invalid. Accepts ISO and PGN ("2024.03.05") dates. */
@@ -33,6 +35,18 @@ export function outcomeLabel(o: Outcome, locale?: Locale): string {
 
 export function colorLabel(c: Color, locale?: Locale): string {
   return msg(LABELS, locale).color[c];
+}
+
+/**
+ * Display form of a stored player name in `locale`: the app's own labels ("Você",
+ * "Stockfish nível N", and the import placeholders "Brancas"/"Pretas"/"Anônimo")
+ * follow the locale whichever language they were saved in; real names pass through.
+ */
+export function playerName(name: string, locale?: Locale): string {
+  for (const k of ['defaultWhite', 'defaultBlack', 'anonymous'] as const) {
+    if (name === ERRORS['pt-BR'][k] || name === ERRORS.en[k]) return msg(ERRORS, locale)[k];
+  }
+  return displayPlayerName(name, locale);
 }
 
 export function percent(v: number | null | undefined, digits = 1, locale?: Locale): string {

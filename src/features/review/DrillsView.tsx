@@ -17,7 +17,7 @@ import {
   recordDrillResult,
   type Puzzle,
 } from './drills.ts';
-import { fig, figLine, fixed, formatDate } from './format.ts';
+import { fig, figLine, fixed, formatDate, playerName } from './format.ts';
 import { CLASS_COLOR, LABELS } from './labels.ts';
 import { COMMON, DRILLS } from './messages.ts';
 import { displayOpening } from './openings.ts';
@@ -258,7 +258,7 @@ function PuzzleCard({
         <Card title={t.findBest}>
           <p className="text-lg font-semibold">{t.toMove(l.color[puzzle.color], moveLabel)}</p>
           <p className="mt-1 text-sm text-zinc-400">
-            {t.gameAgainst(puzzle.opponent)} · {l.phase[puzzle.phase]} · {displayOpening(puzzle.opening, locale)}
+            {t.gameAgainst(playerName(puzzle.opponent, locale))} · {l.phase[puzzle.phase]} · {displayOpening(puzzle.opening, locale)}
           </p>
           <p className="mt-1 text-sm text-zinc-400">
             {t.evalBefore}

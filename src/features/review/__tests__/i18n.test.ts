@@ -3,7 +3,7 @@ import { setLocale } from '../../../i18n/index.ts';
 import { saveGame, type StoredGame } from '../../../lib/games';
 import { analyzePositions, buildGameReview, hashPgn, toIndexEntry } from '../analyze';
 import { explainMove, parseLegacyExplanation, recordReasons, renderReason, renderReasons } from '../explain';
-import { formatDate, percent } from '../format';
+import { formatDate, percent, playerName } from '../format';
 import { fetchChessComGames, fetchLichessGames, type FetchLike } from '../importers';
 import { computeInsights } from '../insights';
 import { classLabel, LABELS } from '../labels';
@@ -355,5 +355,14 @@ describe('import errors and formatting (en)', () => {
     expect(percent(85.25, 1, 'pt-BR')).toBe('85,3%');
     expect(percent(85.25, 1, 'en')).toBe('85.3%');
     expect(percent(null, 1, 'en')).toBe('—');
+  });
+
+  it('shows the app-generated player names in the current locale', () => {
+    expect(playerName('Brancas', 'en')).toBe('White');
+    expect(playerName('Black', 'pt-BR')).toBe('Pretas');
+    expect(playerName('Anônimo', 'en')).toBe('Anonymous');
+    expect(playerName('Stockfish nível 4', 'en')).toBe('Stockfish level 4');
+    expect(playerName('Você', 'en')).toBe('You');
+    expect(playerName('DrNykterstein', 'en')).toBe('DrNykterstein');
   });
 });

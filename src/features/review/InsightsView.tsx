@@ -7,7 +7,7 @@ import { listGames } from '../../lib/games.ts';
 import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
-import { fig, fixed, formatDate, percent } from './format.ts';
+import { fig, fixed, formatDate, percent, playerName } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, LABELS } from './labels.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
@@ -252,7 +252,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
         </div>
         {firstReason && <p className="mt-1 text-xs text-zinc-400">{fig(renderReason(firstReason, locale))}</p>}
         <p className="mt-1 truncate text-xs text-zinc-500" title={opening}>
-          vs {w.opponent} · {l.phase[w.phase]} · {opening}
+          vs {playerName(w.opponent, locale)} · {l.phase[w.phase]} · {opening}
           {w.playedAt ? ` · ${formatDate(w.playedAt, locale)}` : ''}
         </p>
         <div className="mt-2 flex flex-wrap gap-1">
@@ -303,7 +303,7 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
         {points.map((p, i) => (
           <Link key={p.gameId} to={`/revisao/partida/${p.gameId}`}>
             <circle cx={x(i)} cy={y(p.accuracy)} r={6} fill={color(p.result)}>
-              <title>{`${formatDate(p.date, locale)} vs ${p.opponent}: ${percent(p.accuracy, 1, locale)}`}</title>
+              <title>{`${formatDate(p.date, locale)} vs ${playerName(p.opponent, locale)}: ${percent(p.accuracy, 1, locale)}`}</title>
             </circle>
           </Link>
         ))}

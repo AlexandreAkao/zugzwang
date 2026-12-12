@@ -17,7 +17,7 @@ import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { MOVE_CLASSES, type GameReview, type MoveReview, type ReviewSettings } from './types.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
-import { fig, figLine, fixed, formatDate, percent } from './format.ts';
+import { fig, figLine, fixed, formatDate, percent, playerName } from './format.ts';
 import { LinkButton, ResultBadge } from './ui.tsx';
 
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
@@ -150,7 +150,7 @@ function GameReview({ game }: { game: StoredGame }) {
   return (
     <div>
       <PageHeader
-        title={`${game.white} × ${game.black}`}
+        title={`${playerName(game.white, locale)} × ${playerName(game.black, locale)}`}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <ResultBadge result={game.result} color={game.playerColor} />
@@ -324,8 +324,8 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
   const l = useMessages(LABELS);
   const locale = useLocale();
   const sides = [
-    { color: 'white' as const, name: game.white, acc: review.accuracy.white },
-    { color: 'black' as const, name: game.black, acc: review.accuracy.black },
+    { color: 'white' as const, name: playerName(game.white, locale), acc: review.accuracy.white },
+    { color: 'black' as const, name: playerName(game.black, locale), acc: review.accuracy.black },
   ];
   return (
     <Card title={t.summary}>

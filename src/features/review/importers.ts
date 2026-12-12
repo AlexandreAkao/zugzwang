@@ -1,4 +1,5 @@
 import { msg } from '../../i18n/index.ts';
+import { playerLabels } from '../../lib/games.ts';
 import { ERRORS } from './messages';
 import type { Color } from './types';
 import { normaliseName, openingOfPgn, parseHeaders, pgnDateToIso } from './pgn';
@@ -83,7 +84,7 @@ const LICHESS_DRAW_STATUSES = new Set(['draw', 'stalemate']);
 function lichessName(p: LichessPlayer | undefined): string {
   if (!p) return '?';
   if (p.user?.name) return p.user.name;
-  if (p.aiLevel) return msg(ERRORS).stockfishLevel(p.aiLevel);
+  if (p.aiLevel) return msg(playerLabels).bot(p.aiLevel);
   return msg(ERRORS).anonymous;
 }
 

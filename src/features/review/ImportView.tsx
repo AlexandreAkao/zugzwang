@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games.ts';
-import { formatDate } from './format.ts';
+import { formatDate, playerName } from './format.ts';
 import { importGames, type ImportOutcome } from './importGames.ts';
 import { fetchChessComGames, fetchLichessGames, type RemoteGame } from './importers.ts';
 import { COMMON, IMPORT } from './messages.ts';
@@ -225,7 +225,7 @@ function ImportReport({ report }: { report: Report }) {
             <li key={g.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
               <span className="w-24 text-zinc-400">{formatDate(g.playedAt ?? g.importedAt, locale)}</span>
               <span className="min-w-48 flex-1">
-                {g.white} × {g.black} <span className="text-zinc-500">· {displayOpening(g.opening ?? null, locale)}</span>
+                {playerName(g.white, locale)} × {playerName(g.black, locale)} <span className="text-zinc-500">· {displayOpening(g.opening ?? null, locale)}</span>
               </span>
               <ResultBadge result={g.result} color={g.playerColor} />
               <LinkButton to={`/revisao/partida/${g.id}`} variant="primary">

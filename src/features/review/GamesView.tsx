@@ -4,7 +4,7 @@ import { Button, Card, PageHeader } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
-import { formatDate, percent } from './format.ts';
+import { formatDate, percent, playerName } from './format.ts';
 import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, GAMES } from './messages.ts';
@@ -135,9 +135,9 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
         <div className="text-xs text-zinc-600">{SOURCE_LABEL[game.source]}</div>
       </td>
       <td className="px-3 py-2">
-        <span className={cn(game.playerColor === 'white' && 'font-semibold text-accent-300')}>{game.white}</span>
+        <span className={cn(game.playerColor === 'white' && 'font-semibold text-accent-300')}>{playerName(game.white, locale)}</span>
         <span className="mx-1 text-zinc-500">×</span>
-        <span className={cn(game.playerColor === 'black' && 'font-semibold text-accent-300')}>{game.black}</span>
+        <span className={cn(game.playerColor === 'black' && 'font-semibold text-accent-300')}>{playerName(game.black, locale)}</span>
       </td>
       <td className="px-3 py-2">
         <ResultBadge result={game.result} color={game.playerColor} />
