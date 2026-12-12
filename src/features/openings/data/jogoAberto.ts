@@ -142,7 +142,7 @@ export const jogoAberto: Opening = {
                 ],
                 [
                   'dxc6',
-                  'Recapture rumo ao centro: o par de bispos compensa.',
+                  'Recapture com o peão d para abrir linhas para os bispos: o par de bispos compensa.',
                   'Recapture with the d-pawn to open lines for your bishops: the bishop pair compensates.',
                 ],
                 'O-O',

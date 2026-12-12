@@ -5,12 +5,13 @@ import type { LocalizedText, Opening } from './types.ts';
 const both = (text: LocalizedText) => [text['pt-BR'], text.en];
 
 /**
- * Normalized search text of a course in both languages (names, description and
- * every variation name), so either language finds it regardless of the UI locale.
+ * Normalized search text of a course in both languages (names, description,
+ * variation and trap names), so either language finds it regardless of the UI locale.
  */
 export function searchIndex(opening: Opening): string {
   const variations = flattenVariations(getVariationTree(opening)).flatMap(({ node }) => both(node.name));
-  return normalizeSearch([...both(opening.name), opening.eco, ...both(opening.description), ...variations].join(' '));
+  const traps = opening.traps.flatMap((trap) => both(trap.name));
+  return normalizeSearch([...both(opening.name), opening.eco, ...both(opening.description), ...variations, ...traps].join(' '));
 }
 
 /**

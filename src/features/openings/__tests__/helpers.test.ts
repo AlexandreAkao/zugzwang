@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatDue, lineStatus, normalizeSearch, boxLabel, ecoMatches } from '../model/format.ts';
+import { setLocale } from '../../../i18n/index.ts';
+import { formatDue, lineStatus, normalizeSearch, boxLabel, ecoMatches, shortDate, sideLabel, statusLabel } from '../model/format.ts';
 import { OPENINGS } from '../data/index.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
 import { STANDARD_START_FEN } from '../model/lines.ts';
@@ -13,6 +14,29 @@ describe('format helpers', () => {
     expect(formatDue('2026-12-13', today)).toBe('amanhã');
     expect(formatDue('2026-12-19', today)).toBe('em 7 dias (19/12)');
     expect(formatDue('2027-06-01', today)).toBe('01/06');
+  });
+
+  it('describes review dates and labels in English', () => {
+    expect(formatDue('2026-12-10', today, 'en')).toBe('today');
+    expect(formatDue('2026-12-13', today, 'en')).toBe('tomorrow');
+    expect(formatDue('2026-12-19', today, 'en')).toBe('in 7 days (Dec 19)');
+    expect(formatDue('2027-06-01', today, 'en')).toBe('Jun 1');
+    expect(shortDate('2027-01-01', 'en')).toBe('Jan 1');
+    expect(shortDate('2027-01-01', 'pt-BR')).toBe('01/01');
+    expect(boxLabel(0, 'en')).toBe('Learning');
+    expect(boxLabel(3, 'en')).toBe('Level 3');
+    expect(sideLabel('white', 'en')).toBe('White');
+    expect(sideLabel('black')).toBe('Pretas');
+    expect(statusLabel('revisar', 'en')).toBe('Due today');
+    expect(statusLabel('em-dia')).toBe('Em dia');
+  });
+
+  it('follows the current locale when none is given', () => {
+    setLocale('en');
+    expect(formatDue('2026-12-13', today)).toBe('tomorrow');
+    expect(statusLabel('nova')).toBe('New');
+    setLocale('pt-BR');
+    expect(statusLabel('nova')).toBe('Nova');
   });
 
   it('derives line status', () => {
