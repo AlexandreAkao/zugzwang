@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../../components/Board.tsx';
 import { Button, Card } from '../../../components/ui.tsx';
+import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
 import { getOpening } from '../data/index.ts';
-import { childrenAt, getLines, isUserPly, lineId, moverAt, nodeAt, startFenOf } from '../model/lines.ts';
+import { openingsMessages } from '../messages.ts';
+import { childrenAt, getLines, isUserPly, joinNames, lineId, moverAt, nodeAt, startFenOf } from '../model/lines.ts';
 import { dLabel, dSan, dText } from './notation.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
-import type { MoveNode, Opening } from '../model/types.ts';
+import type { LocalizedText, MoveNode, Opening } from '../model/types.ts';
 import { AnalyzeLink, BackLink, CommentBox, SideBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 
@@ -31,7 +33,10 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
   const [path, setPath] = useState<string[]>(initialPath);
   const [cursor, setCursor] = useState(0);
   const [showArrows, setShowArrows] = useState(true);
-  const [message, setMessage] = useState<string | null>(null);
+  const [wrongSan, setWrongSan] = useState<string | null>(null);
+  const locale = useLocale();
+  const { common, study: m } = useMessages(openingsMessages);
+  const name = tx(opening.name, locale);
 
   const positions = useMemo(() => computePositions(startFenOf(opening), path), [opening, path]);
   const sans = path.slice(0, cursor);
@@ -40,17 +45,20 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
   const children = childrenAt(opening, sans);
   const userTurn = isUserPly(opening, cursor);
   const siblingsTotal = children.reduce((s, n) => s + (n.weight ?? 1), 0);
-  const names = sans.map((_, i) => nodeAt(opening, sans.slice(0, i + 1))?.name).filter((n): n is string => Boolean(n));
+  const names = sans
+    .map((_, i) => nodeAt(opening, sans.slice(0, i + 1))?.name)
+    .filter((n): n is LocalizedText => Boolean(n));
+  const message = wrongSan === null ? null : m.notInRepertoire(dLabel(opening, cursor, wrongSan));
 
   function choose(san: string) {
-    setMessage(null);
+    setWrongSan(null);
     if (path[cursor] !== san) setPath([...path.slice(0, cursor), san]);
     setCursor(cursor + 1);
   }
 
   function forward() {
     if (cursor < path.length) {
-      setMessage(null);
+      setWrongSan(null);
       setCursor(cursor + 1);
       return;
     }
@@ -59,7 +67,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
   }
 
   function back() {
-    setMessage(null);
+    setWrongSan(null);
     setCursor((c) => Math.max(0, c - 1));
   }
 
@@ -70,7 +78,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
       choose(played.san);
       return true;
     }
-    setMessage(`${dLabel(opening, cursor, played.san)} não faz parte deste repertório. Escolha um dos lances indicados.`);
+    setWrongSan(played.san);
     return false;
   }
 
@@ -101,9 +109,9 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
 
   return (
     <div>
-      <BackLink to={`/aberturas/${opening.id}`}>{opening.name}</BackLink>
+      <BackLink to={`/aberturas/${opening.id}`}>{name}</BackLink>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Estudar: {opening.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{m.title(name)}</h1>
         <SideBadge side={opening.side} />
       </div>
 
@@ -111,30 +119,30 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
         <div>
           <Board fen={pos.fen} orientation={opening.side} lastMove={pos.lastMove} arrows={arrows} onMove={onMove} />
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={() => { setMessage(null); setCursor(0); }} disabled={cursor === 0} aria-label="Início">⏮</Button>
-            <Button id="study-back" size="sm" onClick={back} disabled={cursor === 0} aria-label="Voltar">◀</Button>
-            <Button id="study-forward" size="sm" onClick={forward} disabled={cursor >= path.length && children.length === 0} aria-label="Avançar">▶</Button>
-            <Button size="sm" onClick={() => { setMessage(null); setCursor(path.length); }} disabled={cursor === path.length} aria-label="Fim">⏭</Button>
+            <Button size="sm" onClick={() => { setWrongSan(null); setCursor(0); }} disabled={cursor === 0} aria-label={common.start}>⏮</Button>
+            <Button id="study-back" size="sm" onClick={back} disabled={cursor === 0} aria-label={common.back}>◀</Button>
+            <Button id="study-forward" size="sm" onClick={forward} disabled={cursor >= path.length && children.length === 0} aria-label={common.forward}>▶</Button>
+            <Button size="sm" onClick={() => { setWrongSan(null); setCursor(path.length); }} disabled={cursor === path.length} aria-label={common.end}>⏭</Button>
             <label className="ml-2 flex items-center gap-1.5 text-xs text-zinc-400">
               <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} />
-              Mostrar setas
+              {m.showArrows}
             </label>
             <AnalyzeLink fen={pos.fen} className="ml-auto" />
           </div>
-          <p className="mt-1 text-xs text-zinc-500">Dica: use ← e → do teclado, ou jogue os lances direto no tabuleiro.</p>
+          <p className="mt-1 text-xs text-zinc-500">{m.tip}</p>
         </div>
 
         <div className="space-y-4">
-          <Card title="Lances">
+          <Card title={m.moves}>
             {path.length === 0 ? (
-              <p className="text-sm text-zinc-500">Posição inicial. Avance para começar.</p>
+              <p className="text-sm text-zinc-500">{m.startPosition}</p>
             ) : (
               <ol className="flex flex-wrap gap-x-1 gap-y-1 font-mono text-sm">
                 {path.map((san, i) => (
                   <li key={`${i}-${san}`}>
                     <button
                       type="button"
-                      onClick={() => { setMessage(null); setCursor(i + 1); }}
+                      onClick={() => { setWrongSan(null); setCursor(i + 1); }}
                       className={cn(
                         'rounded px-1.5 py-0.5',
                         i + 1 === cursor ? 'bg-accent-500/25 text-white' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800',
@@ -146,41 +154,41 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                 ))}
               </ol>
             )}
-            {names.length > 0 && <p className="mt-3 text-xs text-zinc-400">Variação: {dText(names.join(' › '))}</p>}
+            {names.length > 0 && <p className="mt-3 text-xs text-zinc-400">{m.variation(dText(joinNames(names), locale))}</p>}
           </Card>
 
           {node?.comment ? (
-            <CommentBox title={`Comentário · ${dLabel(opening, cursor - 1, node.san)}`} text={node.comment} />
+            <CommentBox title={m.comment(dLabel(opening, cursor - 1, node.san))} text={node.comment} />
           ) : (
-            sans.length > 0 && <CommentBox title={dLabel(opening, cursor - 1, node?.san ?? '')} text="Lance natural da linha." />
+            sans.length > 0 && <CommentBox title={dLabel(opening, cursor - 1, node?.san ?? '')} text={m.naturalMove} />
           )}
 
-          {message && <CommentBox title="Fora do repertório" text={message} tone="bad" />}
+          {message && <CommentBox title={common.outOfBook} text={message} tone="bad" />}
 
-          <Card title={children.length === 0 ? 'Fim da linha' : userTurn ? 'Seu lance' : 'Resposta do oponente'}>
+          <Card title={children.length === 0 ? m.endOfLine : userTurn ? m.yourMove : m.opponentReply}>
             {children.length === 0 ? (
               <div className="space-y-2 text-sm text-zinc-300">
-                <p>Você chegou ao fim desta linha do repertório.</p>
+                <p>{m.reachedEnd}</p>
                 <div className="flex flex-wrap gap-2">
                   {leafId && (
                     <Link to={`/aberturas/${opening.id}/treinar?linha=${encodeURIComponent(leafId)}`}>
-                      <Button variant="primary" size="sm">🎯 Treinar esta linha</Button>
+                      <Button variant="primary" size="sm">{common.trainThisLine}</Button>
                     </Link>
                   )}
-                  <Button size="sm" onClick={() => setCursor(0)}>Voltar ao início</Button>
+                  <Button size="sm" onClick={() => setCursor(0)}>{m.backToStart}</Button>
                 </div>
               </div>
             ) : userTurn ? (
               <div className="space-y-2">
-                <p className="text-sm text-zinc-400">O lance do repertório nesta posição:</p>
+                <p className="text-sm text-zinc-400">{m.repertoireMove}</p>
                 <Button variant="primary" onClick={() => choose(children[0].san)}>
-                  Jogar {dLabel(opening, cursor, children[0].san)}
+                  {m.play(dLabel(opening, cursor, children[0].san))}
                 </Button>
               </div>
             ) : (
               <div className="space-y-2">
                 {children.length > 1 && (
-                  <p className="text-sm text-zinc-400">Escolha qual resposta do oponente você quer estudar:</p>
+                  <p className="text-sm text-zinc-400">{m.chooseReply}</p>
                 )}
                 <ul className="space-y-2">
                   {children.map((c) => {
@@ -196,7 +204,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                           )}
                         >
                           <span className="font-mono text-zinc-300">{dLabel(opening, cursor, c.san)}</span>
-                          <span className="flex-1 text-zinc-100">{c.name ? dText(c.name) : 'Lance principal'}</span>
+                          <span className="flex-1 text-zinc-100">{c.name ? dText(c.name, locale) : m.mainMove}</span>
                           {children.length > 1 && (
                             <span className="text-xs text-zinc-500">{Math.round(((c.weight ?? 1) / siblingsTotal) * 100)}%</span>
                           )}

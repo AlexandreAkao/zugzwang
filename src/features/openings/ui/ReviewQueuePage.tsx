@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
+import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { OPENINGS, getOpening } from '../data/index.ts';
-import { boxLabel, formatDue } from '../model/format.ts';
+import { openingsMessages } from '../messages.ts';
+import { boxLabel, shortDate } from '../model/format.ts';
 import { dueLines } from '../model/stats.ts';
 import type { OpeningLine } from '../model/types.ts';
 import { todayISO, useProgress } from '../progressStore.ts';
@@ -15,21 +17,23 @@ export default function ReviewQueuePage() {
   const today = todayISO();
   const due = dueLines(OPENINGS, progress, today);
   const [queue, setQueue] = useState<OpeningLine[] | null>(null);
+  const locale = useLocale();
+  const { common, review: m } = useMessages(openingsMessages);
 
   if (queue && queue.length > 0) {
     return (
       <div>
-        <BackLink to="/aberturas">Todas as aberturas</BackLink>
-        <PageHeader title="Revisão do dia" subtitle={`${queue.length} ${queue.length === 1 ? 'linha' : 'linhas'} na fila`} />
+        <BackLink to="/aberturas">{common.allOpenings}</BackLink>
+        <PageHeader title={m.sessionTitle} subtitle={m.inQueue(queue.length)} />
         <TrainerSession
           initialLine={queue[0]}
           pickNext={(previous) => {
             const i = queue.findIndex((l) => l.id === previous.id);
             return queue[i + 1] ?? null;
           }}
-          exitLabel="Voltar à fila"
+          exitLabel={m.backToQueue}
           onExit={() => setQueue(null)}
-          finishedMessage="Revisão concluída! Volte amanhã para manter as linhas frescas na memória."
+          finishedMessage={m.finished}
         />
       </div>
     );
@@ -39,23 +43,23 @@ export default function ReviewQueuePage() {
 
   return (
     <div>
-      <BackLink to="/aberturas">Todas as aberturas</BackLink>
+      <BackLink to="/aberturas">{common.allOpenings}</BackLink>
       <PageHeader
-        title="Para revisar hoje"
-        subtitle="Linhas que a repetição espaçada marcou para hoje. Revisar no dia certo fixa o repertório na memória."
+        title={m.title}
+        subtitle={m.subtitle}
         actions={
           due.length > 0 ? (
             <Button variant="primary" onClick={() => setQueue(due)}>
-              🎯 Revisar {due.length} {due.length === 1 ? 'linha' : 'linhas'}
+              {m.reviewN(due.length)}
             </Button>
           ) : undefined
         }
       />
       {groups.length === 0 ? (
         <Card>
-          <p className="text-sm text-zinc-300">Nenhuma linha pendente para hoje. 🎉</p>
+          <p className="text-sm text-zinc-300">{m.nothingDue}</p>
           <Link to="/aberturas" className="mt-2 inline-block text-sm text-accent-400 hover:underline">
-            Escolher uma abertura para treinar
+            {m.pickOpening}
           </Link>
         </Card>
       ) : (
@@ -65,7 +69,7 @@ export default function ReviewQueuePage() {
               key={opening.id}
               title={
                 <span className="flex items-center gap-2 normal-case tracking-normal">
-                  <span className="text-zinc-200">{opening.name}</span> <SideBadge side={opening.side} />
+                  <span className="text-zinc-200">{tx(opening.name, locale)}</span> <SideBadge side={opening.side} />
                 </span>
               }
             >
@@ -74,10 +78,10 @@ export default function ReviewQueuePage() {
                   const p = progress[l.id];
                   return (
                     <li key={l.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                      <span className="text-zinc-100">{dText(l.name)}</span>
+                      <span className="text-zinc-100">{dText(l.name, locale)}</span>
                       <span className="font-mono text-xs text-zinc-500">{dMoves(getOpening(l.openingId)!, l.sans)}</span>
                       <span className="ml-auto text-xs text-zinc-400">
-                        {boxLabel(p.box)} · {p.due < today ? `atrasada desde ${formatDue(p.due, p.due)}` : 'hoje'}
+                        {boxLabel(p.box, locale)} · {p.due < today ? m.overdueSince(shortDate(p.due, locale)) : m.today}
                       </span>
                     </li>
                   );

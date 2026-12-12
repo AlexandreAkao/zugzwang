@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '../../../components/ui.tsx';
+import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
 import { getOpening } from '../data/index.ts';
+import { openingsMessages } from '../messages.ts';
 import { flattenVariations, getLines, getVariationTree, type VariationNode } from '../model/lines.ts';
 import { pickNextLine, resolveSelection, type TrainingSelection } from '../model/training.ts';
 import type { Opening, OpeningLine } from '../model/types.ts';
@@ -44,6 +46,9 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
     () => new Set(initial.mode === 'custom' ? initial.lineIds : allLines.map((l) => l.id)),
   );
   const [session, setSession] = useState<{ first: OpeningLine; pool: OpeningLine[] } | null>(null);
+  const locale = useLocale();
+  const { common, train: m } = useMessages(openingsMessages);
+  const name = tx(opening.name, locale);
 
   const selection: TrainingSelection =
     mode === 'random' ? { mode } : mode === 'variation' ? { mode, key: variationKey } : { mode, lineIds: [...checked] };
@@ -56,13 +61,11 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
     if (first) setSession({ first, pool });
   }
 
-  const opponent = opening.side === 'white' ? 'as pretas' : 'as brancas';
-
   return (
     <div>
-      <BackLink to={`/aberturas/${opening.id}`}>{opening.name}</BackLink>
+      <BackLink to={`/aberturas/${opening.id}`}>{name}</BackLink>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Treinar: {opening.name}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{m.title(name)}</h1>
         <SideBadge side={opening.side} />
       </div>
 
@@ -72,23 +75,20 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
           pickNext={(previous) =>
             pickNextLine(session.pool, { progress: loadProgress(), today: todayISO(), previousId: previous.id }) ?? null
           }
-          exitLabel="Alterar seleção"
+          exitLabel={m.changeSelection}
           onExit={() => setSession(null)}
         />
       ) : (
-        <Card title={`Como ${opponent} vão jogar?`}>
-          <p className="mb-4 text-sm text-zinc-400">
-            Você joga com as {opening.side === 'white' ? 'brancas' : 'pretas'}; o app joga com {opponent} seguindo a(s) variação(ões)
-            escolhida(s). Se você errar o lance do repertório, verá o lance correto e poderá tentar de novo.
-          </p>
+        <Card title={m.howWillPlay(opening.side)}>
+          <p className="mb-4 text-sm text-zinc-400">{m.intro(opening.side)}</p>
 
-          <div className="space-y-3" role="radiogroup" aria-label="Modo do oponente">
+          <div className="space-y-3" role="radiogroup" aria-label={m.modeLabel}>
             <ModeOption
               value="variation"
               current={mode}
               onSelect={setMode}
-              title="Uma variação específica"
-              description={`Escolha exatamente como ${opponent} vão jogar.`}
+              title={m.specificTitle}
+              description={m.specificDescription(opening.side)}
             >
               <select
                 value={variationKey}
@@ -96,13 +96,13 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
                   setVariationKey(e.target.value);
                   setMode('variation');
                 }}
-                aria-label="Variação do oponente"
+                aria-label={m.variationLabel}
                 className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-100"
               >
                 {flat.map(({ node, depth }) => (
                   <option key={node.key} value={node.key}>
                     {'   '.repeat(depth)}
-                    {dVariationLabel(opening, node)} — {dText(node.name)} ({node.lineIds.length} {node.lineIds.length === 1 ? 'linha' : 'linhas'})
+                    {dVariationLabel(opening, node)} — {dText(node.name, locale)} ({common.lines(node.lineIds.length)})
                   </option>
                 ))}
               </select>
@@ -112,15 +112,15 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
               value="custom"
               current={mode}
               onSelect={setMode}
-              title="Escolher várias variações"
-              description="Marque as variações que o oponente pode usar."
+              title={m.customTitle}
+              description={m.customDescription}
             >
               <div className="mt-2 flex gap-3 text-xs">
                 <button type="button" className="text-accent-400 hover:underline" onClick={() => { setChecked(new Set(allLines.map((l) => l.id))); setMode('custom'); }}>
-                  Marcar todas
+                  {m.selectAll}
                 </button>
                 <button type="button" className="text-zinc-400 hover:underline" onClick={() => { setChecked(new Set()); setMode('custom'); }}>
-                  Limpar
+                  {m.clear}
                 </button>
               </div>
               <CheckTree
@@ -145,24 +145,24 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
               value="random"
               current={mode}
               onSelect={setMode}
-              title="Aleatório (ponderado)"
-              description={`${opponent[0].toUpperCase()}${opponent.slice(1)} escolhem entre todas as variações, com as mais populares aparecendo mais (linhas pendentes de revisão têm prioridade).`}
+              title={m.randomTitle}
+              description={m.randomDescription(opening.side)}
             />
           </div>
 
           <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-zinc-800 pt-4">
             <Button variant="primary" onClick={start} disabled={pool.length === 0}>
-              🎯 Começar treino
+              {m.start}
             </Button>
             <span className="text-sm text-zinc-400">
-              {pool.length === 0 ? 'Selecione pelo menos uma variação.' : `${pool.length} ${pool.length === 1 ? 'linha selecionada' : 'linhas selecionadas'}`}
+              {pool.length === 0 ? m.selectOne : m.selected(pool.length)}
             </span>
           </div>
           {pool.length > 0 && pool.length <= 4 && (
             <ul className="mt-3 space-y-1 text-xs text-zinc-500">
               {pool.map((l) => (
                 <li key={l.id}>
-                  <span className="text-zinc-300">{dText(l.name)}</span> — <span className="font-mono">{dMoves(opening, l.sans)}</span>
+                  <span className="text-zinc-300">{dText(l.name, locale)}</span> — <span className="font-mono">{dMoves(opening, l.sans)}</span>
                 </li>
               ))}
             </ul>
@@ -214,6 +214,7 @@ function CheckTree({
   checked: Set<string>;
   onToggle: (lineIds: string[], on: boolean) => void;
 }) {
+  const locale = useLocale();
   return (
     <ul className="mt-1 space-y-1">
       {nodes.map((node) => {
@@ -230,10 +231,10 @@ function CheckTree({
                   if (el) el.indeterminate = some;
                 }}
                 onChange={() => onToggle(node.lineIds, !all)}
-                aria-label={`${dVariationLabel(opening, node)} ${dText(node.name)}`}
+                aria-label={`${dVariationLabel(opening, node)} ${dText(node.name, locale)}`}
               />
               <span className="font-mono text-xs text-zinc-500">{dVariationLabel(opening, node)}</span>
-              <span className="text-zinc-200">{dText(node.name)}</span>
+              <span className="text-zinc-200">{dText(node.name, locale)}</span>
             </label>
             {node.children.length > 0 && (
               <div className="ml-5 border-l border-zinc-800 pl-2">
