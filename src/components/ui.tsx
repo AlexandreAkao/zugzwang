@@ -1,5 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { shellMessages } from './messages.ts';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
@@ -45,10 +47,11 @@ export function Card({ title, children, className, actions }: { title?: ReactNod
 }
 
 export function Spinner({ className }: { className?: string }) {
+  const m = useMessages(shellMessages);
   return (
     <span
       role="status"
-      aria-label="Carregando"
+      aria-label={m.loading}
       className={cn('inline-block h-6 w-6 animate-spin rounded-full border-2 border-zinc-700 border-t-accent-400', className)}
     />
   );
