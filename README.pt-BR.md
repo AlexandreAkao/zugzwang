@@ -33,8 +33,11 @@ A interface está disponível em português do Brasil e em inglês. Use a chave 
   - Lista de lances com navegação pelas setas ← → do teclado.
   - Dá para girar o tabuleiro e carregar FEN ou PGN.
   - Aceita os parâmetros `?fen=` e `?pgn=` na URL.
+  - Cada lance que você joga recebe a mesma classificação da revisão (ícone na lista de lances e no tabuleiro) assim que o Stockfish analisa as duas posições até a profundidade 12. Lances teóricos e forçados aparecem na hora.
+  - **Classificar lances** faz uma passada rápida (profundidade 12) por uma partida carregada, com progresso e cancelamento. **Revisar partida completa** salva a linha em Minhas partidas e abre a revisão.
 - **Revisão** (`/revisao`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
-  - Cada lance é classificado de Melhor a Blunder, com precisão por lado, gráfico de avaliação, melhor linha e explicação em português.
+  - Cada lance recebe uma classificação no estilo do chess.com: Teórico, Brilhante (sacrifício correto), Ótimo (o único lance bom), Melhor, Excelente, Bom, Imprecisão, Erro, Perdeu (não aproveitou a chance), Blunder ou Forçado. Os limites estão documentados em `src/features/review/moveClass.ts`.
+  - Ícones na lista de lances, no tabuleiro e no gráfico de avaliação, tabela-resumo por lado e legenda, além de precisão por lado, melhor linha e explicação. Revisões salvas por versões antigas ganham as novas classificações sem reanálise.
   - **Onde estou errando**: erros por fase do jogo, abertura, peça e padrão, evolução da precisão e as piores posições.
   - **Treinar meus erros**: seus erros viram exercícios de "encontre o melhor lance", com revisão espaçada.
 
@@ -57,6 +60,8 @@ pnpm lint      # ESLint
 ```
 
 Os problemas de táticas ficam em `src/features/tactics/puzzles.json`, que é gerado por `node scripts/build-puzzles.mjs`. O script lê o dump do Lichess por streaming e separa uma amostra equilibrada por tema e por faixa de rating, sem baixar o arquivo inteiro.
+
+Os lances teóricos são consultados em `src/features/review/bookData.ts`, gerado por `node scripts/build-book.mjs` (passe uma pasta com `a.tsv` … `e.tsv` para não baixar). O script reproduz todas as linhas do conjunto `chess-openings` do Lichess e dos cursos do próprio app e guarda os hashes de 32 bits das posições alcançadas (cerca de 8.200 posições, 44 KB). O app carrega esse arquivo só quando precisa, num chunk separado.
 
 Os arquivos do motor (`stockfish-19-lite-single.js` e `.wasm`, cerca de 1,9 MB) são copiados de `node_modules/stockfish` para `public/engine/` pelo script `scripts/copy-engine.mjs`, que roda sozinho no `install`, no `dev` e no `build`. A pasta fica fora do git. O build *single-thread* dispensa os cabeçalhos COOP/COEP, então funciona em qualquer hospedagem estática.
 
@@ -83,4 +88,4 @@ src/
 
 ## Licença
 
-O motor Stockfish é distribuído sob a GPLv3 (veja `node_modules/stockfish/Copying.txt`).
+O motor Stockfish é distribuído sob a GPLv3 (veja `node_modules/stockfish/Copying.txt`). O livro de aberturas usa o conjunto [Lichess chess-openings](https://github.com/lichess-org/chess-openings), em domínio público (CC0).
