@@ -1,0 +1,78 @@
+import { Link } from 'react-router-dom';
+import { cn } from '../../../lib/cn.ts';
+import { STATUS_LABEL, sideLabel, type LineStatus } from '../model/format.ts';
+import type { Side } from '../model/types.ts';
+
+export function ProgressBar({ value, total, className, label }: { value: number; total: number; className?: string; label?: string }) {
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+  return (
+    <div className={cn('w-full', className)}>
+      <div
+        className="h-2 w-full overflow-hidden rounded-full bg-zinc-800"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={value}
+        aria-label={label ?? 'Progresso'}
+      >
+        <div className="h-full rounded-full bg-accent-500 transition-all" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+export function SideBadge({ side }: { side: Side }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium',
+        side === 'white' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-950 text-zinc-100 ring-1 ring-zinc-600',
+      )}
+    >
+      <span aria-hidden>{side === 'white' ? '♔' : '♚'}</span>
+      {sideLabel(side)}
+    </span>
+  );
+}
+
+const STATUS_STYLE: Record<LineStatus, string> = {
+  nova: 'bg-zinc-800 text-zinc-300',
+  aprendendo: 'bg-amber-500/15 text-amber-300',
+  revisar: 'bg-sky-500/15 text-sky-300',
+  'em-dia': 'bg-accent-500/15 text-accent-300',
+};
+
+export function StatusBadge({ status }: { status: LineStatus }) {
+  return <span className={cn('rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap', STATUS_STYLE[status])}>{STATUS_LABEL[status]}</span>;
+}
+
+export function AnalyzeLink({ fen, className }: { fen: string; className?: string }) {
+  return (
+    <Link to={`/analise?fen=${encodeURIComponent(fen)}`} className={cn('text-sm text-accent-400 hover:underline', className)}>
+      Analisar no tabuleiro ↗
+    </Link>
+  );
+}
+
+export function BackLink({ to, children }: { to: string; children: React.ReactNode }) {
+  return (
+    <Link to={to} className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
+      ← {children}
+    </Link>
+  );
+}
+
+export function CommentBox({ title, text, tone = 'neutral' }: { title: string; text: string; tone?: 'neutral' | 'good' | 'bad' | 'info' }) {
+  const tones = {
+    neutral: 'border-zinc-800 bg-zinc-900/60',
+    good: 'border-accent-500/40 bg-accent-500/10',
+    bad: 'border-red-500/40 bg-red-500/10',
+    info: 'border-sky-500/40 bg-sky-500/10',
+  } as const;
+  return (
+    <div className={cn('rounded-lg border p-3 text-sm', tones[tone])}>
+      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{title}</p>
+      <p className="leading-relaxed text-zinc-200">{text}</p>
+    </div>
+  );
+}

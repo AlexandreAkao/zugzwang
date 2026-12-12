@@ -1,11 +1,21 @@
-// STUB created by @foundation — owned and replaced by @openings. Mounted at /aberturas/*.
-import { PageHeader } from '../../components/ui.tsx';
+import { Route, Routes } from 'react-router-dom';
+import CatalogPage from './ui/CatalogPage.tsx';
+import NotFound from './ui/NotFound.tsx';
+import OpeningDetailPage from './ui/OpeningDetailPage.tsx';
+import ReviewQueuePage from './ui/ReviewQueuePage.tsx';
+import StudyPage from './ui/StudyPage.tsx';
+import TrainPage from './ui/TrainPage.tsx';
 
+/** Mounted at /aberturas/*. */
 export default function OpeningsPage() {
   return (
-    <div>
-      <PageHeader title="Aberturas" subtitle="Aprenda aberturas e defesas linha por linha." />
-      <p className="text-zinc-400">Em construção.</p>
-    </div>
+    <Routes>
+      <Route index element={<CatalogPage />} />
+      <Route path="revisar" element={<ReviewQueuePage />} />
+      <Route path=":openingId" element={<OpeningDetailPage />} />
+      <Route path=":openingId/estudar" element={<StudyPage />} />
+      <Route path=":openingId/treinar" element={<TrainPage />} />
+      <Route path="*" element={<NotFound />} />
+    </Routes>
   );
 }
