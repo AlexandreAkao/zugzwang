@@ -76,6 +76,13 @@ function GameReview({ game }: { game: StoredGame }) {
   const [flipped, setFlipped] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
   const autoStarted = useRef(false);
+  // Refs survive StrictMode's simulated remount; reset so the remount can auto-start again.
+  useEffect(
+    () => () => {
+      autoStarted.current = false;
+    },
+    [],
+  );
 
   // Auto-start the review the first time a game without cached analysis is opened.
   const { review, status, start } = runner;

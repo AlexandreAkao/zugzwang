@@ -43,7 +43,17 @@ export function useReviewRunner(game: StoredGame | undefined): ReviewRunner {
     }
   }, []);
 
-  useEffect(() => stopRun, [stopRun]);
+  // On unmount, abort the active run and go back to 'idle'. Without the status
+  // reset, React StrictMode's simulated unmount/remount (dev only) aborted the
+  // auto-started run and left the UI stuck on "analisando posição 1… 0%".
+  useEffect(
+    () => () => {
+      if (!run.current) return;
+      stopRun();
+      setStatus((s) => (s === 'running' ? 'idle' : s));
+    },
+    [stopRun],
+  );
 
   const start = useCallback(
     (settings: ReviewSettings) => {
