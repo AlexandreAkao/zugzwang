@@ -105,4 +105,6 @@ scripts/
 
 ## License
 
+Zugzwang is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE).
+
 The Stockfish engine is distributed under the GPLv3 (see `node_modules/stockfish/Copying.txt`). The tactics puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0. The opening book uses the [Lichess chess-openings](https://github.com/lichess-org/chess-openings) dataset, also CC0.

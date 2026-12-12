@@ -88,4 +88,8 @@ src/
 
 ## Licença
 
+O Zugzwang é software livre, licenciado sob a [GNU General Public License v3.0 ou posterior](LICENSE).
+
+Os problemas de táticas vêm do [banco de problemas do Lichess](https://database.lichess.org/#puzzles), em domínio público (CC0).
+
 O motor Stockfish é distribuído sob a GPLv3 (veja `node_modules/stockfish/Copying.txt`). O livro de aberturas usa o conjunto [Lichess chess-openings](https://github.com/lichess-org/chess-openings), em domínio público (CC0).
