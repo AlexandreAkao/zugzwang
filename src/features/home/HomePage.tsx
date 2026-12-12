@@ -5,6 +5,7 @@ import { formatDate, useLocale, useMessages, type Locale } from '../../i18n/inde
 import { cn } from '../../lib/cn.ts';
 import { displayPlayerName, listGames, type GameSource, type StoredGame } from '../../lib/games.ts';
 import { getOpeningsSummary } from '../openings/summary.ts';
+import { displayOpening } from '../review/openings.ts';
 import { getReviewSummary } from '../review/summary.ts';
 import { getTacticsSummary } from '../tactics/summary.ts';
 import { homeMessages } from './messages.ts';
@@ -207,7 +208,12 @@ function GameRow({ game }: { game: StoredGame }) {
             <span className="text-zinc-500"> {m.vs} </span>
             <span className={cn(game.playerColor === 'black' && 'font-semibold')}>{displayPlayerName(game.black, locale)}</span>
           </span>
-          {game.opening && <span className="block truncate text-xs text-zinc-500">{game.opening}</span>}
+          {game.opening && (
+            <span className="block truncate text-xs text-zinc-500">
+              {/* Stored names may be pt-BR (detected from moves); pt-BR mode shows them as stored. */}
+              {locale === 'en' ? displayOpening(game.opening, 'en') : game.opening}
+            </span>
+          )}
         </span>
         <span className="hidden shrink-0 rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400 sm:inline">{SOURCE_LABELS[game.source] ?? game.source}</span>
         <span className="w-24 shrink-0 text-right text-xs text-zinc-500">{gameDate(game, locale)}</span>
