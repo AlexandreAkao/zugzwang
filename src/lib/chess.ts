@@ -3,6 +3,22 @@ import type { BoardMove } from '../components/Board.tsx';
 
 export const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
+const FIGURINES: Record<'w' | 'b', Record<string, string>> = {
+  w: { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘' },
+  b: { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞' },
+};
+
+/**
+ * Figurine notation for DISPLAY only ("Rd8#" -> "♖d8#", "e8=Q+" -> "e8=♕+"); keep canonical SAN in data/PGN.
+ * Pawn moves, castling, check/mate marks are unchanged. `color: 'b'` uses filled glyphs; the default
+ * outline glyphs are recommended for both sides on the dark theme.
+ */
+export function displaySan(san: string, color: 'w' | 'b' = 'w'): string {
+  if (/^(O-O|0-0)/.test(san)) return san;
+  const glyphs = FIGURINES[color];
+  return san.replace(/^[KQRBN]/, (p) => glyphs[p]).replace(/=([QRBN])/, (_, p: string) => `=${glyphs[p]}`);
+}
+
 /** "e7e8q" -> { from: 'e7', to: 'e8', promotion: 'q' } */
 export function uciToMove(uci: string): BoardMove {
   const promotion = uci[4] as BoardMove['promotion'] | undefined;

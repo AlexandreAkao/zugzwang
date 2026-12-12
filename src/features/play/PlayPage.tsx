@@ -4,7 +4,7 @@ import { Board, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { formatSanLine, START_FEN, uciToMove } from '../../lib/chess.ts';
+import { displaySan, formatSanLine, START_FEN, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage.ts';
 import {
@@ -253,7 +253,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     onNewGame();
   }
 
-  const sans = history.map((m) => m.san);
+  const sans = history.map((m) => displaySan(m.san));
   const v = finished ? verdict(finished.result, game.playerColor) : null;
 
   return (
