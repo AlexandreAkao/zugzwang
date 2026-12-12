@@ -1,7 +1,9 @@
 import { Chess } from 'chess.js';
 import type { ChessEngine, EngineLine } from '../../engine/types';
 import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, reconcileGame, sameMove } from './classify';
-import { explainMove } from './explain';
+import { msg } from '../../i18n/index.ts';
+import { explainReasons, renderReasons } from './explain';
+import { ERRORS } from './messages';
 import { parseGame, uciLineToSan } from './pgn';
 import { detectPhases } from './phase';
 import {
@@ -41,7 +43,7 @@ export function terminalOf(fen: string): TerminalKind | undefined {
 }
 
 function abortError(): Error {
-  const e = new Error('Análise cancelada');
+  const e = new Error(msg(ERRORS).analysisCancelled);
   e.name = 'AbortError';
   return e;
 }
@@ -119,7 +121,7 @@ export function buildGameReview(
 ): GameReview {
   const game = parseGame(pgn);
   if (positions.length !== game.fens.length) {
-    throw new Error(`Análise incompatível com a partida (${positions.length} posições para ${game.fens.length}).`);
+    throw new Error(msg(ERRORS).analysisMismatch(positions.length, game.fens.length));
   }
   const startPly =
     (game.startMoveNumber - 1) * 2 + (fenTurn(game.startFen) === 'black' ? 1 : 0);
@@ -143,7 +145,7 @@ export function buildGameReview(
     moveAccs.push(j.accuracy);
 
     const isBest = j.classification === 'best' || (!!bestMove && sameMove(p.uci, bestMove));
-    const expl = explainMove({
+    const expl = explainReasons({
       mover: p.color,
       classification: j.classification,
       fenBefore: p.fenBefore,
@@ -193,7 +195,11 @@ export function buildGameReview(
       goodMoves,
       phase: phases[i],
       motifs: expl.motifs,
-      explanation: expl.text,
+      reasons: expl.reasons,
+      // Rendered on access, so a cached review follows the current locale.
+      get explanation() {
+        return renderReasons(expl.reasons);
+      },
     };
   });
 
@@ -245,7 +251,7 @@ export function toMistakeRecord(m: MoveReview): MistakeRecord {
     goodMoves: m.goodMoves,
     missedMate: m.missedMate,
     allowedMate: m.allowedMate,
-    explanation: m.explanation,
+    reasons: m.reasons,
   };
 }
 

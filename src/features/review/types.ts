@@ -3,7 +3,7 @@ import type { EngineLine, Score } from '../../engine/types';
 export type Color = 'white' | 'black';
 export type ByColor<T> = { white: T; black: T };
 
-/** Move quality buckets (pt-BR labels live in `labels.ts`). */
+/** Move quality buckets (localized labels live in `messages.ts`). */
 export type MoveClass = 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
 export const MOVE_CLASSES: MoveClass[] = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
 /** Classes that count as an error for insights/drills. */
@@ -23,6 +23,24 @@ export type Motif =
   | 'allowed_mate'
   | 'lost_advantage'
   | 'missed_tactic';
+
+/**
+ * Locale-independent explanation of a reviewed move: a reason code plus its
+ * parameters. Text is rendered at display time (`renderReason` in `explain.ts`),
+ * so stored reviews work in every language. `text` carries a legacy line that
+ * could not be parsed back into a code (shown verbatim).
+ */
+export type Reason =
+  | { code: 'allowed_mate'; n: number }
+  | { code: 'missed_mate'; n: number; san: string | null }
+  | { code: 'hanging_piece'; piece: PieceKind; square: string }
+  | { code: 'bad_trade'; san: string; pawns: number }
+  | { code: 'material_loss'; pawns: number }
+  | { code: 'missed_tactic'; san: string | null; pawns: number }
+  | { code: 'lost_advantage'; worse: boolean }
+  | { code: 'equal_to_lost' }
+  | { code: 'best_was'; san: string }
+  | { code: 'text'; text: string };
 
 export type TerminalKind = 'checkmate' | 'draw';
 
@@ -94,7 +112,9 @@ export interface MoveReview {
   goodMoves: string[];
   phase: Phase;
   motifs: Motif[];
-  explanation: string[];
+  reasons: Reason[];
+  /** `reasons` rendered in the current locale (computed on access). */
+  readonly explanation: string[];
 }
 
 export interface GameReview {
@@ -140,7 +160,10 @@ export interface MistakeRecord {
   goodMoves: string[];
   missedMate: number | null;
   allowedMate: number | null;
-  explanation: string[];
+  /** Explanation codes (current format). Read through `recordReasons`. */
+  reasons?: Reason[];
+  /** Legacy (pre-i18n) pt-BR explanation lines; parsed back into reasons on read. */
+  explanation?: string[];
 }
 
 /** Per-game summary stored in `review:index` (fast insights without re-deriving). */

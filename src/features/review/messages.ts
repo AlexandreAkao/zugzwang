@@ -1,0 +1,575 @@
+import { defineMessages } from '../../i18n/index.ts';
+import type { PieceKind } from './types';
+
+/**
+ * Strings of the /revisao feature (pt-BR original + en). Domain labels
+ * (classifications, phases, motifs, pieces, colors) live in `labels.ts`.
+ */
+
+const s = (n: number) => (n === 1 ? '' : 's');
+
+// ---------------------------------------------------------------- explanations
+
+const PT_PIECE: Record<PieceKind, string> = { p: 'peão', n: 'cavalo', b: 'bispo', r: 'torre', q: 'dama', k: 'rei' };
+/** Article for each pt-BR piece name ("o cavalo", "a dama"); also the hanging-piece agreement ("pendurado/a"). */
+const PT_ARTICLE: Record<PieceKind, string> = { p: 'o', n: 'o', b: 'o', r: 'a', q: 'a', k: 'o' };
+const EN_PIECE: Record<PieceKind, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+
+const ptPawns = (n: number) => (n === 1 ? '1 peão de material' : `${n} peões de material`);
+const enPawns = (n: number) => (n === 1 ? '1 pawn' : `${n} pawns`);
+
+/** One sentence per explanation reason code (see `Reason` in `types.ts`). */
+export const EXPLAIN = defineMessages({
+  'pt-BR': {
+    allowedMate: (n: number) => (n <= 1 ? 'Permitiu mate em 1 lance.' : `Permitiu um mate forçado em ${n} lances.`),
+    missedMate: (n: number, san: string | null) =>
+      n === 1 ? `Não viu o mate em 1${san ? ` (${san})` : ''}.` : `Não viu o mate em ${n}${san ? ` começando com ${san}` : ''}.`,
+    hangingPiece: (piece: PieceKind, square: string) =>
+      `Deixou ${PT_ARTICLE[piece]} ${PT_PIECE[piece]} pendurad${PT_ARTICLE[piece]} em ${square}.`,
+    badTrade: (san: string, pawns: number) => `Troca ruim: ${san} acaba perdendo material (${ptPawns(pawns)}).`,
+    materialLoss: (pawns: number) => `Perdeu material (${ptPawns(pawns)}) após a melhor resposta do adversário.`,
+    missedTactic: (san: string | null, pawns: number) =>
+      `Não viu a tática: ${san ?? 'o melhor lance'} ganhava material (${ptPawns(pawns)}).`,
+    lostAdvantage: (worse: boolean): string => (worse ? 'Jogou fora uma posição melhor e ficou pior.' : 'Perdeu a vantagem que tinha.'),
+    equalToLost: 'A posição equilibrada ficou perdida.',
+    bestWas: (san: string) => `O melhor era ${san}.`,
+  },
+  en: {
+    allowedMate: (n: number) => (n <= 1 ? 'Allowed mate in 1.' : `Allowed a forced mate in ${n} moves.`),
+    missedMate: (n: number, san: string | null) =>
+      n === 1 ? `Missed mate in 1${san ? ` (${san})` : ''}.` : `Missed mate in ${n}${san ? ` starting with ${san}` : ''}.`,
+    hangingPiece: (piece: PieceKind, square: string) => `Left the ${EN_PIECE[piece]} hanging on ${square}.`,
+    badTrade: (san: string, pawns: number) => `Bad trade: ${san} ends up losing material (${enPawns(pawns)}).`,
+    materialLoss: (pawns: number) => `Lost material (${enPawns(pawns)}) after the opponent’s best reply.`,
+    missedTactic: (san: string | null, pawns: number) =>
+      `Missed a tactic: ${san ?? 'the best move'} won material (${enPawns(pawns)}).`,
+    lostAdvantage: (worse: boolean): string => (worse ? 'Threw away a better position and ended up worse.' : 'Lost the advantage.'),
+    equalToLost: 'A balanced position became lost.',
+    bestWas: (san: string) => `The best move was ${san}.`,
+  },
+});
+
+// ---------------------------------------------------------------- insights (logic)
+
+export const INSIGHT_TEXT = defineMessages({
+  'pt-BR': {
+    unknownOpening: 'Abertura desconhecida',
+    /** "com a Defesa Siciliana" / "com o Gambito da Dama". */
+    withOpening: (name: string) => `com ${/^(Defesa|Abertura)\b/i.test(name) ? 'a' : 'o'} ${name}`,
+  },
+  en: {
+    unknownOpening: 'Unknown opening',
+    withOpening: (name: string) => `with the ${name}`,
+  },
+});
+
+// ---------------------------------------------------------------- errors raised in logic
+
+export const ERRORS = defineMessages({
+  'pt-BR': {
+    pgnInvalidMove: (move: string) => `Lance inválido no PGN: ${move}`,
+    pgnInvalid: 'PGN inválido ou mal formatado',
+    gameError: (n: number, message: string) => `Partida ${n}: ${message}`,
+    noMoves: 'nenhum lance encontrado',
+    defaultWhite: 'Brancas',
+    defaultBlack: 'Pretas',
+    userNotFound: (site: string) => `Usuário não encontrado no ${site}.`,
+    rateLimited: (site: string) => `O ${site} limitou as requisições. Tente novamente em um minuto.`,
+    httpError: (site: string, status: number) => `Erro ao consultar o ${site} (HTTP ${status}).`,
+    connectFailed: (site: string) =>
+      `Não foi possível conectar ao ${site}. Verifique sua conexão ou tente mais tarde — ` +
+      'como alternativa, baixe o PGN das suas partidas no site e cole aqui.',
+    invalidUsername: 'Nome de usuário inválido.',
+    unexpectedChessCom: 'Resposta inesperada do Chess.com.',
+    stockfishLevel: (n: number) => `Stockfish nível ${n}`,
+    anonymous: 'Anônimo',
+    analysisCancelled: 'Análise cancelada',
+    analysisMismatch: (positions: number, expected: number) =>
+      `Análise incompatível com a partida (${positions} posições para ${expected}).`,
+  },
+  en: {
+    pgnInvalidMove: (move: string) => `Invalid move in PGN: ${move}`,
+    pgnInvalid: 'Invalid or malformed PGN',
+    gameError: (n: number, message: string) => `Game ${n}: ${message}`,
+    noMoves: 'no moves found',
+    defaultWhite: 'White',
+    defaultBlack: 'Black',
+    userNotFound: (site: string) => `User not found on ${site}.`,
+    rateLimited: (site: string) => `${site} is rate-limiting requests. Try again in a minute.`,
+    httpError: (site: string, status: number) => `Error querying ${site} (HTTP ${status}).`,
+    connectFailed: (site: string) =>
+      `Could not connect to ${site}. Check your connection or try again later — ` +
+      'alternatively, download the PGN of your games from the site and paste it here.',
+    invalidUsername: 'Invalid username.',
+    unexpectedChessCom: 'Unexpected response from Chess.com.',
+    stockfishLevel: (n: number) => `Stockfish level ${n}`,
+    anonymous: 'Anonymous',
+    analysisCancelled: 'Analysis cancelled',
+    analysisMismatch: (positions: number, expected: number) =>
+      `Analysis doesn’t match the game (${positions} positions for ${expected}).`,
+  },
+});
+
+// ---------------------------------------------------------------- shared UI
+
+export const COMMON = defineMessages({
+  'pt-BR': {
+    importGames: 'Importar partidas',
+    myGames: 'Minhas partidas',
+    review: 'Revisar',
+    viewInGame: 'Ver na partida',
+    analyzeOnBoard: 'Analisar no tabuleiro ↗',
+    usernamesPlaceholder: 'ex.: meu_usuario, Meu Nome',
+  },
+  en: {
+    importGames: 'Import games',
+    myGames: 'My games',
+    review: 'Review',
+    viewInGame: 'View in game',
+    analyzeOnBoard: 'Analyze on the board ↗',
+    usernamesPlaceholder: 'e.g. my_username, My Name',
+  },
+});
+
+export const PAGE = defineMessages({
+  'pt-BR': {
+    nav: 'Revisão',
+    tabGames: 'Minhas partidas',
+    tabImport: 'Importar',
+    tabInsights: 'Onde estou errando',
+    tabDrills: 'Treinar meus erros',
+  },
+  en: {
+    nav: 'Review',
+    tabGames: 'My games',
+    tabImport: 'Import',
+    tabInsights: 'Where I go wrong',
+    tabDrills: 'Train my mistakes',
+  },
+});
+
+// ---------------------------------------------------------------- games list
+
+export const GAMES = defineMessages({
+  'pt-BR': {
+    title: 'Minhas partidas',
+    subtitle: 'Importe partidas e deixe o Stockfish mostrar onde você está errando.',
+    empty: 'Nenhuma partida ainda.',
+    emptyBefore: 'Cole um PGN, importe do Lichess ou do Chess.com pelo nome de usuário, ou ',
+    emptyLink: 'jogue contra o Stockfish',
+    emptyAfter: '.',
+    filterAll: (n: number) => `Todas (${n})`,
+    filterPending: (n: number) => `Não revisadas (${n})`,
+    filterReviewed: (n: number) => `Revisadas (${n})`,
+    colDate: 'Data',
+    colGame: 'Partida',
+    colResult: 'Resultado',
+    colOpening: 'Abertura',
+    colYou: 'Você',
+    colStatus: 'Status',
+    colorAria: 'Sua cor nesta partida',
+    reviewed: 'Revisada',
+    blunders: (n: number) => `${n} blunder${s(n)}`,
+    notReviewed: 'Não revisada',
+    viewReview: 'Ver revisão',
+    deleteGame: 'Excluir partida',
+    confirmDelete: 'Excluir esta partida e sua análise?',
+    noColor: (n: number) =>
+      `${n === 1 ? '1 partida está' : `${n} partidas estão`} sem a sua cor definida — elas não entram em “Onde estou errando”. ` +
+      'Informe seus nomes de usuário (separados por vírgula) ou escolha a cor na tabela.',
+    colorDetected: (n: number) => (n > 0 ? `Cor detectada em ${n} partida${s(n)}.` : 'Nenhuma partida corresponde a esses nomes.'),
+    detectColor: 'Detectar minha cor',
+  },
+  en: {
+    title: 'My games',
+    subtitle: 'Import your games and let Stockfish show you where you go wrong.',
+    empty: 'No games yet.',
+    emptyBefore: 'Paste a PGN, import from Lichess or Chess.com by username, or ',
+    emptyLink: 'play against Stockfish',
+    emptyAfter: '.',
+    filterAll: (n: number) => `All (${n})`,
+    filterPending: (n: number) => `Not reviewed (${n})`,
+    filterReviewed: (n: number) => `Reviewed (${n})`,
+    colDate: 'Date',
+    colGame: 'Game',
+    colResult: 'Result',
+    colOpening: 'Opening',
+    colYou: 'You',
+    colStatus: 'Status',
+    colorAria: 'Your color in this game',
+    reviewed: 'Reviewed',
+    blunders: (n: number) => `${n} blunder${s(n)}`,
+    notReviewed: 'Not reviewed',
+    viewReview: 'View review',
+    deleteGame: 'Delete game',
+    confirmDelete: 'Delete this game and its analysis?',
+    noColor: (n: number) =>
+      `${n === 1 ? '1 game has' : `${n} games have`} no color set for you — ${n === 1 ? 'it is' : 'they are'} left out of “Where I go wrong”. ` +
+      'Enter your usernames (comma-separated) or pick the color in the table.',
+    colorDetected: (n: number) => (n > 0 ? `Color detected in ${n} game${s(n)}.` : 'No games match those names.'),
+    detectColor: 'Detect my color',
+  },
+});
+
+// ---------------------------------------------------------------- import
+
+export const IMPORT = defineMessages({
+  'pt-BR': {
+    title: 'Importar partidas',
+    subtitle: 'Suas partidas ficam salvas apenas neste navegador. Depois, abra cada uma para a revisão com o Stockfish.',
+    back: '← Minhas partidas',
+    usernamesTitle: 'Seus nomes de usuário',
+    usernamesHelp:
+      'Usados para descobrir com que cor você jogou cada partida (separe por vírgula). Os usuários do Lichess e do Chess.com ' +
+      'abaixo são adicionados automaticamente.',
+    example: (u: string) => `ex.: ${u}`,
+    pasteTitle: 'Colar PGN',
+    pgnPlaceholder: '[White "Você"]\n[Black "Adversário"]\n\n1. e4 e5 2. Nf3 Nc6 …\n\n(uma ou várias partidas)',
+    pgnAria: 'Texto do PGN',
+    openFile: '📄 Abrir arquivo .pgn',
+    fileAria: 'Arquivo PGN',
+    noGamesInText: 'Nenhuma partida encontrada no texto.',
+    importPgn: 'Importar PGN',
+    noGamesFor: (user: string, site: string) => `Nenhuma partida encontrada para ${user} no ${site}.`,
+    usernameOn: (site: string) => `Nome de usuário no ${site}`,
+    recentGames: 'Partidas recentes',
+    fetching: 'Buscando…',
+    importFrom: (site: string) => `Importar do ${site}`,
+    publicApi: (site: string) => `Usa a API pública do ${site}; apenas partidas de xadrez padrão.`,
+    resultTitle: (source: string) => `Resultado — ${source}`,
+    added: (n: number) => (n === 0 ? 'Nenhuma partida nova.' : `${n} partida${s(n)} importada${s(n)}.`),
+    duplicates: (n: number) => ` ${n} já estava${n > 1 ? 'm' : ''} salva${s(n)}.`,
+    someNoColor:
+      'Algumas partidas ficaram sem a sua cor — informe seu nome de usuário acima ou escolha a cor em “Minhas partidas”.',
+  },
+  en: {
+    title: 'Import games',
+    subtitle: 'Your games are saved only in this browser. Then open each one for a Stockfish review.',
+    back: '← My games',
+    usernamesTitle: 'Your usernames',
+    usernamesHelp:
+      'Used to find out which color you played in each game (comma-separated). The Lichess and Chess.com usernames ' +
+      'below are added automatically.',
+    example: (u: string) => `e.g. ${u}`,
+    pasteTitle: 'Paste PGN',
+    pgnPlaceholder: '[White "You"]\n[Black "Opponent"]\n\n1. e4 e5 2. Nf3 Nc6 …\n\n(one or more games)',
+    pgnAria: 'PGN text',
+    openFile: '📄 Open .pgn file',
+    fileAria: 'PGN file',
+    noGamesInText: 'No games found in the text.',
+    importPgn: 'Import PGN',
+    noGamesFor: (user: string, site: string) => `No games found for ${user} on ${site}.`,
+    usernameOn: (site: string) => `${site} username`,
+    recentGames: 'Recent games',
+    fetching: 'Fetching…',
+    importFrom: (site: string) => `Import from ${site}`,
+    publicApi: (site: string) => `Uses the public ${site} API; standard chess games only.`,
+    resultTitle: (source: string) => `Result — ${source}`,
+    added: (n: number) => (n === 0 ? 'No new games.' : `${n} game${s(n)} imported.`),
+    duplicates: (n: number) => ` ${n} ${n > 1 ? 'were' : 'was'} already saved.`,
+    someNoColor: 'Some games have no color set for you — enter your username above or pick the color in “My games”.',
+  },
+});
+
+// ---------------------------------------------------------------- game review
+
+export const GAME = defineMessages({
+  'pt-BR': {
+    notFound: 'Partida não encontrada.',
+    backToGames: '← Voltar para as partidas',
+    pgnUnreadable: 'Não foi possível ler o PGN desta partida.',
+    youPlayed: (color: string) => `você jogou de ${color}`,
+    openInAnalysis: 'Abrir na análise',
+    gamesBack: '← Partidas',
+    navStart: 'Início',
+    navStartTitle: 'Início (Home)',
+    navPrev: 'Lance anterior',
+    navPrevTitle: 'Anterior (←)',
+    navNext: 'Próximo lance',
+    navNextTitle: 'Próximo (→)',
+    navEnd: 'Fim',
+    navEndTitle: 'Fim (End)',
+    prevMistake: '← Erro anterior',
+    nextMistake: 'Próximo erro →',
+    flipTitle: 'Girar tabuleiro (F)',
+    flip: '⇅ Girar',
+    graphHelp:
+      'Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = erros e blunders. Teclas ← → navegam.',
+    graphAria: 'Gráfico de avaliação — clique para ir ao lance',
+    presetQuick: 'Rápida (profundidade 10)',
+    presetNormal: 'Normal (profundidade 14)',
+    presetDeep: 'Profunda (profundidade 18)',
+    preset300: '300 ms por posição',
+    preset1000: '1 s por posição',
+    analyzing: (current: number, total: number) => `Stockfish analisando posição ${current} de ${total}…`,
+    cancel: 'Cancelar',
+    cancelled: 'Análise cancelada.',
+    analysisError: (error: string) => `Erro na análise: ${error}`,
+    done: 'Análise do Stockfish concluída (salva neste navegador).',
+    notAnalyzed: 'Esta partida ainda não foi analisada.',
+    analysis: 'Análise',
+    linesTitle: 'Quantas linhas o motor calcula por posição (usado para aceitar lances alternativos nos exercícios)',
+    lines: 'Linhas',
+    reanalyze: 'Reanalisar',
+    analyze: 'Analisar com Stockfish',
+    storageFull:
+      'O armazenamento do navegador está cheio: o resumo foi salvo, mas a análise completa precisará ser refeita ao reabrir.',
+    summary: 'Resumo',
+    accuracy: 'Precisão',
+    move: 'Lance',
+    startPosition: 'Posição inicial. Use → ou clique em um lance para começar.',
+    evaluation: (text: string) => `Avaliação: ${text}`,
+    waiting: '— aguardando análise…',
+    noAnalysis: '— sem análise',
+    missedMate: (n: number) => `Lance perdido: mate${n > 0 ? ` em ${n}` : ''}`,
+    evalBeforeAfter: 'Avaliação antes → depois',
+    winChance: 'Chance de vitória',
+    moveAccuracy: 'Precisão do lance',
+    bestLine: 'Melhor linha: ',
+    after: (san: string) => `Depois de ${san}: `,
+    showAfter: 'Ver posição após o lance',
+    showBefore: 'Ver posição antes do lance',
+    moves: 'Lances',
+  },
+  en: {
+    notFound: 'Game not found.',
+    backToGames: '← Back to games',
+    pgnUnreadable: 'Couldn’t read the PGN of this game.',
+    youPlayed: (color: string) => `you played ${color}`,
+    openInAnalysis: 'Open in analysis',
+    gamesBack: '← Games',
+    navStart: 'Start',
+    navStartTitle: 'Start (Home)',
+    navPrev: 'Previous move',
+    navPrevTitle: 'Previous (←)',
+    navNext: 'Next move',
+    navNextTitle: 'Next (→)',
+    navEnd: 'End',
+    navEndTitle: 'End (End)',
+    prevMistake: '← Previous mistake',
+    nextMistake: 'Next mistake →',
+    flipTitle: 'Flip board (F)',
+    flip: '⇅ Flip',
+    graphHelp: 'White’s winning chances over the game. Click to jump to a move; dots = mistakes and blunders. ← → keys navigate.',
+    graphAria: 'Evaluation graph — click to jump to a move',
+    presetQuick: 'Quick (depth 10)',
+    presetNormal: 'Normal (depth 14)',
+    presetDeep: 'Deep (depth 18)',
+    preset300: '300 ms per position',
+    preset1000: '1 s per position',
+    analyzing: (current: number, total: number) => `Stockfish analyzing position ${current} of ${total}…`,
+    cancel: 'Cancel',
+    cancelled: 'Analysis cancelled.',
+    analysisError: (error: string) => `Analysis error: ${error}`,
+    done: 'Stockfish analysis complete (saved in this browser).',
+    notAnalyzed: 'This game hasn’t been analyzed yet.',
+    analysis: 'Analysis',
+    linesTitle: 'How many lines the engine calculates per position (used to accept alternative moves in the drills)',
+    lines: 'Lines',
+    reanalyze: 'Re-analyze',
+    analyze: 'Analyze with Stockfish',
+    storageFull:
+      'Browser storage is full: the summary was saved, but the full analysis will have to be redone when you reopen the game.',
+    summary: 'Summary',
+    accuracy: 'Accuracy',
+    move: 'Move',
+    startPosition: 'Starting position. Press → or click a move to begin.',
+    evaluation: (text: string) => `Evaluation: ${text}`,
+    waiting: '— waiting for analysis…',
+    noAnalysis: '— not analyzed',
+    missedMate: (n: number) => `Missed mate${n > 0 ? ` in ${n}` : ''}`,
+    evalBeforeAfter: 'Evaluation before → after',
+    winChance: 'Winning chances',
+    moveAccuracy: 'Move accuracy',
+    bestLine: 'Best line: ',
+    after: (san: string) => `After ${san}: `,
+    showAfter: 'Show position after the move',
+    showBefore: 'Show position before the move',
+    moves: 'Moves',
+  },
+});
+
+// ---------------------------------------------------------------- insights view
+
+export const INSIGHTS = defineMessages({
+  'pt-BR': {
+    title: 'Onde estou errando',
+    subtitle: 'Estatísticas dos seus lances (apenas a sua cor) em todas as partidas revisadas com o Stockfish.',
+    train: (n: number) => `Treinar meus erros (${n})`,
+    withoutColor: (n: number) =>
+      `${n} partida${n > 1 ? 's revisadas estão' : ' revisada está'} sem a sua cor definida e não ${n > 1 ? 'entram' : 'entra'} nas estatísticas.`,
+    setInGames: 'Definir em Minhas partidas',
+    none: 'Ainda não há partidas revisadas com a sua cor definida.',
+    noneHelp:
+      'Importe partidas (ou jogue contra o Stockfish), abra cada uma em “Minhas partidas” e deixe a análise terminar. Os ' +
+      'padrões dos seus erros aparecem aqui.',
+    topWeakness: 'Seu principal ponto fraco',
+    gamesReviewed: 'Partidas revisadas',
+    avgAccuracy: 'Precisão média',
+    blundersPerGame: 'Blunders/partida',
+    mistakesPerGame: 'Erros/partida',
+    inaccuracies: 'Imprecisões',
+    inYourMoves: (n: string) => `em ${n} lances seus`,
+    byPhase: 'Erros por fase da partida',
+    noMoves: 'sem lances',
+    seriousPer100: (v: string) => `${v} erros graves / 100 lances`,
+    nBlunders: (n: number) => `${n} blunder${s(n)}`,
+    nMistakes: (n: number) => `${n} erro${s(n)}`,
+    nInaccuracies: (n: number) => `${n} ${n === 1 ? 'imprecisão' : 'imprecisões'}`,
+    nMoves: (n: number) => `${n} lance${s(n)}`,
+    phaseHow: 'Como as fases são definidas: ',
+    motifs: 'Padrões recorrentes',
+    noMotifs: 'Nenhum padrão detectado ainda.',
+    motifCount: (count: number, games: number) => `${count}× em ${games} partida${s(games)}`,
+    byOpening: 'Por abertura',
+    colOpening: 'Abertura',
+    colGames: 'Partidas',
+    colWdl: 'V/E/D',
+    colAccuracy: 'Precisão',
+    colSerious: 'Erros graves/part.',
+    colSeriousTitle: 'Erros + blunders por partida',
+    byPiece: 'Por peça movida',
+    noErrors: 'Sem erros registrados.',
+    trend: 'Evolução da precisão',
+    worst: 'Piores posições — onde você mais perdeu',
+    noWorst: 'Nenhum erro grave. Continue assim!',
+    youPlayed: 'Você jogou ',
+    best: 'Melhor: ',
+    analyze: 'Analisar ↗',
+    trendNeedTwo: 'Revise pelo menos duas partidas para ver a evolução.',
+    trendAria: 'Precisão por partida ao longo do tempo',
+    trendHelp: 'Cada ponto é uma partida (verde = vitória, vermelho = derrota, cinza = empate). Linha verde: média das últimas 5.',
+  },
+  en: {
+    title: 'Where I go wrong',
+    subtitle: 'Stats on your moves (your color only) across all games reviewed with Stockfish.',
+    train: (n: number) => `Train my mistakes (${n})`,
+    withoutColor: (n: number) =>
+      `${n} reviewed game${n > 1 ? 's have' : ' has'} no color set for you and ${n > 1 ? 'are' : 'is'} left out of the stats.`,
+    setInGames: 'Set it in My games',
+    none: 'No reviewed games with your color set yet.',
+    noneHelp:
+      'Import games (or play against Stockfish), open each one in “My games” and let the analysis finish. ' +
+      'The patterns in your mistakes show up here.',
+    topWeakness: 'Your biggest weakness',
+    gamesReviewed: 'Games reviewed',
+    avgAccuracy: 'Average accuracy',
+    blundersPerGame: 'Blunders/game',
+    mistakesPerGame: 'Mistakes/game',
+    inaccuracies: 'Inaccuracies',
+    inYourMoves: (n: string) => `in ${n} of your moves`,
+    byPhase: 'Mistakes by game phase',
+    noMoves: 'no moves',
+    seriousPer100: (v: string) => `${v} serious errors / 100 moves`,
+    nBlunders: (n: number) => `${n} blunder${s(n)}`,
+    nMistakes: (n: number) => `${n} mistake${s(n)}`,
+    nInaccuracies: (n: number) => `${n} ${n === 1 ? 'inaccuracy' : 'inaccuracies'}`,
+    nMoves: (n: number) => `${n} move${s(n)}`,
+    phaseHow: 'How the phases are defined: ',
+    motifs: 'Recurring patterns',
+    noMotifs: 'No patterns detected yet.',
+    motifCount: (count: number, games: number) => `${count}× in ${games} game${s(games)}`,
+    byOpening: 'By opening',
+    colOpening: 'Opening',
+    colGames: 'Games',
+    colWdl: 'W/D/L',
+    colAccuracy: 'Accuracy',
+    colSerious: 'Serious/game',
+    colSeriousTitle: 'Mistakes + blunders per game',
+    byPiece: 'By piece moved',
+    noErrors: 'No mistakes recorded.',
+    trend: 'Accuracy over time',
+    worst: 'Worst positions — where you lost the most',
+    noWorst: 'No serious mistakes. Keep it up!',
+    youPlayed: 'You played ',
+    best: 'Best: ',
+    analyze: 'Analyze ↗',
+    trendNeedTwo: 'Review at least two games to see your progress.',
+    trendAria: 'Accuracy per game over time',
+    trendHelp: 'Each dot is a game (green = win, red = loss, gray = draw). Green line: average of the last 5.',
+  },
+});
+
+// ---------------------------------------------------------------- drills
+
+export const DRILLS = defineMessages({
+  'pt-BR': {
+    title: 'Treinar meus erros',
+    subtitle: 'Exercícios criados a partir dos seus erros e blunders: encontre o lance que você não viu na partida.',
+    dueToday: 'Para hoje',
+    solvedNow: 'Resolvidos agora',
+    mastered: 'Dominados',
+    masteredHint: 'acertados várias vezes seguidas',
+    fresh: 'Novos',
+    freshHint: 'ainda não tentados',
+    none: 'Ainda não há exercícios.',
+    noneHelp:
+      'Cada Erro ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para ' +
+      'começar.',
+    allDone: 'Tudo em dia! 🎉',
+    noPending: 'Você não tem exercícios pendentes.',
+    nextReview: (date: string) => ` Próxima revisão: ${date}.`,
+    intervals: (days: string) => ` Os exercícios voltam em intervalos crescentes (${days} dias) conforme você acerta.`,
+    fbBest: (san: string) => `Correto! ${san} é o melhor lance.`,
+    fbGood: (san: string, best: string) => `Correto! ${san} é tão bom quanto o melhor lance (${best}).`,
+    fbPlayed: (san: string) => `${san} foi o lance da partida — justamente o erro. Tente outro.`,
+    fbChecking: 'Verificando com o Stockfish…',
+    fbAlsoGood: (san: string, best: string) =>
+      `Também serve! O Stockfish avalia ${san} praticamente igual ao melhor lance (${best}).`,
+    fbNotBest: (san: string, loss: string) => `${san} não é o melhor (perde ${loss}% de chance de vitória). Tente de novo.`,
+    fbNotExpected: (san: string) => `${san} não é o lance esperado. Tente de novo.`,
+    fbTryAnother: 'Tente outro lance.',
+    remaining: (n: number) => `Faltam ${n} exercício${s(n)} nesta sessão.`,
+    findBest: 'Encontre o melhor lance',
+    toMove: (color: string, move: string) => `${color} jogam — lance ${move}`,
+    gameAgainst: (opponent: string) => `Partida contra ${opponent}`,
+    evalBefore: 'Avaliação antes do seu erro: ',
+    solution: 'Solução: ',
+    youPlayed: 'Na partida você jogou ',
+    playedDetail: (cls: string, loss: string) => `(${cls}, −${loss}% de chance de vitória)`,
+    hint: '💡 Dica',
+    retry: 'Tentar de novo',
+    reveal: 'Ver solução',
+    next: 'Próximo →',
+    skip: 'Pular',
+  },
+  en: {
+    title: 'Train my mistakes',
+    subtitle: 'Puzzles built from your mistakes and blunders: find the move you missed in the game.',
+    dueToday: 'Due today',
+    solvedNow: 'Solved this session',
+    mastered: 'Mastered',
+    masteredHint: 'solved several times in a row',
+    fresh: 'New',
+    freshHint: 'not tried yet',
+    none: 'No puzzles yet.',
+    noneHelp:
+      'Every Mistake or Blunder of yours in a reviewed game becomes a puzzle here. Review games (with your color set) to ' +
+      'get started.',
+    allDone: 'All caught up! 🎉',
+    noPending: 'You have no pending puzzles.',
+    nextReview: (date: string) => ` Next review: ${date}.`,
+    intervals: (days: string) => ` Puzzles come back at growing intervals (${days} days) as you solve them.`,
+    fbBest: (san: string) => `Correct! ${san} is the best move.`,
+    fbGood: (san: string, best: string) => `Correct! ${san} is as good as the best move (${best}).`,
+    fbPlayed: (san: string) => `${san} is the move from the game — the mistake itself. Try another one.`,
+    fbChecking: 'Checking with Stockfish…',
+    fbAlsoGood: (san: string, best: string) => `That works too! Stockfish rates ${san} about the same as the best move (${best}).`,
+    fbNotBest: (san: string, loss: string) => `${san} isn’t the best (loses ${loss}% winning chances). Try again.`,
+    fbNotExpected: (san: string) => `${san} isn’t the expected move. Try again.`,
+    fbTryAnother: 'Try another move.',
+    remaining: (n: number) => `${n} puzzle${s(n)} left in this session.`,
+    findBest: 'Find the best move',
+    toMove: (color: string, move: string) => `${color} to play — move ${move}`,
+    gameAgainst: (opponent: string) => `Game against ${opponent}`,
+    evalBefore: 'Evaluation before your mistake: ',
+    solution: 'Solution: ',
+    youPlayed: 'In the game you played ',
+    playedDetail: (cls: string, loss: string) => `(${cls}, −${loss}% winning chances)`,
+    hint: '💡 Hint',
+    retry: 'Try again',
+    reveal: 'Show solution',
+    next: 'Next →',
+    skip: 'Skip',
+  },
+});

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useLocale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { OUTCOME_LABEL, outcomeFor } from './format.ts';
+import { outcomeFor, outcomeLabel } from './format.ts';
 import type { Color } from './types.ts';
 
 /** Router link styled like the shared ghost/secondary Button. */
@@ -32,15 +33,17 @@ export function LinkButton({
   );
 }
 
-/** "1-0 · Vitória" badge from the user's point of view. */
+/** "1-0 · Vitória" / "1-0 · Win" badge from the user's point of view. */
 export function ResultBadge({ result, color }: { result: string; color: Color | null }) {
+  const locale = useLocale();
   const o = outcomeFor(result, color);
+  const label = outcomeLabel(o, locale);
   const tone =
     o === 'win' ? 'bg-emerald-500/15 text-emerald-300' : o === 'loss' ? 'bg-red-500/15 text-red-300' : 'bg-zinc-700/60 text-zinc-300';
   return (
     <span className={cn('inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium', tone)}>
       {result === '1/2-1/2' ? '½-½' : result}
-      {OUTCOME_LABEL[o] && <span>· {OUTCOME_LABEL[o]}</span>}
+      {label && <span>· {label}</span>}
     </span>
   );
 }

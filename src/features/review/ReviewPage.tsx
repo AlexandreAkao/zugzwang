@@ -1,28 +1,30 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import DrillsView from './DrillsView.tsx';
 import GameReviewView from './GameReviewView.tsx';
 import GamesView from './GamesView.tsx';
 import ImportView from './ImportView.tsx';
 import InsightsView from './InsightsView.tsx';
-
-const TABS = [
-  { to: '/revisao', label: 'Minhas partidas', end: true },
-  { to: '/revisao/importar', label: 'Importar', end: false },
-  { to: '/revisao/erros', label: 'Onde estou errando', end: false },
-  { to: '/revisao/treinar', label: 'Treinar meus erros', end: false },
-];
+import { PAGE } from './messages.ts';
 
 /** Mounted at /revisao/* — game import, Stockfish game review, insights and drills. */
 export default function ReviewPage() {
+  const t = useMessages(PAGE);
+  const tabs = [
+    { to: '/revisao', label: t.tabGames, end: true },
+    { to: '/revisao/importar', label: t.tabImport, end: false },
+    { to: '/revisao/erros', label: t.tabInsights, end: false },
+    { to: '/revisao/treinar', label: t.tabDrills, end: false },
+  ];
   return (
     <div>
-      <nav className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-zinc-800 pb-2" aria-label="Revisão">
-        {TABS.map((t) => (
+      <nav className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-zinc-800 pb-2" aria-label={t.nav}>
+        {tabs.map((tab) => (
           <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
+            key={tab.to}
+            to={tab.to}
+            end={tab.end}
             className={({ isActive }) =>
               cn(
                 'whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
@@ -30,7 +32,7 @@ export default function ReviewPage() {
               )
             }
           >
-            {t.label}
+            {tab.label}
           </NavLink>
         ))}
       </nav>

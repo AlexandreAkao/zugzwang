@@ -1,5 +1,7 @@
 import { Chess, DEFAULT_POSITION } from 'chess.js';
+import { msg } from '../../i18n/index.ts';
 import { formatSanLine, pvToSan } from '../../lib/chess.ts';
+import { ERRORS } from './messages';
 import type { Color, PieceKind } from './types';
 import { openingFromMoves, openingFromTags } from './openings';
 
@@ -88,15 +90,16 @@ export function parseHeaders(pgn: string): Record<string, string> {
   return headers;
 }
 
-/** Parse a single PGN game; throws an Error with a pt-BR message when invalid. */
+/** Parse a single PGN game; throws an Error with a message in the current locale when invalid. */
 export function parseGame(pgn: string): ParsedGame {
   const chess = new Chess();
   try {
     chess.loadPgn(normalise(pgn));
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    const bad = /Invalid move in PGN: (.+)/.exec(msg);
-    throw new Error(bad ? `Lance inválido no PGN: ${bad[1]}` : 'PGN inválido ou mal formatado', { cause: e });
+    const raw = e instanceof Error ? e.message : String(e);
+    const bad = /Invalid move in PGN: (.+)/.exec(raw);
+    const t = msg(ERRORS);
+    throw new Error(bad ? t.pgnInvalidMove(bad[1]) : t.pgnInvalid, { cause: e });
   }
   const headers = { ...parseHeaders(pgn), ...stripNulls(chess.getHeaders()) };
   const verbose = chess.history({ verbose: true });
@@ -186,12 +189,12 @@ export function parsePgnCollection(text: string): PgnImportResult {
     try {
       const g = parseGame(chunk);
       if (g.plies.length === 0) {
-        errors.push(`Partida ${i + 1}: nenhum lance encontrado`);
+        errors.push(msg(ERRORS).gameError(i + 1, msg(ERRORS).noMoves));
         return;
       }
       games.push(candidateFromParsed(chunk, g));
     } catch (e) {
-      errors.push(`Partida ${i + 1}: ${e instanceof Error ? e.message : String(e)}`);
+      errors.push(msg(ERRORS).gameError(i + 1, e instanceof Error ? e.message : String(e)));
     }
   });
   return { games, errors };
@@ -202,8 +205,8 @@ export function candidateFromParsed(pgn: string, g: ParsedGame): ImportCandidate
   const result = ['1-0', '0-1', '1/2-1/2', '*'].includes(h.Result ?? '') ? h.Result : '*';
   return {
     pgn: pgn.trim(),
-    white: h.White && h.White !== '?' ? h.White : 'Brancas',
-    black: h.Black && h.Black !== '?' ? h.Black : 'Pretas',
+    white: h.White && h.White !== '?' ? h.White : msg(ERRORS).defaultWhite,
+    black: h.Black && h.Black !== '?' ? h.Black : msg(ERRORS).defaultBlack,
     result,
     playedAt: pgnDateToIso(h.UTCDate ?? h.Date, h.UTCTime ?? h.StartTime),
     opening: openingFromTags(h) ?? openingFromMoves(g.plies.map((p) => p.san)),

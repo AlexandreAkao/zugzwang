@@ -1,6 +1,8 @@
+import { getLocale, msg, type Locale } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games';
-import { PHASE_IN } from './labels';
-import { openingFamily } from './openings';
+import { LABELS } from './labels';
+import { INSIGHT_TEXT } from './messages';
+import { familyName, openingFamilyKey } from './openings';
 import {
   MOVE_CLASSES,
   PHASES,
@@ -30,7 +32,13 @@ export interface PhaseStat {
   seriousPer100: number | null;
 }
 
+/** Group key of games whose opening is unknown (`OpeningStat.key`). */
+export const UNKNOWN_OPENING_KEY = '';
+
 export interface OpeningStat {
+  /** Locale-independent group key: opening family key (see `openingFamilyKey`). */
+  key: string;
+  /** Family name in the locale the insights were computed for. */
   name: string;
   games: number;
   avgAccuracy: number | null;
@@ -85,7 +93,17 @@ export interface Insights {
   motifs: MotifStat[];
   trend: TrendPoint[];
   worst: WorstPosition[];
+  /** Structured biggest weakness (locale-independent). */
+  weakness: Weakness | null;
+  /** `weakness` as a short phrase in the locale the insights were computed for. */
   topWeakness: string | null;
+}
+
+export interface Weakness {
+  kind: 'blunder' | 'mistake' | 'inaccuracy';
+  phase: Phase;
+  /** Opening family key concentrating those errors, if any. */
+  opening: string | null;
 }
 
 interface UserGame {
@@ -124,7 +142,12 @@ function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>)
 
 const isSerious = (c: MoveClass) => c === 'mistake' || c === 'blunder';
 
-export function computeInsights(games: StoredGame[], index: Record<string, ReviewIndexEntry>, worstLimit = 12): Insights {
+export function computeInsights(
+  games: StoredGame[],
+  index: Record<string, ReviewIndexEntry>,
+  worstLimit = 12,
+  locale: Locale = getLocale(),
+): Insights {
   const { list, withoutColor } = userGames(games, index);
   const counts = emptyClassCounts();
   let moves = 0;
@@ -147,11 +170,12 @@ export function computeInsights(games: StoredGame[], index: Record<string, Revie
     if (acc !== null && acc !== undefined) accs.push(acc);
     for (const p of PHASES) phase[p].moves += entry.phaseMoves[color]?.[p] ?? 0;
 
-    const name = openingFamily(game.opening) ?? 'Abertura desconhecida';
-    let o = openings.get(name);
+    const key = openingFamilyKey(game.opening) ?? UNKNOWN_OPENING_KEY;
+    let o = openings.get(key);
     if (!o) {
-      o = { name, games: 0, avgAccuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPerGame: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accN: 0 };
-      openings.set(name, o);
+      const name = key === UNKNOWN_OPENING_KEY ? msg(INSIGHT_TEXT, locale).unknownOpening : familyName(key, locale);
+      o = { key, name, games: 0, avgAccuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPerGame: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accN: 0 };
+      openings.set(key, o);
     }
     o.games++;
     if (acc !== null && acc !== undefined) {
@@ -253,27 +277,35 @@ export function computeInsights(games: StoredGame[], index: Record<string, Revie
     motifs: motifStats,
     trend,
     worst: worst.slice(0, worstLimit),
+    weakness: null,
     topWeakness: null,
   };
-  insights.topWeakness = topWeaknessPhrase(insights, list);
+  insights.weakness = findWeakness(insights, list);
+  insights.topWeakness = insights.weakness ? weaknessText(insights.weakness, locale) : null;
   return insights;
 }
 
-/** "com a Defesa Siciliana" / "com o Gambito da Dama". */
-export function withOpening(name: string): string {
-  const feminine = /^(Defesa|Abertura)\b/i.test(name);
-  return `com ${feminine ? 'a' : 'o'} ${name}`;
+/** "com a Defesa Siciliana" / "with the Sicilian Defense" (`name` already in `locale`). */
+export function withOpening(name: string, locale: Locale = getLocale()): string {
+  return msg(INSIGHT_TEXT, locale).withOpening(name);
 }
 
 /**
- * Short pt-BR phrase for the user's biggest weakness, e.g.
- * "Blunders no meio-jogo com a Defesa Siciliana".
+ * Short phrase for the user's biggest weakness, e.g.
+ * "Blunders no meio-jogo com a Defesa Siciliana" /
+ * "Blunders in the middlegame with the Sicilian Defense".
  */
-function topWeaknessPhrase(ins: Insights, list: UserGame[]): string | null {
+export function weaknessText(w: Weakness, locale: Locale = getLocale()): string {
+  const l = msg(LABELS, locale);
+  const opening = w.opening ? ` ${withOpening(familyName(w.opening, locale), locale)}` : '';
+  return `${l.classPlural[w.kind]} ${l.phaseIn[w.phase]}${opening}`;
+}
+
+function findWeakness(ins: Insights, list: UserGame[]): Weakness | null {
   if (ins.games === 0) return null;
-  const kind: MoveClass | null = ins.counts.blunder > 0 ? 'blunder' : ins.counts.mistake > 0 ? 'mistake' : ins.counts.inaccuracy > 0 ? 'inaccuracy' : null;
+  const kind: Weakness['kind'] | null =
+    ins.counts.blunder > 0 ? 'blunder' : ins.counts.mistake > 0 ? 'mistake' : ins.counts.inaccuracy > 0 ? 'inaccuracy' : null;
   if (!kind) return null;
-  const label = kind === 'blunder' ? 'Blunders' : kind === 'mistake' ? 'Erros' : 'Imprecisões';
 
   // Phase with the most errors of that kind (ties → higher rate).
   const byPhase = PHASES.map((p) => {
@@ -289,11 +321,11 @@ function topWeaknessPhrase(ins: Insights, list: UserGame[]): string | null {
   for (const ug of list) {
     const n = ug.mistakes.filter((m) => m.phase === top.p && m.classification === kind).length;
     if (!n) continue;
-    const name = openingFamily(ug.game.opening);
-    if (!name) continue;
-    perOpening.set(name, (perOpening.get(name) ?? 0) + n);
+    const key = openingFamilyKey(ug.game.opening);
+    if (!key) continue;
+    perOpening.set(key, (perOpening.get(key) ?? 0) + n);
   }
   const [bestOpening] = [...perOpening.entries()].sort((a, b) => b[1] - a[1]);
   const opening = bestOpening && bestOpening[1] >= 2 && bestOpening[1] / top.n >= 0.4 ? bestOpening[0] : null;
-  return `${label} ${PHASE_IN[top.p]}${opening ? ` ${withOpening(opening)}` : ''}`;
+  return { kind, phase: top.p, opening };
 }

@@ -1,4 +1,7 @@
 import type { MouseEvent } from 'react';
+import { useMessages } from '../../i18n/index.ts';
+import { LABELS } from './labels.ts';
+import { GAME } from './messages.ts';
 
 export interface GraphMarker {
   ply: number;
@@ -21,6 +24,8 @@ const H = 100;
 
 /** Win% graph over the game (White area on top of a dark background); click to jump. */
 export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart, height = 120 }: EvalGraphProps) {
+  const t = useMessages(GAME);
+  const l = useMessages(LABELS);
   const n = Math.max(values.length - 1, 1);
   const x = (i: number) => (i / n) * W;
   const y = (v: number) => H - (v / 100) * H;
@@ -43,7 +48,7 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
       style={{ height }}
       onClick={handleClick}
       role="slider"
-      aria-label="Gráfico de avaliação — clique para ir ao lance"
+      aria-label={t.graphAria}
       aria-valuemin={0}
       aria-valuemax={n}
       aria-valuenow={selected}
@@ -56,9 +61,9 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
         <line x1={x(selected)} x2={x(selected)} y1={0} y2={H} stroke="#10b981" strokeWidth={2} vectorEffect="non-scaling-stroke" />
       </svg>
       {phaseStart?.middlegame != null && (
-        <PhaseTick left={pct(phaseStart.middlegame - 1)} label="Meio-jogo" />
+        <PhaseTick left={pct(phaseStart.middlegame - 1)} label={l.phase.middlegame} />
       )}
-      {phaseStart?.endgame != null && <PhaseTick left={pct(phaseStart.endgame - 1)} label="Final" />}
+      {phaseStart?.endgame != null && <PhaseTick left={pct(phaseStart.endgame - 1)} label={l.phase.endgame} />}
       {markers.map((m) => {
         const v = values[m.ply];
         if (v === null || v === undefined) return null;

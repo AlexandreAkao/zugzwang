@@ -1,3 +1,5 @@
+import { msg } from '../../i18n/index.ts';
+import { ERRORS } from './messages';
 import type { Color } from './types';
 import { normaliseName, openingOfPgn, parseHeaders, pgnDateToIso } from './pgn';
 import { openingFromTags } from './openings';
@@ -29,9 +31,10 @@ export class ImportError extends Error {
 }
 
 function httpError(status: number, site: string): ImportError {
-  if (status === 404) return new ImportError(`Usuário não encontrado no ${site}.`);
-  if (status === 429) return new ImportError(`O ${site} limitou as requisições. Tente novamente em um minuto.`);
-  return new ImportError(`Erro ao consultar o ${site} (HTTP ${status}).`);
+  const t = msg(ERRORS);
+  if (status === 404) return new ImportError(t.userNotFound(site));
+  if (status === 429) return new ImportError(t.rateLimited(site));
+  return new ImportError(t.httpError(site, status));
 }
 
 async function getText(fetchFn: FetchLike, url: string, site: string, init?: Parameters<FetchLike>[1]): Promise<string> {
@@ -40,10 +43,7 @@ async function getText(fetchFn: FetchLike, url: string, site: string, init?: Par
     res = await fetchFn(url, init);
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') throw e;
-    throw new ImportError(
-      `Não foi possível conectar ao ${site}. Verifique sua conexão ou tente mais tarde — ` +
-        'como alternativa, baixe o PGN das suas partidas no site e cole aqui.',
-    );
+    throw new ImportError(msg(ERRORS).connectFailed(site));
   }
   if (!res.ok) throw httpError(res.status, site);
   return res.text();
@@ -83,8 +83,8 @@ const LICHESS_DRAW_STATUSES = new Set(['draw', 'stalemate']);
 function lichessName(p: LichessPlayer | undefined): string {
   if (!p) return '?';
   if (p.user?.name) return p.user.name;
-  if (p.aiLevel) return `Stockfish nível ${p.aiLevel}`;
-  return 'Anônimo';
+  if (p.aiLevel) return msg(ERRORS).stockfishLevel(p.aiLevel);
+  return msg(ERRORS).anonymous;
 }
 
 function lichessResult(g: LichessGameJson): string {
@@ -153,7 +153,7 @@ export async function fetchLichessGames(
   username: string,
   opts: { max?: number; signal?: AbortSignal; fetchFn?: FetchLike } = {},
 ): Promise<RemoteGame[]> {
-  if (!isValidUsername(username)) throw new ImportError('Nome de usuário inválido.');
+  if (!isValidUsername(username)) throw new ImportError(msg(ERRORS).invalidUsername);
   const max = Math.min(Math.max(opts.max ?? 20, 1), 100);
   const body = await getText(opts.fetchFn ?? defaultFetch, lichessGamesUrl(username, max), 'Lichess', {
     headers: { Accept: 'application/x-ndjson' },
@@ -187,7 +187,7 @@ export function parseChessComArchives(body: string): string[] {
     const json = JSON.parse(body) as { archives?: unknown };
     return Array.isArray(json.archives) ? json.archives.filter((a): a is string => typeof a === 'string') : [];
   } catch {
-    throw new ImportError('Resposta inesperada do Chess.com.');
+    throw new ImportError(msg(ERRORS).unexpectedChessCom);
   }
 }
 
@@ -206,7 +206,7 @@ export function parseChessComMonth(body: string, username: string): RemoteGame[]
   try {
     json = JSON.parse(body) as { games?: ChessComGame[] };
   } catch {
-    throw new ImportError('Resposta inesperada do Chess.com.');
+    throw new ImportError(msg(ERRORS).unexpectedChessCom);
   }
   const me = normaliseName(username);
   const games = Array.isArray(json.games) ? json.games : [];
@@ -240,7 +240,7 @@ export async function fetchChessComGames(
   username: string,
   opts: { max?: number; maxMonths?: number; signal?: AbortSignal; fetchFn?: FetchLike } = {},
 ): Promise<RemoteGame[]> {
-  if (!isValidUsername(username)) throw new ImportError('Nome de usuário inválido.');
+  if (!isValidUsername(username)) throw new ImportError(msg(ERRORS).invalidUsername);
   const fetchFn = opts.fetchFn ?? defaultFetch;
   const max = Math.min(Math.max(opts.max ?? 20, 1), 100);
   const maxMonths = Math.max(opts.maxMonths ?? 3, 1);

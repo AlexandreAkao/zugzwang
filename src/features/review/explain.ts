@@ -1,40 +1,28 @@
 import { Chess, type Square } from 'chess.js';
-import type { Color, MoveClass, Motif, PieceKind } from './types';
+import { msg, type Locale } from '../../i18n/index.ts';
+import { EXPLAIN } from './messages';
+import type { Color, MistakeRecord, MoveClass, Motif, PieceKind, Reason } from './types';
 
 /**
- * pt-BR explanation heuristics for a reviewed move. They combine the engine
- * evaluations with a short replay of the engine's lines:
+ * Explanation heuristics for a reviewed move. They combine the engine
+ * evaluations with a short replay of the engine's lines and produce
+ * locale-independent reason codes (`Reason`), rendered by `renderReason`:
  *
- * - **Permitiu mate / Não viu mate**: from the mate scores.
- * - **Deixou peça pendurada**: the opponent's best reply captures a piece
+ * - **allowed_mate / missed_mate**: from the mate scores.
+ * - **hanging_piece**: the opponent's best reply captures a piece
  *   (not a pawn) that was undefended or defended only by more valuable pieces,
  *   and the reply line nets ≥ 2 pawns of material.
- * - **Perdeu material**: the reply line nets ≥ 2 pawns of material otherwise.
- * - **Troca ruim**: the played move was a capture whose exchange sequence loses
+ * - **material_loss**: the reply line nets ≥ 2 pawns of material otherwise.
+ * - **bad_trade**: the played move was a capture whose exchange sequence loses
  *   ≥ 1 pawn of material.
- * - **Não viu a tática**: the engine's best line from the position before the
+ * - **missed_tactic**: the engine's best line from the position before the
  *   move wins ≥ 2 pawns of material that the played move did not.
- * - **Perdeu a vantagem**: win% went from clearly better (≥ 65%) to roughly equal
- *   or worse (< 55%), or from equal-ish to losing.
+ * - **lost_advantage**: win% went from clearly better (≥ 65%) to roughly equal
+ *   or worse (< 55%); **equal_to_lost**: from equal-ish to losing.
+ * - **best_was**: the engine's choice, when the played move was not it.
  */
 
 export const PIECE_VALUE: Record<PieceKind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-
-export const PIECE_NAME: Record<PieceKind, string> = {
-  p: 'peão',
-  n: 'cavalo',
-  b: 'bispo',
-  r: 'torre',
-  q: 'dama',
-  k: 'rei',
-};
-
-/** Article for each piece name ("o cavalo", "a dama"). */
-const PIECE_ARTICLE: Record<PieceKind, string> = { p: 'o', n: 'o', b: 'o', r: 'a', q: 'a', k: 'o' };
-
-export function pieceWithArticle(p: PieceKind): string {
-  return `${PIECE_ARTICLE[p]} ${PIECE_NAME[p]}`;
-}
 
 /** Material balance (pawn units) from `color`'s point of view. */
 export function materialBalance(fen: string, color: Color): number {
@@ -136,32 +124,38 @@ export interface ExplainInput {
   isBest: boolean;
 }
 
+/** Locale-independent result of the heuristics (what reviews store). */
+export interface MoveReasons {
+  motifs: Motif[];
+  reasons: Reason[];
+}
+
 export interface Explanation {
   motifs: Motif[];
+  /** Explanation sentences in the current locale. */
   text: string[];
 }
 
+/** `explainReasons` rendered in the current locale. */
 export function explainMove(input: ExplainInput): Explanation {
+  const { motifs, reasons } = explainReasons(input);
+  return { motifs, text: renderReasons(reasons) };
+}
+
+export function explainReasons(input: ExplainInput): MoveReasons {
   const motifs: Motif[] = [];
-  const text: string[] = [];
+  const reasons: Reason[] = [];
+  const done = (): MoveReasons => ({ motifs: Array.from(new Set(motifs)), reasons });
   const isError = input.classification === 'inaccuracy' || input.classification === 'mistake' || input.classification === 'blunder';
-  if (!isError && input.missedMate === null && input.allowedMate === null) return { motifs, text };
+  if (!isError && input.missedMate === null && input.allowedMate === null) return done();
 
   if (input.allowedMate !== null) {
     motifs.push('allowed_mate');
-    text.push(
-      input.allowedMate <= 1
-        ? 'Permitiu mate em 1 lance.'
-        : `Permitiu um mate forçado em ${input.allowedMate} lances.`,
-    );
+    reasons.push({ code: 'allowed_mate', n: input.allowedMate });
   }
   if (input.missedMate !== null && input.missedMate > 0) {
     motifs.push('missed_mate');
-    text.push(
-      input.missedMate === 1
-        ? `Não viu o mate em 1${input.bestSan ? ` (${input.bestSan})` : ''}.`
-        : `Não viu o mate em ${input.missedMate}${input.bestSan ? ` começando com ${input.bestSan}` : ''}.`,
-    );
+    reasons.push({ code: 'missed_mate', n: input.missedMate, san: input.bestSan });
   }
 
   // Material consequences of the played move, from the engine's reply line.
@@ -177,16 +171,16 @@ export function explainMove(input: ExplainInput): Explanation {
       const def = isDefended(input.fenAfter, first.square, input.mover);
       if (!def.defended || PIECE_VALUE[first.by] < PIECE_VALUE[first.piece]) {
         motifs.push('hanging_piece');
-        text.push(`Deixou ${pieceWithArticle(first.piece)} pendurad${PIECE_ARTICLE[first.piece]} em ${first.square}.`);
+        reasons.push({ code: 'hanging_piece', piece: first.piece, square: first.square });
       }
     }
     if (!motifs.includes('hanging_piece')) {
       if (input.captured && net <= -1) {
         motifs.push('bad_trade');
-        text.push(`Troca ruim: ${input.san} acaba perdendo material (${formatPawns(-net)}).`);
+        reasons.push({ code: 'bad_trade', san: input.san, pawns: Math.round(-net) });
       } else if (net <= -2) {
         motifs.push('material_loss');
-        text.push(`Perdeu material (${formatPawns(-net)}) após a melhor resposta do adversário.`);
+        reasons.push({ code: 'material_loss', pawns: Math.round(-net) });
       }
     }
   }
@@ -202,27 +196,102 @@ export function explainMove(input: ExplainInput): Explanation {
       settledMaterialDelta(reply, input.mover, 4);
     if (gain >= 2 && gain - playedNet >= 2) {
       motifs.push('missed_tactic');
-      text.push(`Não viu a tática: ${input.bestSan ?? 'o melhor lance'} ganhava material (${formatPawns(gain)}).`);
+      reasons.push({ code: 'missed_tactic', san: input.bestSan, pawns: Math.round(gain) });
     }
   }
 
   // Advantage swings.
   if (input.winBefore >= 65 && input.winAfter < 55) {
     motifs.push('lost_advantage');
-    text.push(
-      input.winAfter < 35 ? 'Jogou fora uma posição melhor e ficou pior.' : 'Perdeu a vantagem que tinha.',
-    );
+    reasons.push({ code: 'lost_advantage', worse: input.winAfter < 35 });
   } else if (input.winBefore >= 40 && input.winAfter < 25 && !motifs.includes('allowed_mate')) {
-    text.push('A posição equilibrada ficou perdida.');
+    reasons.push({ code: 'equal_to_lost' });
   }
 
   if (input.bestSan && !input.isBest) {
-    text.push(`O melhor era ${input.bestSan}.`);
+    reasons.push({ code: 'best_was', san: input.bestSan });
   }
-  return { motifs: Array.from(new Set(motifs)), text };
+  return done();
 }
 
-function formatPawns(n: number): string {
-  const v = Math.round(n);
-  return v === 1 ? '1 peão de material' : `${v} peões de material`;
+/** One explanation sentence in `locale` (default: current locale). */
+export function renderReason(r: Reason, locale?: Locale): string {
+  const t = msg(EXPLAIN, locale);
+  switch (r.code) {
+    case 'allowed_mate':
+      return t.allowedMate(r.n);
+    case 'missed_mate':
+      return t.missedMate(r.n, r.san);
+    case 'hanging_piece':
+      return t.hangingPiece(r.piece, r.square);
+    case 'bad_trade':
+      return t.badTrade(r.san, r.pawns);
+    case 'material_loss':
+      return t.materialLoss(r.pawns);
+    case 'missed_tactic':
+      return t.missedTactic(r.san, r.pawns);
+    case 'lost_advantage':
+      return t.lostAdvantage(r.worse);
+    case 'equal_to_lost':
+      return t.equalToLost;
+    case 'best_was':
+      return t.bestWas(r.san);
+    case 'text':
+      return r.text;
+  }
+}
+
+export function renderReasons(reasons: readonly Reason[], locale?: Locale): string[] {
+  return reasons.map((r) => renderReason(r, locale));
+}
+
+// ---------------------------------------------------------------- legacy (pre-i18n) explanations
+
+const PT_PIECES: Record<string, PieceKind> = { peão: 'p', cavalo: 'n', bispo: 'b', torre: 'r', dama: 'q', rei: 'k' };
+const PAWNS = String.raw`(-?\d+) pe(?:ão|ões) de material`;
+
+/** pt-BR sentences produced by the old `explainMove`, mapped back to reason codes. */
+const LEGACY: [RegExp, (m: RegExpExecArray) => Reason][] = [
+  [/^Permitiu mate em 1 lance\.$/, () => ({ code: 'allowed_mate', n: 1 })],
+  [/^Permitiu um mate forçado em (\d+) lances\.$/, (m) => ({ code: 'allowed_mate', n: Number(m[1]) })],
+  [/^Não viu o mate em 1(?: \((.+)\))?\.$/, (m) => ({ code: 'missed_mate', n: 1, san: m[1] ?? null })],
+  [/^Não viu o mate em (\d+)(?: começando com (.+))?\.$/, (m) => ({ code: 'missed_mate', n: Number(m[1]), san: m[2] ?? null })],
+  [
+    /^Deixou [oa] (peão|cavalo|bispo|torre|dama|rei) pendurad[oa] em ([a-h][1-8])\.$/,
+    (m) => ({ code: 'hanging_piece', piece: PT_PIECES[m[1]], square: m[2] }),
+  ],
+  [
+    new RegExp(String.raw`^Troca ruim: (.+) acaba perdendo material \(${PAWNS}\)\.$`),
+    (m) => ({ code: 'bad_trade', san: m[1], pawns: Number(m[2]) }),
+  ],
+  [
+    new RegExp(String.raw`^Perdeu material \(${PAWNS}\) após a melhor resposta do adversário\.$`),
+    (m) => ({ code: 'material_loss', pawns: Number(m[1]) }),
+  ],
+  [
+    new RegExp(String.raw`^Não viu a tática: (.+) ganhava material \(${PAWNS}\)\.$`),
+    (m) => ({ code: 'missed_tactic', san: m[1] === 'o melhor lance' ? null : m[1], pawns: Number(m[2]) }),
+  ],
+  [/^Jogou fora uma posição melhor e ficou pior\.$/, () => ({ code: 'lost_advantage', worse: true })],
+  [/^Perdeu a vantagem que tinha\.$/, () => ({ code: 'lost_advantage', worse: false })],
+  [/^A posição equilibrada ficou perdida\.$/, () => ({ code: 'equal_to_lost' })],
+  [/^O melhor era (.+)\.$/, (m) => ({ code: 'best_was', san: m[1] })],
+];
+
+/** Parse one legacy pt-BR explanation line; unknown lines are kept verbatim (`code: 'text'`). */
+export function parseLegacyExplanation(line: string): Reason {
+  for (const [re, make] of LEGACY) {
+    const m = re.exec(line);
+    if (m) return make(m);
+  }
+  return { code: 'text', text: line };
+}
+
+/**
+ * Reasons of a stored mistake: the current `reasons` field, or the legacy
+ * pt-BR `explanation` strings of reviews saved before i18n, parsed back.
+ */
+export function recordReasons(m: Pick<MistakeRecord, 'reasons' | 'explanation'>): Reason[] {
+  if (Array.isArray(m.reasons)) return m.reasons;
+  return Array.isArray(m.explanation) ? m.explanation.filter((t) => typeof t === 'string').map(parseLegacyExplanation) : [];
 }
