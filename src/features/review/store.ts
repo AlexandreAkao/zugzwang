@@ -81,9 +81,11 @@ const reviewCache = new Map<string, GameReview>();
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
-  let stored = true;
+  let stored: boolean;
   try {
     saveJSON(KEYS.analysis(game.id), analysis);
+    // saveJSON swallows quota errors: verify by reading back.
+    stored = loadJSON<StoredAnalysis | null>(KEYS.analysis(game.id), null)?.analyzedAt === analysis.analyzedAt;
   } catch {
     stored = false;
   }
