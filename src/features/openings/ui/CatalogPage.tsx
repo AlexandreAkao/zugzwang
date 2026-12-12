@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { OPENINGS } from '../data/index.ts';
-import { normalizeSearch } from '../model/format.ts';
+import { ecoMatches, normalizeSearch } from '../model/format.ts';
 import { flattenVariations, getLines, getVariationTree } from '../model/lines.ts';
 import { allLines, statsForLines, statsForOpening } from '../model/stats.ts';
 import type { ProgressMap } from '../model/srs.ts';
@@ -28,7 +28,10 @@ export default function CatalogPage() {
   const overall = statsForLines(allLines(OPENINGS), progress, today);
 
   const q = normalizeSearch(query.trim());
-  const visible = index.filter(({ opening, text }) => (filter === 'todas' || opening.side === filter) && (!q || text.includes(q)));
+  const visible = index.filter(
+    ({ opening, text }) =>
+      (filter === 'todas' || opening.side === filter) && (!q || text.includes(q) || ecoMatches(opening.eco, q)),
+  );
   const whites = visible.filter((x) => x.opening.side === 'white').map((x) => x.opening);
   const blacks = visible.filter((x) => x.opening.side === 'black').map((x) => x.opening);
 
