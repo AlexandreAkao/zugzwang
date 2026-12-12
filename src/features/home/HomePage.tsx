@@ -5,6 +5,7 @@ import { cn } from '../../lib/cn.ts';
 import { listGames, type GameSource, type StoredGame } from '../../lib/games.ts';
 import { getOpeningsSummary } from '../openings/summary.ts';
 import { getReviewSummary } from '../review/summary.ts';
+import { getTacticsSummary } from '../tactics/summary.ts';
 
 const SOURCE_LABELS: Record<GameSource, string> = {
   bot: 'Stockfish',
@@ -15,6 +16,7 @@ const SOURCE_LABELS: Record<GameSource, string> = {
 
 const QUICK_LINKS = [
   { to: '/aberturas', title: 'Treinar aberturas', text: 'Aprenda linhas e revise com repetição espaçada.', icon: '📖' },
+  { to: '/taticas', title: 'Resolver táticas', text: 'Garfos, cravadas, mates e mais de 700 problemas.', icon: '⚔️' },
   { to: '/jogar', title: 'Jogar', text: 'Enfrente o Stockfish em 8 níveis.', icon: '♟' },
   { to: '/revisao', title: 'Revisar partidas', text: 'Importe do Lichess, Chess.com ou PGN.', icon: '🔍' },
   { to: '/analise', title: 'Tabuleiro de análise', text: 'Explore qualquer posição com o motor.', icon: '🧠' },
@@ -36,6 +38,9 @@ export default function HomePage() {
     safe(getReviewSummary, { gamesReviewed: 0, avgAccuracy: null, blundersPerGame: null, mistakesToDrill: 0, topWeakness: null }),
   );
   const [games] = useState(() => safe(listGames, []));
+  const [tactics] = useState(() =>
+    safe(getTacticsSummary, { rating: 1500, played: 0, solved: 0, streak: 0, bestStreak: 0, accuracy: null }),
+  );
   const recent = games.slice(0, 6);
   const learnedPct = openings.linesTotal > 0 ? Math.round((openings.linesLearned / openings.linesTotal) * 100) : 0;
 
@@ -47,7 +52,7 @@ export default function HomePage() {
         <p className="mt-2 max-w-xl text-zinc-400">
           Aprenda aberturas e defesas, jogue contra o Stockfish e descubra seus erros mais comuns. Tudo roda no seu navegador.
         </p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {QUICK_LINKS.map((l) => (
             <Link
               key={l.to}
@@ -62,7 +67,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-3">
         <Card
           title="Aberturas"
           actions={
@@ -89,6 +94,26 @@ export default function HomePage() {
         </Card>
 
         <Card
+          title="Táticas"
+          actions={
+            <Link to="/taticas" className="text-sm text-accent-400 hover:underline">
+              Resolver →
+            </Link>
+          }
+        >
+          <div className="grid grid-cols-3 gap-3">
+            <Stat label="Rating" value={String(tactics.rating)} />
+            <Stat label="Sequência" value={String(tactics.streak)} highlight={tactics.streak >= 3} />
+            <Stat label="Acertos" value={tactics.accuracy === null ? '—' : `${tactics.accuracy}%`} />
+          </div>
+          <p className="mt-4 text-sm text-zinc-400">
+            {tactics.played === 0
+              ? 'Resolva problemas de partidas reais: garfos, cravadas, mates e mais.'
+              : `${tactics.solved} de ${tactics.played} problemas resolvidos · melhor sequência: ${tactics.bestStreak}.`}
+          </p>
+        </Card>
+
+        <Card
           title="Desempenho nas partidas"
           actions={
             <Link to="/revisao" className="text-sm text-accent-400 hover:underline">
@@ -96,7 +121,7 @@ export default function HomePage() {
             </Link>
           }
         >
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             <Stat label="Partidas revisadas" value={String(review.gamesReviewed)} />
             <Stat label="Precisão média" value={review.avgAccuracy === null ? '—' : `${review.avgAccuracy.toFixed(1)}%`} />
             <Stat label="Erros graves/partida" value={review.blundersPerGame === null ? '—' : review.blundersPerGame.toFixed(1)} />

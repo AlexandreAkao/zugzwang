@@ -36,14 +36,15 @@ const LIGHT_SQUARE = '#dee3e6';
 const DARK_SQUARE = '#8ca2ad';
 const LAST_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(155, 199, 0, 0.41)' };
 const SELECTED_STYLE: CSSProperties = { backgroundColor: 'rgba(20, 85, 30, 0.5)' };
+// Gradients use backgroundImage (never the `background` shorthand) so they merge with backgroundColor styles.
 const CHECK_STYLE: CSSProperties = {
-  background: 'radial-gradient(ellipse at center, rgba(255,0,0,1) 0%, rgba(231,0,0,1) 25%, rgba(169,0,0,0) 89%, rgba(158,0,0,0) 100%)',
+  backgroundImage: 'radial-gradient(ellipse at center, rgba(255,0,0,1) 0%, rgba(231,0,0,1) 25%, rgba(169,0,0,0) 89%, rgba(158,0,0,0) 100%)',
 };
 const TARGET_EMPTY_STYLE: CSSProperties = {
-  background: 'radial-gradient(circle, rgba(20,85,30,0.5) 22%, transparent 23%)',
+  backgroundImage: 'radial-gradient(circle, rgba(20,85,30,0.5) 22%, transparent 23%)',
 };
 const TARGET_CAPTURE_STYLE: CSSProperties = {
-  background: 'radial-gradient(circle, transparent 58%, rgba(20,85,30,0.45) 59%)',
+  backgroundImage: 'radial-gradient(circle, transparent 58%, rgba(20,85,30,0.45) 59%)',
 };
 
 interface PendingPromotion {

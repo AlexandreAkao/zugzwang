@@ -8,6 +8,10 @@ Não há servidor nem conta. Os dados ficam no `localStorage` do navegador, e o 
 
 - **Início**: painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
 - **Aberturas** (`/aberturas`): estudo de linhas de abertura e defesa, com revisão espaçada.
+- **Táticas** (`/taticas`): 722 problemas do banco público do Lichess (CC0), de 800 a 2200 de rating, em 23 temas.
+  - Os temas aparecem em português: garfo, cravada, espeto, ataque descoberto, mates em 1, 2 e 3, e outros.
+  - Filtros por tema e por dificuldade (automática, fácil, média ou difícil).
+  - Botões de dica e de ver solução. Um rating próprio sobe e desce conforme os acertos, com sequência de acertos e aproveitamento por tema.
 - **Jogar** (`/jogar`): partidas contra o Stockfish em 8 níveis, de iniciante ao máximo.
   - Você escolhe a cor (brancas, pretas ou aleatória).
   - Dá para voltar lance e desistir.
@@ -39,6 +43,8 @@ pnpm test      # testes (Vitest)
 pnpm lint      # ESLint
 ```
 
+Os problemas de táticas ficam em `src/features/tactics/puzzles.json`, que é gerado por `node scripts/build-puzzles.mjs`. O script lê o dump do Lichess por streaming e separa uma amostra equilibrada por tema e por faixa de rating, sem baixar o arquivo inteiro.
+
 Os arquivos do motor (`stockfish-19-lite-single.js` e `.wasm`, cerca de 1,9 MB) são copiados de `node_modules/stockfish` para `public/engine/` pelo script `scripts/copy-engine.mjs`, que roda sozinho no `install`, no `dev` e no `build`. A pasta fica fora do git. O build *single-thread* dispensa os cabeçalhos COOP/COEP, então funciona em qualquer hospedagem estática.
 
 ## Stack
@@ -56,6 +62,7 @@ src/
     home/       painel inicial
     analysis/   tabuleiro de análise
     play/       jogar contra o Stockfish
+    tactics/    treino de táticas (problemas do Lichess)
     openings/   treino de aberturas
     review/     importação e revisão de partidas
 ```

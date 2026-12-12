@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 const NAV = [
   { to: '/', label: 'Início', end: true },
   { to: '/aberturas', label: 'Aberturas', end: false },
+  { to: '/taticas', label: 'Táticas', end: false },
   { to: '/jogar', label: 'Jogar', end: false },
   { to: '/analise', label: 'Análise', end: false },
   { to: '/revisao', label: 'Revisão', end: false },
