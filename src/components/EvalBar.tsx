@@ -1,0 +1,51 @@
+import { formatScore } from '../engine/format.ts';
+import type { Score } from '../engine/types.ts';
+import { winPercent } from '../engine/winPercent.ts';
+import { cn } from '../lib/cn.ts';
+
+export interface EvalBarProps {
+  /** White-POV score, or null while unknown. */
+  score: Score | null;
+  orientation?: 'white' | 'black';
+  className?: string;
+}
+
+/** Vertical evaluation bar (stretch it to the board height via the parent). */
+export function EvalBar({ score, orientation = 'white', className }: EvalBarProps) {
+  const pct = score ? winPercent(score) : 50;
+  const whiteAhead = pct >= 50;
+  const label = score ? formatScore(score, 1).replace(/^[+-]/, '') : '';
+  // White's share grows from the side White sits on.
+  const whiteAtBottom = orientation === 'white';
+  const labelAtBottom = whiteAhead === whiteAtBottom;
+
+  return (
+    <div
+      className={cn('relative w-6 shrink-0 overflow-hidden rounded-md bg-zinc-700 ring-1 ring-zinc-800', className)}
+      role="meter"
+      aria-label="Avaliação"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(pct)}
+      aria-valuetext={score ? formatScore(score) : 'sem avaliação'}
+      title={score ? formatScore(score) : undefined}
+    >
+      <div
+        className="absolute inset-x-0 bg-zinc-100 transition-[height] duration-500 ease-out"
+        style={{ height: `${pct}%`, ...(whiteAtBottom ? { bottom: 0 } : { top: 0 }) }}
+      />
+      <div className="absolute inset-x-0 top-1/2 h-px bg-red-500/40" />
+      {label && (
+        <span
+          className={cn(
+            'absolute inset-x-0 text-center text-[10px] font-bold leading-none',
+            labelAtBottom ? 'bottom-1' : 'top-1',
+            whiteAhead ? 'text-zinc-800' : 'text-zinc-100',
+          )}
+        >
+          {label}
+        </span>
+      )}
+    </div>
+  );
+}
