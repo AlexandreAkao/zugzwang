@@ -1,72 +1,99 @@
 # Zugzwang
 
-Zugzwang é um app web para estudar xadrez no seu próprio navegador. Você aprende aberturas e defesas, joga contra o Stockfish e revisa suas partidas para encontrar os erros que mais se repetem.
+[Português](README.pt-BR.md)
 
-Não há servidor nem conta. Os dados ficam no `localStorage` do navegador, e o motor (Stockfish 19, versão WASM *lite* single-thread) roda num Web Worker.
+Zugzwang is a web app for studying chess in your own browser. You learn openings and defenses, choose how your opponent will respond so you can prepare for it, solve tactics puzzles, play against Stockfish, and review your games to find the mistakes you keep making.
 
-## Funcionalidades
+There is no server and no account. Your data stays in the browser's `localStorage`, and the engine (Stockfish 19, the single-threaded *lite* WASM build) runs in a Web Worker.
 
-- **Início**: painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
-- **Aberturas** (`/aberturas`): estudo de linhas de abertura e defesa, com revisão espaçada.
-- **Táticas** (`/taticas`): 722 problemas do banco público do Lichess (CC0), de 800 a 2200 de rating, em 23 temas.
-  - Os temas aparecem em português: garfo, cravada, espeto, ataque descoberto, mates em 1, 2 e 3, e outros.
-  - Filtros por tema e por dificuldade (automática, fácil, média ou difícil).
-  - Botões de dica e de ver solução. Um rating próprio sobe e desce conforme os acertos, com sequência de acertos e aproveitamento por tema.
-- **Jogar** (`/jogar`): partidas contra o Stockfish em 8 níveis, de iniciante ao máximo.
-  - Você escolhe a cor (brancas, pretas ou aleatória).
-  - Dá para voltar lance e desistir.
-  - O app detecta xeque-mate, afogamento e empates.
-  - Toda partida terminada é salva e pode ser revisada.
-- **Análise** (`/analise`): tabuleiro livre com o Stockfish.
-  - Barra de avaliação e as 3 melhores linhas (MultiPV), com setas e notação SAN.
-  - Mostra a profundidade da busca.
-  - Lista de lances com navegação pelas setas ← → do teclado.
-  - Dá para girar o tabuleiro e carregar FEN ou PGN.
-  - Aceita os parâmetros `?fen=` e `?pgn=` na URL.
-- **Revisão** (`/revisao`): importação de partidas (Lichess, Chess.com ou PGN) e análise lance a lance com o Stockfish, incluindo precisão e erros.
+The interface is in Brazilian Portuguese. Moves are shown in figurine notation (♘f3, ♖d8#), so they read the same in any language.
 
-## Como rodar
+## Features
 
-Requisitos: Node.js 22 ou superior e [pnpm](https://pnpm.io).
+- **Home** (`/`): your progress in openings, tactics and game reviews, plus your recent games.
+- **Openings** (`/aberturas`): 10 courses with 77 lines, each 8 to 16 plies deep.
+  - As White: Italian, Ruy Lopez, Queen's Gambit, London System and a 1.e4 repertoire against every defense.
+  - As Black: Sicilian Najdorf, Caro-Kann, French, 1...e5 and King's Indian.
+  - **Study** walks through the move tree with comments on plans, ideas and traps. At each opponent branch you pick which named variation to follow.
+  - **Train** has you play your side while the app plays the opponent. Before you start, you choose how the opponent responds: one specific variation, a subset you check on the tree, or weighted random.
+  - When you leave the repertoire, the app says so, puts the piece back and shows the correct move with its explanation. Stockfish compares your move with the book move.
+  - Each completed line goes into a spaced-repetition schedule (Leitner, reviews after 1, 3, 7, 14 and 30 days), and a "due today" queue collects the lines to review.
+  - Search by name or ECO code.
+- **Tactics** (`/taticas`): 722 puzzles from the public Lichess database (CC0), rated 800 to 2200, across 23 themes such as fork, pin, skewer, discovered attack, and mate in 1, 2 and 3.
+  - Filter by theme and by difficulty (automatic, easy, medium or hard).
+  - Hint and show-solution buttons.
+  - Your own puzzle rating goes up and down with your results, and the app tracks your streak and your accuracy per theme.
+- **Play** (`/jogar`): games against Stockfish at 8 levels, from beginner to full strength.
+  - Choose your color (white, black or random).
+  - Take back moves or resign.
+  - Detects checkmate, stalemate and draws.
+  - Finished games are saved, and one click opens the review.
+- **Analysis** (`/analise`): a free board with live Stockfish analysis.
+  - Eval bar and the top 3 lines (MultiPV), with arrows and the lines in SAN.
+  - Shows the search depth.
+  - Move list you can step through with the ← → keys. Press F to flip the board.
+  - Load a FEN or PGN, or pass `?fen=` or `?pgn=` in the URL.
+- **Review** (`/revisao`): find out what you get wrong, and in which positions.
+  - Import games by pasting PGN, opening a `.pgn` file, or entering a Lichess or Chess.com username. The app detects which color you played.
+  - Stockfish analyzes every move and labels it Best, Excellent, Good, Inaccuracy, Mistake or Blunder, using Lichess-style thresholds on the drop in winning chances. Accuracy per side uses the Lichess formula.
+  - The game view shows arrows for the move you played and the best move, an eval bar, a clickable eval graph, the best line for each mistake and a short explanation (hung a piece, missed a mate, allowed a mate, threw away the advantage, and so on).
+  - **Where am I going wrong** breaks your mistakes down by game phase, opening, piece moved and recurring pattern. It also shows your accuracy trend and your worst positions, with links to the move in the game and to the analysis board.
+  - **Train my mistakes** turns your own mistakes and blunders into "find the best move" puzzles, with spaced repetition.
+  - Reviews are cached, so reopening a game is instant.
+
+## Getting started
+
+Requirements: Node.js 22 or later and [pnpm](https://pnpm.io).
 
 ```bash
-pnpm install   # instala as dependências e copia o Stockfish para public/engine/
-pnpm dev       # servidor de desenvolvimento em http://localhost:5173
+pnpm install   # installs dependencies and copies Stockfish into public/engine/
+pnpm dev       # dev server at http://localhost:5173
 ```
 
-Outros comandos:
+Other commands:
 
 ```bash
-pnpm build     # build de produção em dist/
-pnpm preview   # serve o build de produção localmente
-pnpm test      # testes (Vitest)
+pnpm build     # production build in dist/
+pnpm preview   # serves the production build locally
+pnpm test      # tests (Vitest)
 pnpm lint      # ESLint
 ```
 
-Os problemas de táticas ficam em `src/features/tactics/puzzles.json`, que é gerado por `node scripts/build-puzzles.mjs`. O script lê o dump do Lichess por streaming e separa uma amostra equilibrada por tema e por faixa de rating, sem baixar o arquivo inteiro.
+### Stockfish
 
-Os arquivos do motor (`stockfish-19-lite-single.js` e `.wasm`, cerca de 1,9 MB) são copiados de `node_modules/stockfish` para `public/engine/` pelo script `scripts/copy-engine.mjs`, que roda sozinho no `install`, no `dev` e no `build`. A pasta fica fora do git. O build *single-thread* dispensa os cabeçalhos COOP/COEP, então funciona em qualquer hospedagem estática.
+`scripts/copy-engine.mjs` copies the engine files (`stockfish-19-lite-single.js` and `.wasm`, about 1.9 MB) from `node_modules/stockfish` into `public/engine/`. It runs automatically on `install`, `dev` and `build`, and the folder is not tracked by git. Because the build is single-threaded, it doesn't need COOP/COEP headers and works on any static host.
+
+### Tactics puzzles
+
+The puzzles live in `src/features/tactics/puzzles.json`, generated by `node scripts/build-puzzles.mjs`. The script streams the Lichess puzzle dump without downloading the whole file, keeps well-rated, popular puzzles, and picks a balanced sample per theme and rating band. Every puzzle is checked for legal moves.
+
+### Tests
+
+The test suite replays every opening line and trap with chess.js to make sure every move is legal and every opponent branch is named. It also replays every bundled puzzle. Other tests cover move classification and accuracy math, PGN parsing, the Lichess and Chess.com importers (with fixtures, no network), and the spaced-repetition and rating logic.
 
 ## Stack
 
-Vite, React 19 e TypeScript (strict), react-router-dom, [chess.js](https://github.com/jhlywa/chess.js) para regras, PGN e FEN, [react-chessboard](https://github.com/Clariity/react-chessboard) v5, [stockfish](https://www.npmjs.com/package/stockfish) (WASM), Tailwind CSS v4 e Vitest.
+Vite, React 19 and TypeScript (strict), react-router-dom, [chess.js](https://github.com/jhlywa/chess.js) for rules, PGN and FEN, [react-chessboard](https://github.com/Clariity/react-chessboard) v5, [stockfish](https://www.npmjs.com/package/stockfish) (WASM), Tailwind CSS v4 and Vitest.
 
-## Estrutura
+## Project structure
 
 ```
 src/
-  components/   Board, EvalBar, AppShell e componentes de UI
-  engine/       wrapper UCI do Stockfish (Web Worker), tipos, winPercent
-  lib/          storage (localStorage), partidas salvas, utilitários de xadrez
+  components/   Board, EvalBar, AppShell and UI components
+  engine/       Stockfish UCI wrapper (Web Worker), types, winPercent
+  lib/          storage (localStorage), saved games, chess helpers
   features/
-    home/       painel inicial
-    analysis/   tabuleiro de análise
-    play/       jogar contra o Stockfish
-    tactics/    treino de táticas (problemas do Lichess)
-    openings/   treino de aberturas
-    review/     importação e revisão de partidas
+    home/       home dashboard
+    analysis/   analysis board
+    play/       play against Stockfish
+    tactics/    tactics trainer (Lichess puzzles)
+    openings/   opening and defense trainer
+    review/     game import, review, insights and mistake drills
+scripts/
+  copy-engine.mjs     copies the Stockfish build into public/engine/
+  build-puzzles.mjs   builds the tactics puzzle set from the Lichess dump
 ```
 
-## Licença
+## License
 
-O motor Stockfish é distribuído sob a GPLv3 (veja `node_modules/stockfish/Copying.txt`).
+The Stockfish engine is distributed under the GPLv3 (see `node_modules/stockfish/Copying.txt`). The tactics puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0.
