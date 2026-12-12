@@ -6,7 +6,7 @@ import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { formatScore, getEngine, type AnalysisResult } from '../../engine/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
+import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { currentFen, goTo, linePgn, newLine, parseInput, playMove, type MoveLine } from './line.ts';
 
 const ANALYSIS_DEPTH = 22;
@@ -206,7 +206,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
                 </div>
                 <ul className="space-y-1.5">
                   {current.lines.map((l, i) => {
-                    const sans = pvToSan(fen, l.pv, 12);
+                    const sans = pvToSan(fen, l.pv, 12).map((san) => displaySan(san));
                     return (
                       <li key={l.multipv}>
                         <button
@@ -308,7 +308,7 @@ function MoveList({ line, onSelect }: { line: MoveLine; onSelect: (index: number
           line.index === i + 1 ? 'bg-accent-500/20 text-accent-300' : 'text-zinc-200 hover:bg-zinc-800',
         )}
       >
-        {line.plies[i].san}
+        {displaySan(line.plies[i].san)}
       </button>
     );
 

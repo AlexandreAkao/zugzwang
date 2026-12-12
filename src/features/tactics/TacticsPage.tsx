@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { cn } from '../../lib/cn.ts';
-import { uciToMove } from '../../lib/chess.ts';
+import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
 import { FILTER_THEMES, themeLabel } from './themes.ts';
@@ -55,6 +55,19 @@ function advance(run: Run, uci: string): Run {
   const fen = applyUci(run.fen, uci) ?? run.fen;
   const m = uciToMove(uci);
   return { ...run, fen, ply: run.ply + 1, lastMove: { from: m.from, to: m.to } };
+}
+
+/** The opponent's setup move, in figurine notation. */
+function setupMoveText(p: Puzzle): string {
+  const san = pvToSan(p.fen, p.moves.slice(0, 1))[0];
+  return san ? displaySan(san) : '';
+}
+
+/** The full solution (after the setup move), numbered, in figurine notation. */
+function solutionText(p: Puzzle): string {
+  const start = applyUci(p.fen, p.moves[0]);
+  if (!start) return '';
+  return formatSanLine(start, pvToSan(start, p.moves.slice(1)).map((san) => displaySan(san)));
 }
 
 const DEFAULT_FILTERS: PuzzleFilters = { theme: 'all', difficulty: 'auto' };
@@ -307,7 +320,8 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
         text = `Encontre o próximo lance das ${side}.`;
       } else {
         title = `Sua vez: jogue com as ${side}.`;
-        text = run.hint ? 'A peça destacada é a que deve se mover.' : 'Encontre o melhor lance.';
+        const setup = setupMoveText(run.puzzle);
+        text = `${setup ? `O adversário jogou ${setup}. ` : ''}${run.hint ? 'A peça destacada é a que deve se mover.' : 'Encontre o melhor lance.'}`;
       }
       break;
     default:
@@ -336,6 +350,12 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
         <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-zinc-100' : 'bg-zinc-900')} title={`Você joga de ${side}`} />
       </div>
       {run.phase === 'intro' && <Spinner className="mt-2 h-4 w-4" />}
+      {run.phase === 'done' && (
+        <p className="mt-2 font-mono text-sm text-zinc-300" data-testid="puzzle-solution">
+          <span className="font-sans text-zinc-500">Solução: </span>
+          {solutionText(run.puzzle)}
+        </p>
+      )}
       {run.delta !== null && run.phase === 'done' && (
         <p className="mt-2 text-sm text-zinc-400">
           Seu rating: <span className="font-semibold text-zinc-100">{rating}</span>{' '}

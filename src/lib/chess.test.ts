@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Chess } from 'chess.js';
-import { START_FEN, formatSanLine, gameOverReason, isValidFen, pvToSan, uciToMove } from './chess.ts';
+import { START_FEN, displaySan, formatSanLine, gameOverReason, isValidFen, pvToSan, uciToMove } from './chess.ts';
 
 describe('chess helpers', () => {
   it('parses UCI moves', () => {
@@ -22,5 +22,22 @@ describe('chess helpers', () => {
     const mate = new Chess('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3');
     expect(gameOverReason(mate)).toBe('Xeque-mate');
     expect(gameOverReason(new Chess())).toBeNull();
+  });
+
+  it('renders SAN with figurines for display', () => {
+    expect(displaySan('Rd8#')).toBe('♖d8#');
+    expect(displaySan('Nf3')).toBe('♘f3');
+    expect(displaySan('Qxe7+')).toBe('♕xe7+');
+    expect(displaySan('Kf7')).toBe('♔f7');
+    expect(displaySan('Bb5')).toBe('♗b5');
+    expect(displaySan('Nbd7')).toBe('♘bd7');
+    expect(displaySan('exd5')).toBe('exd5');
+    expect(displaySan('e4')).toBe('e4');
+    expect(displaySan('bxc8=Q+')).toBe('bxc8=♕+');
+    expect(displaySan('e8=N')).toBe('e8=♘');
+    expect(displaySan('O-O')).toBe('O-O');
+    expect(displaySan('O-O-O+')).toBe('O-O-O+');
+    expect(displaySan('Rd8#', 'b')).toBe('♜d8#');
+    expect(displaySan('e1=Q#', 'b')).toBe('e1=♛#');
   });
 });
