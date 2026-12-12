@@ -3,28 +3,33 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow } from '../../components/Board.tsx';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
 import { isMistakeMove } from './analyze.ts';
 import { formatScore, positionWhiteWin } from './classify.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
-import { CLASS_COLOR, CLASS_LABEL, CLASS_SYMBOL, PHASE_LABEL } from './labels.ts';
+import { renderReasons } from './explain.ts';
+import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
+import { COMMON, GAME } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { MOVE_CLASSES, type GameReview, type MoveReview, type ReviewSettings } from './types.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
-import { fig, figLine, formatDate } from './format.ts';
+import { fig, figLine, fixed, formatDate, percent } from './format.ts';
 import { LinkButton, ResultBadge } from './ui.tsx';
 
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
 
-const PRESETS: { id: string; label: string; settings: Omit<ReviewSettings, 'multiPv'> }[] = [
-  { id: 'd10', label: 'Rápida (profundidade 10)', settings: { depth: 10, movetimeMs: null } },
-  { id: 'd14', label: 'Normal (profundidade 14)', settings: { depth: 14, movetimeMs: null } },
-  { id: 'd18', label: 'Profunda (profundidade 18)', settings: { depth: 18, movetimeMs: null } },
-  { id: 't300', label: '300 ms por posição', settings: { depth: 14, movetimeMs: 300 } },
-  { id: 't1000', label: '1 s por posição', settings: { depth: 14, movetimeMs: 1000 } },
+type PresetLabel = 'presetQuick' | 'presetNormal' | 'presetDeep' | 'preset300' | 'preset1000';
+
+const PRESETS: { id: string; label: PresetLabel; settings: Omit<ReviewSettings, 'multiPv'> }[] = [
+  { id: 'd10', label: 'presetQuick', settings: { depth: 10, movetimeMs: null } },
+  { id: 'd14', label: 'presetNormal', settings: { depth: 14, movetimeMs: null } },
+  { id: 'd18', label: 'presetDeep', settings: { depth: 18, movetimeMs: null } },
+  { id: 't300', label: 'preset300', settings: { depth: 14, movetimeMs: 300 } },
+  { id: 't1000', label: 'preset1000', settings: { depth: 14, movetimeMs: 1000 } },
 ];
 
 function presetOf(s: ReviewSettings): string {
@@ -33,14 +38,15 @@ function presetOf(s: ReviewSettings): string {
 }
 
 export default function GameReviewView() {
+  const t = useMessages(GAME);
   const { id = '' } = useParams();
   const game = useMemo(() => getGame(id), [id]);
   if (!game) {
     return (
       <Card>
-        <p className="text-zinc-300">Partida não encontrada.</p>
+        <p className="text-zinc-300">{t.notFound}</p>
         <Link to="/revisao" className="mt-3 inline-block text-sm text-accent-400 hover:underline">
-          ← Voltar para as partidas
+          {t.backToGames}
         </Link>
       </Card>
     );
@@ -49,6 +55,9 @@ export default function GameReviewView() {
 }
 
 function GameReview({ game }: { game: StoredGame }) {
+  const t = useMessages(GAME);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
   const parsed = useMemo<ParsedGame | null>(() => {
     try {
       return parseGame(game.pgn);
@@ -97,7 +106,7 @@ function GameReview({ game }: { game: StoredGame }) {
   if (!parsed) {
     return (
       <Card>
-        <p className="text-red-300">Não foi possível ler o PGN desta partida.</p>
+        <p className="text-red-300">{t.pgnUnreadable}</p>
       </Card>
     );
   }
@@ -125,7 +134,7 @@ function GameReview({ game }: { game: StoredGame }) {
         .map((m) => ({
           ply: m.ply,
           color: CLASS_COLOR[m.classification],
-          label: `${m.moveNumber}${m.color === 'white' ? '.' : '...'} ${fig(m.san)} — ${CLASS_LABEL[m.classification]}`,
+          label: `${m.moveNumber}${m.color === 'white' ? '.' : '...'} ${fig(m.san)} — ${l.classLabel[m.classification]}`,
         }))
     : [];
 
@@ -145,15 +154,15 @@ function GameReview({ game }: { game: StoredGame }) {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <ResultBadge result={game.result} color={game.playerColor} />
-            <span>{displayOpening(game.opening ?? null)}</span>
-            {game.playedAt && <span>· {formatDate(game.playedAt)}</span>}
-            {game.playerColor && <span>· você jogou de {game.playerColor === 'white' ? 'Brancas' : 'Pretas'}</span>}
+            <span>{displayOpening(game.opening ?? null, locale)}</span>
+            {game.playedAt && <span>· {formatDate(game.playedAt, locale)}</span>}
+            {game.playerColor && <span>· {t.youPlayed(l.color[game.playerColor])}</span>}
           </span>
         }
         actions={
           <>
-            <LinkButton to={`/analise?pgn=${encodeURIComponent(game.pgn)}`}>Abrir na análise</LinkButton>
-            <LinkButton to="/revisao">← Partidas</LinkButton>
+            <LinkButton to={`/analise?pgn=${encodeURIComponent(game.pgn)}`}>{t.openInAnalysis}</LinkButton>
+            <LinkButton to="/revisao">{t.gamesBack}</LinkButton>
           </>
         }
       />
@@ -184,28 +193,26 @@ function GameReview({ game }: { game: StoredGame }) {
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1">
-              <Button size="sm" onClick={() => setPly(0)} aria-label="Início" title="Início (Home)">⏮</Button>
-              <Button size="sm" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label="Lance anterior" title="Anterior (←)">◀</Button>
-              <Button size="sm" onClick={() => setPly((p) => Math.min(total, p + 1))} aria-label="Próximo lance" title="Próximo (→)">▶</Button>
-              <Button size="sm" onClick={() => setPly(total)} aria-label="Fim" title="Fim (End)">⏭</Button>
+              <Button size="sm" onClick={() => setPly(0)} aria-label={t.navStart} title={t.navStartTitle}>⏮</Button>
+              <Button size="sm" onClick={() => setPly((p) => Math.max(0, p - 1))} aria-label={t.navPrev} title={t.navPrevTitle}>◀</Button>
+              <Button size="sm" onClick={() => setPly((p) => Math.min(total, p + 1))} aria-label={t.navNext} title={t.navNextTitle}>▶</Button>
+              <Button size="sm" onClick={() => setPly(total)} aria-label={t.navEnd} title={t.navEndTitle}>⏭</Button>
             </div>
             <div className="flex flex-wrap gap-1">
               <Button size="sm" variant="ghost" disabled={!prevMistake} onClick={() => prevMistake && setPly(prevMistake.ply)}>
-                ← Erro anterior
+                {t.prevMistake}
               </Button>
               <Button size="sm" variant="ghost" disabled={!nextMistake} onClick={() => nextMistake && setPly(nextMistake.ply)}>
-                Próximo erro →
+                {t.nextMistake}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setFlipped((f) => !f)} title="Girar tabuleiro (F)">
-                ⇅ Girar
+              <Button size="sm" variant="ghost" onClick={() => setFlipped((f) => !f)} title={t.flipTitle}>
+                {t.flip}
               </Button>
             </div>
           </div>
           <div className="mt-3">
             <EvalGraph values={values} selected={ply} onSelect={setPly} markers={markers} phaseStart={review?.phaseStart} />
-            <p className="mt-1 text-xs text-zinc-500">
-              Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = erros e blunders. Teclas ← → navegam.
-            </p>
+            <p className="mt-1 text-xs text-zinc-500">{t.graphHelp}</p>
           </div>
         </div>
 
@@ -238,6 +245,7 @@ function AnalysisBar(props: {
   onStart: () => void;
   onCancel: () => void;
 }) {
+  const t = useMessages(GAME);
   const { status, progress, error, settings } = props;
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
   return (
@@ -247,9 +255,7 @@ function AnalysisBar(props: {
           <Spinner className="h-5 w-5" />
           <div className="min-w-48 flex-1">
             <div className="mb-1 flex justify-between text-sm text-zinc-300">
-              <span>
-                Stockfish analisando posição {Math.min(progress.done + 1, progress.total)} de {progress.total}…
-              </span>
+              <span>{t.analyzing(Math.min(progress.done + 1, progress.total), progress.total)}</span>
               <span>{pct}%</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
@@ -257,20 +263,20 @@ function AnalysisBar(props: {
             </div>
           </div>
           <Button size="sm" variant="danger" onClick={props.onCancel}>
-            Cancelar
+            {t.cancel}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-zinc-300">
-            {status === 'cancelled' && 'Análise cancelada.'}
-            {status === 'error' && <span className="text-red-300">Erro na análise: {error}</span>}
-            {status === 'done' && props.hasReview && 'Análise do Stockfish concluída (salva neste navegador).'}
-            {status === 'idle' && !props.hasReview && 'Esta partida ainda não foi analisada.'}
+            {status === 'cancelled' && t.cancelled}
+            {status === 'error' && <span className="text-red-300">{t.analysisError(error ?? '')}</span>}
+            {status === 'done' && props.hasReview && t.done}
+            {status === 'idle' && !props.hasReview && t.notAnalyzed}
           </span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-zinc-400">
-              Análise
+              {t.analysis}
               <select
                 className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100"
                 value={presetOf(settings)}
@@ -281,13 +287,13 @@ function AnalysisBar(props: {
               >
                 {PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.label}
+                    {t[p.label]}
                   </option>
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-2 text-zinc-400" title="Quantas linhas o motor calcula por posição (usado para aceitar lances alternativos nos exercícios)">
-              Linhas
+            <label className="flex items-center gap-2 text-zinc-400" title={t.linesTitle}>
+              {t.lines}
               <select
                 className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100"
                 value={settings.multiPv}
@@ -301,27 +307,28 @@ function AnalysisBar(props: {
               </select>
             </label>
             <Button size="sm" variant="primary" onClick={props.onStart}>
-              {props.hasReview ? 'Reanalisar' : 'Analisar com Stockfish'}
+              {props.hasReview ? t.reanalyze : t.analyze}
             </Button>
           </div>
         </div>
       )}
       {props.storageWarning && (
-        <p className="mt-2 text-xs text-amber-300">
-          O armazenamento do navegador está cheio: o resumo foi salvo, mas a análise completa precisará ser refeita ao reabrir.
-        </p>
+        <p className="mt-2 text-xs text-amber-300">{t.storageFull}</p>
       )}
     </Card>
   );
 }
 
 function SummaryCard({ review, game }: { review: GameReview; game: StoredGame }) {
+  const t = useMessages(GAME);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
   const sides = [
     { color: 'white' as const, name: game.white, acc: review.accuracy.white },
     { color: 'black' as const, name: game.black, acc: review.accuracy.black },
   ];
   return (
-    <Card title="Resumo">
+    <Card title={t.summary}>
       <table className="w-full text-sm">
         <thead>
           <tr className="text-zinc-400">
@@ -336,10 +343,10 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
         </thead>
         <tbody>
           <tr className="border-t border-zinc-800">
-            <td className="py-1.5 text-zinc-300">Precisão</td>
+            <td className="py-1.5 text-zinc-300">{t.accuracy}</td>
             {sides.map((s) => (
               <td key={s.color} className="py-1.5 text-right text-lg font-semibold tabular-nums">
-                {s.acc === null ? '—' : `${s.acc.toFixed(1)}%`}
+                {percent(s.acc, 1, locale)}
               </td>
             ))}
           </tr>
@@ -349,7 +356,7 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
                 <span className="mr-2 inline-block w-6 text-center font-bold" style={{ color: CLASS_COLOR[c] }}>
                   {CLASS_SYMBOL[c]}
                 </span>
-                <span className="text-zinc-300">{CLASS_LABEL[c]}</span>
+                <span className="text-zinc-300">{l.classLabel[c]}</span>
               </td>
               {sides.map((s) => (
                 <td key={s.color} className="py-1 text-right tabular-nums text-zinc-200">
@@ -373,92 +380,99 @@ function MovePanel(props: {
   onToggleBefore: () => void;
   analyzing: boolean;
 }) {
+  const t = useMessages(GAME);
+  const c = useMessages(COMMON);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
   const { ply, move } = props;
   if (ply === 0) {
     return (
-      <Card title="Lance">
-        <p className="text-sm text-zinc-400">Posição inicial. Use → ou clique em um lance para começar.</p>
-        {props.evalText && <p className="mt-1 text-sm text-zinc-300">Avaliação: {props.evalText}</p>}
+      <Card title={t.move}>
+        <p className="text-sm text-zinc-400">{t.startPosition}</p>
+        {props.evalText && <p className="mt-1 text-sm text-zinc-300">{t.evaluation(props.evalText)}</p>}
       </Card>
     );
   }
   if (!move) {
     return (
-      <Card title="Lance">
+      <Card title={t.move}>
         <p className="text-sm text-zinc-300">
           {props.sanFallback ? fig(props.sanFallback) : null}{' '}
-          <span className="text-zinc-500">{props.analyzing ? '— aguardando análise…' : '— sem análise'}</span>
+          <span className="text-zinc-500">{props.analyzing ? t.waiting : t.noAnalysis}</span>
         </p>
-        {props.evalText && <p className="mt-1 text-sm text-zinc-300">Avaliação: {props.evalText}</p>}
+        {props.evalText && <p className="mt-1 text-sm text-zinc-300">{t.evaluation(props.evalText)}</p>}
       </Card>
     );
   }
+  const explanation = renderReasons(move.reasons, locale);
   const label = `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${fig(move.san)}`;
   const color = CLASS_COLOR[move.classification];
   const bad = isMistakeMove(move);
   return (
     <Card
-      title="Lance"
+      title={t.move}
       actions={
-        <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">{PHASE_LABEL[move.phase]}</span>
+        <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs text-zinc-400">{l.phase[move.phase]}</span>
       }
     >
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-semibold">{label}</span>
         <span className="rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950" style={{ backgroundColor: color }}>
-          {CLASS_SYMBOL[move.classification]} {CLASS_LABEL[move.classification]}
+          {CLASS_SYMBOL[move.classification]} {l.classLabel[move.classification]}
         </span>
         {move.missedMate !== null && (
           <span className="rounded-md bg-red-500/20 px-2 py-0.5 text-sm font-medium text-red-300">
-            Lance perdido: mate{move.missedMate > 0 ? ` em ${move.missedMate}` : ''}
+            {t.missedMate(move.missedMate)}
           </span>
         )}
       </div>
       <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-        <dt className="text-zinc-400">Avaliação antes → depois</dt>
+        <dt className="text-zinc-400">{t.evalBeforeAfter}</dt>
         <dd className="text-right tabular-nums">
           {formatScore(move.evalBefore)} → {formatScore(move.evalAfter, move.terminalAfter, move.fenAfter)}
         </dd>
-        <dt className="text-zinc-400">Chance de vitória</dt>
+        <dt className="text-zinc-400">{t.winChance}</dt>
         <dd className="text-right tabular-nums">
-          {move.winBefore.toFixed(0)}% → {move.winAfter.toFixed(0)}%
-          {move.winLoss >= 0.5 && <span className="ml-1 text-red-300">(−{move.winLoss.toFixed(1)})</span>}
+          {percent(move.winBefore, 0, locale)} → {percent(move.winAfter, 0, locale)}
+          {move.winLoss >= 0.5 && <span className="ml-1 text-red-300">(−{fixed(move.winLoss, 1, locale)})</span>}
         </dd>
-        <dt className="text-zinc-400">Precisão do lance</dt>
-        <dd className="text-right tabular-nums">{move.accuracy.toFixed(0)}%</dd>
+        <dt className="text-zinc-400">{t.moveAccuracy}</dt>
+        <dd className="text-right tabular-nums">{percent(move.accuracy, 0, locale)}</dd>
       </dl>
-      {move.explanation.length > 0 && (
+      {explanation.length > 0 && (
         <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-zinc-200">
-          {move.explanation.map((t) => (
-            <li key={t}>{fig(t)}</li>
+          {explanation.map((line) => (
+            <li key={line}>{fig(line)}</li>
           ))}
         </ul>
       )}
       {move.classification !== 'best' && move.bestLineSan.length > 0 && (
         <div className="mt-3 rounded-lg border border-emerald-900/60 bg-emerald-950/30 p-2 text-sm">
-          <span className="text-emerald-300">Melhor linha: </span>
+          <span className="text-emerald-300">{t.bestLine}</span>
           <span className="font-mono text-zinc-200">{figLine(move.fenBefore, move.bestLineSan)}</span>
         </div>
       )}
       {bad && move.replyLineSan.length > 0 && (
         <div className="mt-2 rounded-lg border border-red-900/50 bg-red-950/20 p-2 text-sm">
-          <span className="text-red-300">Depois de {fig(move.san)}: </span>
+          <span className="text-red-300">{t.after(fig(move.san))}</span>
           <span className="font-mono text-zinc-200">{figLine(move.fenAfter, move.replyLineSan)}</span>
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {move.classification !== 'best' && (
           <Button size="sm" variant={props.showBefore ? 'primary' : 'secondary'} onClick={props.onToggleBefore}>
-            {props.showBefore ? 'Ver posição após o lance' : 'Ver posição antes do lance'}
+            {props.showBefore ? t.showAfter : t.showBefore}
           </Button>
         )}
-        <LinkButton to={`/analise?fen=${encodeURIComponent(move.fenBefore)}`}>Analisar no tabuleiro ↗</LinkButton>
+        <LinkButton to={`/analise?fen=${encodeURIComponent(move.fenBefore)}`}>{c.analyzeOnBoard}</LinkButton>
       </div>
     </Card>
   );
 }
 
 function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; review: GameReview | null; ply: number; onSelect: (p: number) => void }) {
+  const t = useMessages(GAME);
+  const l = useMessages(LABELS);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
@@ -491,7 +505,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
       >
         <span>{fig(info.san)}</span>
         {showSymbol && (
-          <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={CLASS_LABEL[cls]}>
+          <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={l.classLabel[cls]}>
             {CLASS_SYMBOL[cls]}
           </span>
         )}
@@ -500,7 +514,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
   };
 
   return (
-    <Card title="Lances">
+    <Card title={t.moves}>
       <div ref={ref} className="max-h-80 overflow-y-auto pr-1">
         <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-x-1 gap-y-0.5">
           {rows.map((r) => (
@@ -515,7 +529,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
       <p className="mt-2 text-xs text-zinc-500">
         {MOVE_CLASSES.filter((c) => c !== 'good').map((c) => (
           <span key={c} className="mr-3 whitespace-nowrap">
-            <span className="font-bold" style={{ color: CLASS_COLOR[c] }}>{CLASS_SYMBOL[c]}</span> {CLASS_LABEL[c]}
+            <span className="font-bold" style={{ color: CLASS_COLOR[c] }}>{CLASS_SYMBOL[c]}</span> {l.classLabel[c]}
           </span>
         ))}
       </p>

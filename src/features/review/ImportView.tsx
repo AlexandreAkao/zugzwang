@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games.ts';
 import { formatDate } from './format.ts';
 import { importGames, type ImportOutcome } from './importGames.ts';
 import { fetchChessComGames, fetchLichessGames, type RemoteGame } from './importers.ts';
+import { COMMON, IMPORT } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parsePgnCollection } from './pgn.ts';
 import { loadProfile, rememberUsername, saveProfile } from './store.ts';
@@ -18,6 +20,8 @@ interface Report {
 const inputCls = 'w-full rounded-md border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500';
 
 export default function ImportView() {
+  const t = useMessages(IMPORT);
+  const c = useMessages(COMMON);
   const [report, setReport] = useState<Report | null>(null);
   const [names, setNames] = useState(() => loadProfile().usernames.join(', '));
   const usernames = () => names.split(',').map((s) => s.trim()).filter(Boolean);
@@ -29,17 +33,14 @@ export default function ImportView() {
   return (
     <div>
       <PageHeader
-        title="Importar partidas"
-        subtitle="Suas partidas ficam salvas apenas neste navegador. Depois, abra cada uma para a revisão com o Stockfish."
-        actions={<LinkButton to="/revisao">← Minhas partidas</LinkButton>}
+        title={t.title}
+        subtitle={t.subtitle}
+        actions={<LinkButton to="/revisao">{t.back}</LinkButton>}
       />
 
-      <Card className="mb-4" title="Seus nomes de usuário">
-        <p className="mb-2 text-sm text-zinc-400">
-          Usados para descobrir com que cor você jogou cada partida (separe por vírgula). Os usuários do Lichess e do Chess.com
-          abaixo são adicionados automaticamente.
-        </p>
-        <input value={names} onChange={(e) => setNames(e.target.value)} onBlur={saveNames} placeholder="ex.: meu_usuario, Meu Nome" className={inputCls} />
+      <Card className="mb-4" title={t.usernamesTitle}>
+        <p className="mb-2 text-sm text-zinc-400">{t.usernamesHelp}</p>
+        <input value={names} onChange={(e) => setNames(e.target.value)} onBlur={saveNames} placeholder={c.usernamesPlaceholder} className={inputCls} />
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -53,7 +54,7 @@ export default function ImportView() {
         <RemoteImport
           site="Lichess"
           initialUser={loadProfile().lichess}
-          example="ex.: DrNykterstein"
+          example={t.example('DrNykterstein')}
           fetcher={(u, max, signal) => fetchLichessGames(u, { max, signal })}
           onImported={(user, games) => {
             const p = rememberUsername(user);
@@ -65,7 +66,7 @@ export default function ImportView() {
         <RemoteImport
           site="Chess.com"
           initialUser={loadProfile().chesscom}
-          example="ex.: hikaru"
+          example={t.example('hikaru')}
           fetcher={(u, max, signal) => fetchChessComGames(u, { max, signal })}
           onImported={(user, games) => {
             const p = rememberUsername(user);
@@ -82,6 +83,7 @@ export default function ImportView() {
 }
 
 function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome, errors: string[]) => void; getUsernames: () => string[] }) {
+  const t = useMessages(IMPORT);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +92,7 @@ function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome
     setError(null);
     const { games, errors } = parsePgnCollection(text);
     if (games.length === 0) {
-      setError(errors[0] ?? 'Nenhuma partida encontrada no texto.');
+      setError(errors[0] ?? t.noGamesInText);
       return;
     }
     onImported(importGames(games, 'pgn', getUsernames()), errors);
@@ -105,23 +107,23 @@ function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome
   }
 
   return (
-    <Card title="Colar PGN">
+    <Card title={t.pasteTitle}>
       <form onSubmit={submit} className="flex flex-col gap-2">
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={9}
-          placeholder={'[White "Você"]\n[Black "Adversário"]\n\n1. e4 e5 2. Nf3 Nc6 …\n\n(uma ou várias partidas)'}
+          placeholder={t.pgnPlaceholder}
           className={`${inputCls} font-mono text-xs`}
-          aria-label="Texto do PGN"
+          aria-label={t.pgnAria}
         />
         <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-700">
-          📄 Abrir arquivo .pgn
-          <input type="file" aria-label="Arquivo PGN" accept=".pgn,text/plain" onChange={onFile} className="sr-only" />
+          {t.openFile}
+          <input type="file" aria-label={t.fileAria} accept=".pgn,text/plain" onChange={onFile} className="sr-only" />
         </label>
         {error && <p className="text-sm text-red-300">{error}</p>}
         <Button type="submit" variant="primary" disabled={!text.trim()}>
-          Importar PGN
+          {t.importPgn}
         </Button>
       </form>
     </Card>
@@ -135,6 +137,7 @@ function RemoteImport(props: {
   fetcher: (user: string, max: number, signal: AbortSignal) => Promise<RemoteGame[]>;
   onImported: (user: string, games: RemoteGame[]) => void;
 }) {
+  const t = useMessages(IMPORT);
   const [user, setUser] = useState(props.initialUser);
   const [max, setMax] = useState(20);
   const [busy, setBusy] = useState(false);
@@ -155,7 +158,7 @@ function RemoteImport(props: {
     try {
       const games = await props.fetcher(u, max, c.signal);
       if (c.signal.aborted) return;
-      if (games.length === 0) setError(`Nenhuma partida encontrada para ${u} no ${props.site}.`);
+      if (games.length === 0) setError(t.noGamesFor(u, props.site));
       else props.onImported(u, games);
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
@@ -169,11 +172,11 @@ function RemoteImport(props: {
     <Card title={props.site}>
       <form onSubmit={submit} className="flex flex-col gap-2">
         <label className="text-sm text-zinc-400" htmlFor={inputId}>
-          Nome de usuário no {props.site}
+          {t.usernameOn(props.site)}
         </label>
         <input id={inputId} value={user} onChange={(e) => setUser(e.target.value)} placeholder={props.example} className={inputCls} />
         <label className="flex items-center gap-2 text-sm text-zinc-400">
-          Partidas recentes
+          {t.recentGames}
           <select value={max} onChange={(e) => setMax(Number(e.target.value))} className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">
             {[10, 20, 50].map((n) => (
               <option key={n} value={n}>
@@ -185,21 +188,24 @@ function RemoteImport(props: {
         {error && <p className="text-sm text-red-300">{error}</p>}
         <Button type="submit" variant="primary" disabled={busy || !user.trim()}>
           {busy ? <Spinner className="h-4 w-4" /> : null}
-          {busy ? 'Buscando…' : `Importar do ${props.site}`}
+          {busy ? t.fetching : t.importFrom(props.site)}
         </Button>
-        <p className="text-xs text-zinc-500">Usa a API pública do {props.site}; apenas partidas de xadrez padrão.</p>
+        <p className="text-xs text-zinc-500">{t.publicApi(props.site)}</p>
       </form>
     </Card>
   );
 }
 
 function ImportReport({ report }: { report: Report }) {
+  const t = useMessages(IMPORT);
+  const c = useMessages(COMMON);
+  const locale = useLocale();
   const { added, duplicates } = report.outcome;
   return (
-    <Card className="mt-6" title={`Resultado — ${report.source}`}>
+    <Card className="mt-6" title={t.resultTitle(report.source)}>
       <p className="text-sm text-zinc-200">
-        {added.length === 0 ? 'Nenhuma partida nova.' : `${added.length} partida${added.length > 1 ? 's' : ''} importada${added.length > 1 ? 's' : ''}.`}
-        {duplicates > 0 && ` ${duplicates} já estava${duplicates > 1 ? 'm' : ''} salva${duplicates > 1 ? 's' : ''}.`}
+        {t.added(added.length)}
+        {duplicates > 0 && t.duplicates(duplicates)}
       </p>
       {report.errors.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-sm text-amber-300">
@@ -210,20 +216,20 @@ function ImportReport({ report }: { report: Report }) {
       )}
       {added.some((g) => !g.playerColor) && (
         <p className="mt-2 text-sm text-amber-200">
-          Algumas partidas ficaram sem a sua cor — informe seu nome de usuário acima ou escolha a cor em “Minhas partidas”.
+          {t.someNoColor}
         </p>
       )}
       {added.length > 0 && (
         <ul className="mt-3 divide-y divide-zinc-800">
           {added.slice(0, 50).map((g: StoredGame) => (
             <li key={g.id} className="flex flex-wrap items-center gap-3 py-2 text-sm">
-              <span className="w-24 text-zinc-400">{formatDate(g.playedAt ?? g.importedAt)}</span>
+              <span className="w-24 text-zinc-400">{formatDate(g.playedAt ?? g.importedAt, locale)}</span>
               <span className="min-w-48 flex-1">
-                {g.white} × {g.black} <span className="text-zinc-500">· {displayOpening(g.opening ?? null)}</span>
+                {g.white} × {g.black} <span className="text-zinc-500">· {displayOpening(g.opening ?? null, locale)}</span>
               </span>
               <ResultBadge result={g.result} color={g.playerColor} />
               <LinkButton to={`/revisao/partida/${g.id}`} variant="primary">
-                Revisar
+                {c.review}
               </LinkButton>
             </li>
           ))}

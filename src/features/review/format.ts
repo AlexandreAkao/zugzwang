@@ -1,12 +1,19 @@
+import { formatDate as formatLocaleDate, formatNumber, msg, type Locale } from '../../i18n/index.ts';
 import { displaySan, formatSanLine } from '../../lib/chess.ts';
+import { LABELS } from './labels.ts';
 import type { Color } from './types.ts';
 
-/** "05/03/2024" (pt-BR), or '' when unknown/invalid. */
-export function formatDate(iso: string | null | undefined): string {
+/** "05/03/2024" (pt-BR) / "03/05/2024" (en), or '' when unknown/invalid. Accepts ISO and PGN ("2024.03.05") dates. */
+export function formatDate(iso: string | null | undefined, locale?: Locale): string {
   if (!iso) return '';
   const t = Date.parse(iso.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3'));
   if (Number.isNaN(t)) return '';
-  return new Date(t).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return formatLocaleDate(t, { day: '2-digit', month: '2-digit', year: 'numeric' }, locale);
+}
+
+/** Number with a fixed number of decimals in the locale ("85,3" / "85.3"). */
+export function fixed(v: number, digits = 1, locale?: Locale): string {
+  return formatNumber(v, { minimumFractionDigits: digits, maximumFractionDigits: digits }, locale);
 }
 
 export type Outcome = 'win' | 'draw' | 'loss' | 'unknown';
@@ -17,19 +24,16 @@ export function outcomeFor(result: string, color: Color | null): Outcome {
   return (result === '1-0') === (color === 'white') ? 'win' : 'loss';
 }
 
-export const OUTCOME_LABEL: Record<Outcome, string> = {
-  win: 'Vitória',
-  draw: 'Empate',
-  loss: 'Derrota',
-  unknown: '',
-};
-
-export function colorLabel(c: Color): string {
-  return c === 'white' ? 'Brancas' : 'Pretas';
+export function outcomeLabel(o: Outcome, locale?: Locale): string {
+  return msg(LABELS, locale).outcome[o];
 }
 
-export function percent(v: number | null | undefined, digits = 1): string {
-  return v === null || v === undefined ? '—' : `${v.toFixed(digits)}%`;
+export function colorLabel(c: Color, locale?: Locale): string {
+  return msg(LABELS, locale).color[c];
+}
+
+export function percent(v: number | null | undefined, digits = 1, locale?: Locale): string {
+  return v === null || v === undefined ? '—' : `${fixed(v, digits, locale)}%`;
 }
 
 /** "1 erro" / "3 erros". */
@@ -39,7 +43,7 @@ export function plural(n: number, one: string, many: string): string {
 
 const SAN_TOKEN = /\b([KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h](?:x[a-h])?[1-8]=[QRBN][+#]?)/g;
 
-/** Figurine notation for display, also inside free text ("O melhor era Nf3." → "O melhor era ♘f3."). */
+/** Figurine notation for display, also inside free text ("The best move was Nf3." → "The best move was ♘f3."). */
 export function fig(text: string): string {
   return text.replace(SAN_TOKEN, (m) => displaySan(m));
 }

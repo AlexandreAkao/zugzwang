@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, PageHeader } from '../../components/ui.tsx';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
 import { formatDate, percent } from './format.ts';
 import { backfillOpenings, detectColors } from './importGames.ts';
+import { LABELS } from './labels.ts';
+import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { deleteReview, loadIndex, loadProfile, saveProfile } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
@@ -12,6 +15,7 @@ import { LinkButton, ResultBadge } from './ui.tsx';
 
 type Filter = 'all' | 'pending' | 'reviewed';
 
+/** Brand names (same in every locale). */
 const SOURCE_LABEL: Record<StoredGame['source'], string> = {
   pgn: 'PGN',
   lichess: 'Lichess',
@@ -20,6 +24,8 @@ const SOURCE_LABEL: Record<StoredGame['source'], string> = {
 };
 
 export default function GamesView() {
+  const t = useMessages(GAMES);
+  const c = useMessages(COMMON);
   const [games, setGames] = useState<StoredGame[]>(() => {
     backfillOpenings(); // idempotent: names games saved without an opening, repairs old Chess.com names
     return listGames();
@@ -41,27 +47,27 @@ export default function GamesView() {
   return (
     <div>
       <PageHeader
-        title="Minhas partidas"
-        subtitle="Importe partidas e deixe o Stockfish mostrar onde você está errando."
+        title={t.title}
+        subtitle={t.subtitle}
         actions={
           <LinkButton to="/revisao/importar" variant="primary" className="h-10 px-4">
-            Importar partidas
+            {c.importGames}
           </LinkButton>
         }
       />
 
       {games.length === 0 ? (
         <Card>
-          <p className="text-zinc-300">Nenhuma partida ainda.</p>
+          <p className="text-zinc-300">{t.empty}</p>
           <p className="mt-1 text-sm text-zinc-400">
-            Cole um PGN, importe do Lichess ou do Chess.com pelo nome de usuário, ou{' '}
+            {t.emptyBefore}
             <Link to="/jogar" className="text-accent-400 hover:underline">
-              jogue contra o Stockfish
+              {t.emptyLink}
             </Link>
-            .
+            {t.emptyAfter}
           </p>
           <LinkButton to="/revisao/importar" variant="primary" className="mt-4 h-10 px-4">
-            Importar partidas
+            {c.importGames}
           </LinkButton>
         </Card>
       ) : (
@@ -70,9 +76,9 @@ export default function GamesView() {
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {(
               [
-                ['all', `Todas (${games.length})`],
-                ['pending', `Não revisadas (${games.length - reviewedCount})`],
-                ['reviewed', `Revisadas (${reviewedCount})`],
+                ['all', t.filterAll(games.length)],
+                ['pending', t.filterPending(games.length - reviewedCount)],
+                ['reviewed', t.filterReviewed(reviewedCount)],
               ] as [Filter, string][]
             ).map(([f, label]) => (
               <button
@@ -92,12 +98,12 @@ export default function GamesView() {
             <table className="w-full min-w-[760px] text-sm">
               <thead className="bg-zinc-900/80 text-left text-xs uppercase tracking-wide text-zinc-400">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Data</th>
-                  <th className="px-3 py-2 font-medium">Partida</th>
-                  <th className="px-3 py-2 font-medium">Resultado</th>
-                  <th className="px-3 py-2 font-medium">Abertura</th>
-                  <th className="px-3 py-2 font-medium">Você</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
+                  <th className="px-3 py-2 font-medium">{t.colDate}</th>
+                  <th className="px-3 py-2 font-medium">{t.colGame}</th>
+                  <th className="px-3 py-2 font-medium">{t.colResult}</th>
+                  <th className="px-3 py-2 font-medium">{t.colOpening}</th>
+                  <th className="px-3 py-2 font-medium">{t.colYou}</th>
+                  <th className="px-3 py-2 font-medium">{t.colStatus}</th>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
@@ -115,12 +121,17 @@ export default function GamesView() {
 }
 
 function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewIndexEntry | undefined; onChange: () => void }) {
+  const t = useMessages(GAMES);
+  const c = useMessages(COMMON);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
+  const opening = displayOpening(game.opening ?? null, locale);
   const acc = entry ? (game.playerColor ? entry.accuracy[game.playerColor] : null) : null;
   const myBlunders = entry && game.playerColor ? entry.counts[game.playerColor].blunder : null;
   return (
     <tr className="border-t border-zinc-800/80 hover:bg-zinc-900/40">
       <td className="whitespace-nowrap px-3 py-2 text-zinc-400">
-        {formatDate(game.playedAt ?? game.importedAt)}
+        {formatDate(game.playedAt ?? game.importedAt, locale)}
         <div className="text-xs text-zinc-600">{SOURCE_LABEL[game.source]}</div>
       </td>
       <td className="px-3 py-2">
@@ -131,12 +142,12 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
       <td className="px-3 py-2">
         <ResultBadge result={game.result} color={game.playerColor} />
       </td>
-      <td className="max-w-56 truncate px-3 py-2 text-zinc-300" title={displayOpening(game.opening ?? null)}>
-        {displayOpening(game.opening ?? null)}
+      <td className="max-w-56 truncate px-3 py-2 text-zinc-300" title={opening}>
+        {opening}
       </td>
       <td className="px-3 py-2">
         <select
-          aria-label="Sua cor nesta partida"
+          aria-label={t.colorAria}
           className="rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-xs text-zinc-100"
           value={game.playerColor ?? ''}
           onChange={(e) => {
@@ -146,33 +157,33 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
           }}
         >
           <option value="">—</option>
-          <option value="white">Brancas</option>
-          <option value="black">Pretas</option>
+          <option value="white">{l.color.white}</option>
+          <option value="black">{l.color.black}</option>
         </select>
       </td>
       <td className="whitespace-nowrap px-3 py-2">
         {entry ? (
           <span className="text-emerald-300">
-            Revisada
-            {acc !== null && <span className="ml-1 text-zinc-300">· {percent(acc)}</span>}
-            {myBlunders ? <span className="ml-1 text-red-300">· {myBlunders} blunder{myBlunders > 1 ? 's' : ''}</span> : null}
+            {t.reviewed}
+            {acc !== null && <span className="ml-1 text-zinc-300">· {percent(acc, 1, locale)}</span>}
+            {myBlunders ? <span className="ml-1 text-red-300">· {t.blunders(myBlunders)}</span> : null}
           </span>
         ) : (
-          <span className="text-zinc-500">Não revisada</span>
+          <span className="text-zinc-500">{t.notReviewed}</span>
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
         <LinkButton to={`/revisao/partida/${game.id}`} variant={entry ? 'secondary' : 'primary'}>
-          {entry ? 'Ver revisão' : 'Revisar'}
+          {entry ? t.viewReview : c.review}
         </LinkButton>
         <Button
           size="sm"
           variant="ghost"
           className="ml-1"
-          aria-label="Excluir partida"
-          title="Excluir partida"
+          aria-label={t.deleteGame}
+          title={t.deleteGame}
           onClick={() => {
-            if (!window.confirm('Excluir esta partida e sua análise?')) return;
+            if (!window.confirm(t.confirmDelete)) return;
             deleteReview(game.id);
             deleteGame(game.id);
             onChange();
@@ -186,13 +197,15 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
 }
 
 function ColorDetectBox({ count, onDone }: { count: number; onDone: () => void }) {
+  const t = useMessages(GAMES);
+  const c = useMessages(COMMON);
   const [names, setNames] = useState(() => loadProfile().usernames.join(', '));
-  const [msg, setMsg] = useState<string | null>(null);
+  /** Games whose color was detected by the last submit (null = not submitted yet). */
+  const [detected, setDetected] = useState<number | null>(null);
   return (
     <Card className="mb-4 border-amber-900/50 bg-amber-950/20">
       <p className="text-sm text-amber-200">
-        {count === 1 ? '1 partida está' : `${count} partidas estão`} sem a sua cor definida — elas não entram em “Onde estou errando”.
-        Informe seus nomes de usuário (separados por vírgula) ou escolha a cor na tabela.
+        {t.noColor(count)}
       </p>
       <form
         className="mt-2 flex flex-wrap gap-2"
@@ -201,21 +214,21 @@ function ColorDetectBox({ count, onDone }: { count: number; onDone: () => void }
           const usernames = names.split(',').map((s) => s.trim()).filter(Boolean);
           saveProfile({ ...loadProfile(), usernames });
           const n = detectColors(usernames);
-          setMsg(n > 0 ? `Cor detectada em ${n} partida${n > 1 ? 's' : ''}.` : 'Nenhuma partida corresponde a esses nomes.');
+          setDetected(n);
           onDone();
         }}
       >
         <input
           value={names}
           onChange={(e) => setNames(e.target.value)}
-          placeholder="ex.: meu_usuario, Meu Nome"
+          placeholder={c.usernamesPlaceholder}
           className="min-w-64 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
         />
         <Button type="submit" size="sm">
-          Detectar minha cor
+          {t.detectColor}
         </Button>
       </form>
-      {msg && <p className="mt-2 text-xs text-zinc-300">{msg}</p>}
+      {detected !== null && <p className="mt-2 text-xs text-zinc-300">{t.colorDetected(detected)}</p>}
     </Card>
   );
 }

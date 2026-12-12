@@ -3,6 +3,7 @@ import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
 import { formatScore } from './classify.ts';
 import {
@@ -16,17 +17,32 @@ import {
   recordDrillResult,
   type Puzzle,
 } from './drills.ts';
-import { colorLabel, fig, figLine, formatDate } from './format.ts';
-import { CLASS_COLOR, CLASS_LABEL, MOTIF_LABEL, PHASE_LABEL } from './labels.ts';
+import { fig, figLine, fixed, formatDate } from './format.ts';
+import { CLASS_COLOR, LABELS } from './labels.ts';
+import { COMMON, DRILLS } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { loadIndex } from './store.ts';
 import { LinkButton, StatTile } from './ui.tsx';
 
 type Mode = 'solving' | 'checking' | 'correct' | 'wrong' | 'revealed';
 
+/** Feedback kept as data and rendered in the current locale. */
+type Feedback =
+  | { kind: 'best'; san: string }
+  | { kind: 'good'; san: string }
+  | { kind: 'played'; san: string }
+  | { kind: 'checking' }
+  | { kind: 'alsoGood'; san: string }
+  | { kind: 'notBest'; san: string; winLoss: number }
+  | { kind: 'notExpected'; san: string }
+  | { kind: 'tryAnother' };
+
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
 
 export default function DrillsView() {
+  const t = useMessages(DRILLS);
+  const c = useMessages(COMMON);
+  const locale = useLocale();
   const puzzles = useMemo(() => buildPuzzles(listGames(), loadIndex()), []);
   const [states, setStates] = useState(() => loadDrillStates());
   // Session queue is fixed at start; finished items leave it, so failed ones don't loop forever.
@@ -54,39 +70,36 @@ export default function DrillsView() {
   return (
     <div>
       <PageHeader
-        title="Treinar meus erros"
-        subtitle="Exercícios criados a partir dos seus erros e blunders: encontre o lance que você não viu na partida."
+        title={t.title}
+        subtitle={t.subtitle}
       />
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <StatTile label="Para hoje" value={queue.length} tone={queue.length > 0 ? 'bad' : 'good'} />
-        <StatTile label="Resolvidos agora" value={solved} />
-        <StatTile label="Dominados" value={`${stats.mastered}/${stats.total}`} hint="acertados várias vezes seguidas" />
-        <StatTile label="Novos" value={stats.fresh} hint="ainda não tentados" />
+        <StatTile label={t.dueToday} value={queue.length} tone={queue.length > 0 ? 'bad' : 'good'} />
+        <StatTile label={t.solvedNow} value={solved} />
+        <StatTile label={t.mastered} value={`${stats.mastered}/${stats.total}`} hint={t.masteredHint} />
+        <StatTile label={t.fresh} value={stats.fresh} hint={t.freshHint} />
       </div>
 
       {puzzles.length === 0 ? (
         <Card>
-          <p className="text-zinc-300">Ainda não há exercícios.</p>
-          <p className="mt-1 text-sm text-zinc-400">
-            Cada Erro ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para
-            começar.
-          </p>
+          <p className="text-zinc-300">{t.none}</p>
+          <p className="mt-1 text-sm text-zinc-400">{t.noneHelp}</p>
           <div className="mt-4 flex gap-2">
             <LinkButton to="/revisao" variant="primary">
-              Minhas partidas
+              {c.myGames}
             </LinkButton>
             <LinkButton to="/revisao/importar" variant="secondary">
-              Importar partidas
+              {c.importGames}
             </LinkButton>
           </div>
         </Card>
       ) : !current ? (
         <Card>
-          <p className="text-lg font-semibold text-emerald-300">Tudo em dia! 🎉</p>
+          <p className="text-lg font-semibold text-emerald-300">{t.allDone}</p>
           <p className="mt-1 text-sm text-zinc-400">
-            Você não tem exercícios pendentes.
-            {nextDue && ` Próxima revisão: ${formatDate(nextDue.toISOString())}.`} Os exercícios voltam em intervalos crescentes
-            ({BOX_INTERVAL_DAYS.slice(1).join(', ')} dias) conforme você acerta.
+            {t.noPending}
+            {nextDue && t.nextReview(formatDate(nextDue.toISOString(), locale))}
+            {t.intervals(BOX_INTERVAL_DAYS.slice(1).join(', '))}
           </p>
         </Card>
       ) : (
@@ -107,9 +120,13 @@ function PuzzleCard({
   onNext: (p: Puzzle) => void;
   remaining: number;
 }) {
+  const t = useMessages(DRILLS);
+  const c = useMessages(COMMON);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
   const [fen, setFen] = useState(puzzle.fen);
   const [mode, setMode] = useState<Mode>('solving');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [tried, setTried] = useState<{ from: string; to: string } | null>(null);
   const [hint, setHint] = useState(false);
   const recorded = useRef(false);
@@ -141,18 +158,18 @@ function PuzzleCard({
     const verdict = checkDrillMove(puzzle, uci);
     if (verdict === 'best' || verdict === 'good') {
       setMode('correct');
-      setFeedback(verdict === 'best' ? `Correto! ${san} é o melhor lance.` : `Correto! ${san} é tão bom quanto o melhor lance (${puzzle.bestSan}).`);
+      setFeedback({ kind: verdict, san });
       recordOnce(true);
       return true;
     }
     if (verdict === 'played') {
       setMode('wrong');
-      setFeedback(`${san} foi o lance da partida — justamente o erro. Tente outro.`);
+      setFeedback({ kind: 'played', san });
       recordOnce(false);
       return true;
     }
     setMode('checking');
-    setFeedback('Verificando com o Stockfish…');
+    setFeedback({ kind: 'checking' });
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
@@ -161,18 +178,18 @@ function PuzzleCard({
         if (c.signal.aborted) return;
         if (r.accepted) {
           setMode('correct');
-          setFeedback(`Também serve! O Stockfish avalia ${san} praticamente igual ao melhor lance (${puzzle.bestSan}).`);
+          setFeedback({ kind: 'alsoGood', san });
           recordOnce(true);
         } else {
           setMode('wrong');
-          setFeedback(`${san} não é o melhor (perde ${r.winLoss.toFixed(0)}% de chance de vitória). Tente de novo.`);
+          setFeedback({ kind: 'notBest', san, winLoss: r.winLoss });
           recordOnce(false);
         }
       })
       .catch((e: unknown) => {
         if (c.signal.aborted || (e instanceof Error && e.name === 'AbortError')) return;
         setMode('wrong');
-        setFeedback(`${san} não é o lance esperado. Tente de novo.`);
+        setFeedback({ kind: 'notExpected', san });
         recordOnce(false);
       });
     return true;
@@ -182,7 +199,7 @@ function PuzzleCard({
     setFen(puzzle.fen);
     setTried(null);
     setMode('wrong');
-    setFeedback('Tente outro lance.');
+    setFeedback({ kind: 'tryAnother' });
   }
 
   function reveal() {
@@ -201,6 +218,27 @@ function PuzzleCard({
   if (hint && !solvedOrRevealed) squareStyles[puzzle.bestMove.slice(0, 2)] = { boxShadow: 'inset 0 0 0 4px rgba(250, 204, 21, 0.9)' };
   const showWrongBoard = mode === 'wrong' && fen !== puzzle.fen;
   const moveLabel = `${puzzle.moveNumber}${puzzle.color === 'white' ? '.' : '...'}`;
+  const best = puzzle.bestSan ?? '';
+  const feedbackText = (f: Feedback): string => {
+    switch (f.kind) {
+      case 'best':
+        return t.fbBest(f.san);
+      case 'good':
+        return t.fbGood(f.san, best);
+      case 'played':
+        return t.fbPlayed(f.san);
+      case 'checking':
+        return t.fbChecking;
+      case 'alsoGood':
+        return t.fbAlsoGood(f.san, best);
+      case 'notBest':
+        return t.fbNotBest(f.san, fixed(f.winLoss, 0, locale));
+      case 'notExpected':
+        return t.fbNotExpected(f.san);
+      case 'tryAnother':
+        return t.fbTryAnother;
+    }
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]">
@@ -214,18 +252,17 @@ function PuzzleCard({
           lastMove={tried}
           squareStyles={squareStyles}
         />
-        <p className="mt-2 text-xs text-zinc-500">Faltam {remaining} exercício{remaining > 1 ? 's' : ''} nesta sessão.</p>
+        <p className="mt-2 text-xs text-zinc-500">{t.remaining(remaining)}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        <Card title="Encontre o melhor lance">
-          <p className="text-lg font-semibold">
-            {colorLabel(puzzle.color)} jogam — lance {moveLabel}
+        <Card title={t.findBest}>
+          <p className="text-lg font-semibold">{t.toMove(l.color[puzzle.color], moveLabel)}</p>
+          <p className="mt-1 text-sm text-zinc-400">
+            {t.gameAgainst(puzzle.opponent)} · {l.phase[puzzle.phase]} · {displayOpening(puzzle.opening, locale)}
           </p>
           <p className="mt-1 text-sm text-zinc-400">
-            Partida contra {puzzle.opponent} · {PHASE_LABEL[puzzle.phase]} · {displayOpening(puzzle.opening)}
-          </p>
-          <p className="mt-1 text-sm text-zinc-400">
-            Avaliação antes do seu erro: <span className="text-zinc-200">{formatScore(puzzle.evalBefore)}</span>
+            {t.evalBefore}
+            <span className="text-zinc-200">{formatScore(puzzle.evalBefore)}</span>
           </p>
 
           {feedback && (
@@ -240,30 +277,30 @@ function PuzzleCard({
               role="status"
             >
               {mode === 'checking' && <Spinner className="h-4 w-4" />}
-              {fig(feedback)}
+              {fig(feedbackText(feedback))}
             </div>
           )}
 
           {solvedOrRevealed && (
             <div className="mt-3 space-y-2 text-sm">
               <p>
-                <span className="text-zinc-400">Solução: </span>
+                <span className="text-zinc-400">{t.solution}</span>
                 <span className="font-mono text-emerald-300">{figLine(puzzle.fen, puzzle.solutionSan.length ? puzzle.solutionSan : [puzzle.bestSan ?? ''])}</span>
               </p>
               <p>
-                <span className="text-zinc-400">Na partida você jogou </span>
+                <span className="text-zinc-400">{t.youPlayed}</span>
                 <span className="font-mono" style={{ color: CLASS_COLOR[puzzle.classification] }}>
                   {fig(puzzle.playedSan)}
                 </span>{' '}
                 <span className="text-zinc-400">
-                  ({CLASS_LABEL[puzzle.classification]}, −{puzzle.winLoss.toFixed(0)}% de chance de vitória)
+                  {t.playedDetail(l.classLabel[puzzle.classification], fixed(puzzle.winLoss, 0, locale))}
                 </span>
               </p>
               {puzzle.motifs.length > 0 && (
                 <p className="flex flex-wrap gap-1">
                   {puzzle.motifs.map((m) => (
                     <span key={m} className="rounded bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300">
-                      {MOTIF_LABEL[m]}
+                      {l.motif[m]}
                     </span>
                   ))}
                 </p>
@@ -274,33 +311,33 @@ function PuzzleCard({
           <div className="mt-4 flex flex-wrap gap-2">
             {mode === 'solving' && (
               <Button size="sm" onClick={() => setHint(true)} disabled={hint}>
-                💡 Dica
+                {t.hint}
               </Button>
             )}
             {showWrongBoard && (
               <Button size="sm" variant="primary" onClick={retry}>
-                Tentar de novo
+                {t.retry}
               </Button>
             )}
             {!solvedOrRevealed && (
               <Button size="sm" variant="ghost" onClick={reveal} disabled={mode === 'checking'}>
-                Ver solução
+                {t.reveal}
               </Button>
             )}
             {solvedOrRevealed && (
               <Button size="sm" variant="primary" onClick={() => onNext(puzzle)}>
-                Próximo →
+                {t.next}
               </Button>
             )}
             {!solvedOrRevealed && (
               <Button size="sm" variant="ghost" onClick={() => onNext(puzzle)} disabled={mode === 'checking'}>
-                Pular
+                {t.skip}
               </Button>
             )}
           </div>
           <div className="mt-3 flex flex-wrap gap-1 border-t border-zinc-800 pt-3">
-            <LinkButton to={`/revisao/partida/${puzzle.gameId}?lance=${puzzle.ply}`}>Ver na partida</LinkButton>
-            <LinkButton to={`/analise?fen=${encodeURIComponent(puzzle.fen)}`}>Analisar no tabuleiro ↗</LinkButton>
+            <LinkButton to={`/revisao/partida/${puzzle.gameId}?lance=${puzzle.ply}`}>{c.viewInGame}</LinkButton>
+            <LinkButton to={`/analise?fen=${encodeURIComponent(puzzle.fen)}`}>{c.analyzeOnBoard}</LinkButton>
           </div>
         </Card>
       </div>

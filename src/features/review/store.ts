@@ -110,9 +110,10 @@ export function loadReview(game: StoredGame): GameReview | null {
   try {
     const review = buildGameReview(game.id, game.pgn, a.positions, a.settings, a.analyzedAt);
     reviewCache.set(key, review);
-    // Keep the index in sync (e.g. after heuristics changed or index was lost).
+    // Keep the index in sync (e.g. after heuristics changed or index was lost), and
+    // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes.
     const idx = loadIndex();
-    if (!idx[game.id] || idx[game.id].analyzedAt !== a.analyzedAt) {
+    if (!idx[game.id] || idx[game.id].analyzedAt !== a.analyzedAt || hasLegacyExplanations(idx[game.id])) {
       idx[game.id] = toIndexEntry(review);
       saveIndex(idx);
     }
@@ -120,6 +121,11 @@ export function loadReview(game: StoredGame): GameReview | null {
   } catch {
     return null;
   }
+}
+
+/** Index entry written before explanations became locale-independent reason codes. */
+export function hasLegacyExplanations(entry: ReviewIndexEntry): boolean {
+  return Array.isArray(entry.mistakes) && entry.mistakes.some((m) => !Array.isArray(m.reasons));
 }
 
 export function deleteReview(gameId: string): void {
