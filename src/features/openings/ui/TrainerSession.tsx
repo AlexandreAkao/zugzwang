@@ -5,7 +5,8 @@ import { Button, Card, Spinner } from '../../../components/ui.tsx';
 import { formatScore, getEngine, type Score } from '../../../engine/index.ts';
 import { getOpening } from '../data/index.ts';
 import { boxLabel, formatDue, sideLabel } from '../model/format.ts';
-import { formatMoves, isUserPly, moveLabel, nodeAt, startFenOf } from '../model/lines.ts';
+import { isUserPly, nodeAt, startFenOf } from '../model/lines.ts';
+import { dLabel, dMoves, dText } from './notation.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
 import type { LineProgress } from '../model/srs.ts';
 import {
@@ -233,9 +234,9 @@ function LineRun({
             <SideBadge side={opening.side} />
           </div>
           <p className="text-sm text-zinc-400">
-            Oponente: {revealedNames.length > 0 ? revealedNames.join(' › ') : 'aguardando a escolha da variação…'}
+            Oponente: {revealedNames.length > 0 ? dText(revealedNames.join(' › ')) : 'aguardando a escolha da variação…'}
           </p>
-          <p className="mt-2 font-mono text-xs text-zinc-500">{run.ply > 0 ? formatMoves(opening, line.sans.slice(0, run.ply)) : 'Posição inicial'}</p>
+          <p className="mt-2 font-mono text-xs text-zinc-500">{run.ply > 0 ? dMoves(opening, line.sans.slice(0, run.ply)) : 'Posição inicial'}</p>
           <p className="mt-2 text-xs text-zinc-500">
             Erros nesta linha: {mistakes} · Sessão: {stats.completed} linha(s) concluída(s), {stats.perfect} sem erros
           </p>
@@ -246,12 +247,12 @@ function LineRun({
             <p className={mistakes === 0 ? 'text-accent-300' : 'text-amber-300'}>
               {mistakes === 0 ? '✅ Perfeito! Linha concluída sem erros.' : `Linha concluída com ${mistakes} erro(s). Ela voltará para revisão em breve.`}
             </p>
-            <p className="mt-2 text-sm text-zinc-300">{line.name}</p>
-            <p className="mt-1 font-mono text-xs text-zinc-500">{formatMoves(opening, line.sans)}</p>
+            <p className="mt-2 text-sm text-zinc-300">{dText(line.name)}</p>
+            <p className="mt-1 font-mono text-xs text-zinc-500">{dMoves(opening, line.sans)}</p>
             <p className="mt-2 text-sm text-zinc-400">
               {boxLabel(result.box)} · próxima revisão: {formatDue(result.due, todayISO())}
             </p>
-            {lastNode?.comment && <p className="mt-3 text-sm text-zinc-300">{lastNode.comment}</p>}
+            {lastNode?.comment && <p className="mt-3 text-sm text-zinc-300">{dText(lastNode.comment)}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={onNext}>Próxima linha →</Button>
               <Button onClick={onRepeat}>Repetir esta linha</Button>
@@ -265,10 +266,10 @@ function LineRun({
           <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4" role="alert">
             <p className="font-semibold text-red-300">❌ Fora do repertório</p>
             <p className="text-sm text-zinc-200">
-              {moveLabel(opening, run.ply, run.lastWrong)} não é o lance do repertório. O lance correto é{' '}
-              <strong className="text-accent-300">{moveLabel(opening, run.ply, expected)}</strong> (seta verde).
+              {dLabel(opening, run.ply, run.lastWrong)} não é o lance do repertório. O lance correto é{' '}
+              <strong className="text-accent-300">{dLabel(opening, run.ply, expected)}</strong> (seta verde).
             </p>
-            {expectedNode?.comment && <p className="text-sm text-zinc-300">{expectedNode.comment}</p>}
+            {expectedNode?.comment && <p className="text-sm text-zinc-300">{dText(expectedNode.comment)}</p>}
             {compare && <EngineVerdict compare={compare} opening={opening} ply={run.ply} wrong={run.lastWrong} book={expected} />}
             <p className="text-xs text-zinc-400">Tente de novo: jogue o lance correto no tabuleiro.</p>
           </div>
@@ -277,7 +278,7 @@ function LineRun({
             title="Sua vez"
             text={
               run.hintShown && expected
-                ? `Dica: o lance do repertório é ${moveLabel(opening, run.ply, expected)} (seta verde).`
+                ? `Dica: o lance do repertório é ${dLabel(opening, run.ply, expected)} (seta verde).`
                 : `Jogue o lance do repertório com as ${sideLabel(opening.side)}.`
             }
             tone="info"
@@ -289,7 +290,7 @@ function LineRun({
         )}
 
         {!result && lastNode?.comment && (
-          <CommentBox title={`Sobre ${moveLabel(opening, run.ply - 1, lastNode.san)}`} text={lastNode.comment} />
+          <CommentBox title={`Sobre ${dLabel(opening, run.ply - 1, lastNode.san)}`} text={lastNode.comment} />
         )}
       </div>
     </div>
@@ -318,9 +319,9 @@ function EngineVerdict({ compare, opening, ply, wrong, book }: { compare: Engine
     <div className="rounded-lg bg-zinc-950/50 p-2 text-xs text-zinc-300">
       <p className="mb-1 text-zinc-400">Stockfish (profundidade {ENGINE_DEPTH}, do seu ponto de vista):</p>
       <p>
-        Seu lance {moveLabel(opening, ply, wrong)}: <span className="font-mono text-red-300">{formatScore(w)}</span>
+        Seu lance {dLabel(opening, ply, wrong)}: <span className="font-mono text-red-300">{formatScore(w)}</span>
         {' · '}
-        Repertório {moveLabel(opening, ply, book)}: <span className="font-mono text-accent-300">{formatScore(b)}</span>
+        Repertório {dLabel(opening, ply, book)}: <span className="font-mono text-accent-300">{formatScore(b)}</span>
       </p>
     </div>
   );

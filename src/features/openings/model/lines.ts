@@ -23,22 +23,25 @@ export function isUserPly(opening: Opening, ply: number): boolean {
   return moverAt(opening, ply) === opening.side;
 }
 
-/** Move number label like "3.Bb5" or "3...a6" for the move at `ply`. */
-export function moveLabel(opening: Opening, ply: number, san: string): string {
+type SanFormatter = (san: string) => string;
+const canonical: SanFormatter = (san) => san;
+
+/** Move number label like "3.Bb5" or "3...a6" for the move at `ply` (`fmt` maps the SAN for display). */
+export function moveLabel(opening: Opening, ply: number, san: string, fmt: SanFormatter = canonical): string {
   const { turn, fullmove } = startInfo(opening);
   const offset = turn === 'white' ? ply : ply + 1;
   const number = fullmove + Math.floor(offset / 2);
-  return moverAt(opening, ply) === 'white' ? `${number}.${san}` : `${number}...${san}`;
+  return moverAt(opening, ply) === 'white' ? `${number}.${fmt(san)}` : `${number}...${fmt(san)}`;
 }
 
 /** Formats a SAN sequence as PGN-like text: "1.e4 e5 2.Nf3". */
-export function formatMoves(opening: Opening, sans: readonly string[], fromPly = 0): string {
+export function formatMoves(opening: Opening, sans: readonly string[], fromPly = 0, fmt: SanFormatter = canonical): string {
   return sans
     .map((san, i) => {
       const ply = fromPly + i;
       const isWhite = moverAt(opening, ply) === 'white';
-      if (isWhite || i === 0) return moveLabel(opening, ply, san);
-      return san;
+      if (isWhite || i === 0) return moveLabel(opening, ply, san, fmt);
+      return fmt(san);
     })
     .join(' ');
 }
@@ -104,8 +107,11 @@ export interface VariationNode {
   /** Path (SANs joined by spaces) up to and including the variation's first move. */
   key: string;
   name: string;
-  /** e.g. "3...Bc5". */
+  /** e.g. "3...Bc5" (canonical SAN). */
   label: string;
+  /** Ply index and SAN of the variation's first move. */
+  ply: number;
+  san: string;
   /** Ids of every line that goes through this variation. */
   lineIds: string[];
   children: VariationNode[];
@@ -123,6 +129,8 @@ export function getVariationTree(opening: Opening): VariationNode[] {
         key: path.join(' '),
         name: node.name,
         label: moveLabel(opening, path.length - 1, node.san),
+        ply: path.length - 1,
+        san: node.san,
         lineIds: [],
         children: [],
       };

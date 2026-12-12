@@ -4,7 +4,7 @@ import { Board } from '../../../components/Board.tsx';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { getOpening } from '../data/index.ts';
 import { boxLabel, formatDue, lineStatus } from '../model/format.ts';
-import { formatMoves, getLines, getVariationTree, startFenOf, type VariationNode } from '../model/lines.ts';
+import { getLines, getVariationTree, startFenOf, type VariationNode } from '../model/lines.ts';
 import { computePositions } from '../model/position.ts';
 import type { ProgressMap } from '../model/srs.ts';
 import { statsForLines, statsForOpening } from '../model/stats.ts';
@@ -12,6 +12,7 @@ import type { Opening, OpeningLine, Trap } from '../model/types.ts';
 import { resetLines, todayISO, useProgress } from '../progressStore.ts';
 import { AnalyzeLink, BackLink, ProgressBar, SideBadge, StatusBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
+import { dMoves, dText, dVariationLabel } from './notation.ts';
 
 export default function OpeningDetailPage() {
   const { openingId = '' } = useParams();
@@ -56,7 +57,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
       <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-4">
           <Card title="Sobre">
-            <p className="text-sm leading-relaxed text-zinc-300">{opening.description}</p>
+            <p className="text-sm leading-relaxed text-zinc-300">{dText(opening.description)}</p>
             <div className="mt-4">
               <div className="mb-1 flex justify-between text-xs text-zinc-400">
                 <span>Linhas aprendidas</span>
@@ -71,7 +72,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
           <Card title="Ideias-chave">
             <ul className="list-disc space-y-1.5 pl-5 text-sm text-zinc-300">
               {opening.ideas.map((idea) => (
-                <li key={idea}>{idea}</li>
+                <li key={idea}>{dText(idea)}</li>
               ))}
             </ul>
           </Card>
@@ -125,8 +126,8 @@ function VariationList({
         return (
           <li key={node.key} className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-zinc-500">{node.label}</span>
-              <span className="font-medium text-zinc-100">{node.name}</span>
+              <span className="font-mono text-xs text-zinc-500">{dVariationLabel(opening, node)}</span>
+              <span className="font-medium text-zinc-100">{dText(node.name)}</span>
               <span className="ml-auto flex items-center gap-2">
                 {isLeaf ? (
                   <>
@@ -140,7 +141,7 @@ function VariationList({
                 )}
               </span>
             </div>
-            {isLeaf && <p className="mt-1 font-mono text-xs text-zinc-500">{formatMoves(opening, lines[0].sans)}</p>}
+            {isLeaf && <p className="mt-1 font-mono text-xs text-zinc-500">{dMoves(opening, lines[0].sans)}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               <Link to={`estudar?linha=${encodeURIComponent(lines[0]?.id ?? '')}`} className="text-xs text-zinc-300 hover:text-white">
                 📖 Estudar
@@ -165,11 +166,11 @@ function TrapItem({ trap, opening }: { trap: Trap; opening: Opening }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-3">
-      <p className="font-medium text-zinc-100">{trap.name}</p>
-      <p className="mt-1 text-sm text-zinc-400">{trap.description}</p>
+      <p className="font-medium text-zinc-100">{dText(trap.name)}</p>
+      <p className="mt-1 text-sm text-zinc-400">{dText(trap.description)}</p>
       {trap.moves && (
         <>
-          <p className="mt-2 font-mono text-xs text-zinc-500">{formatMoves(opening, trap.moves)}</p>
+          <p className="mt-2 font-mono text-xs text-zinc-500">{dMoves(opening, trap.moves)}</p>
           <button type="button" className="mt-2 text-xs text-accent-400 hover:underline" onClick={() => setOpen((o) => !o)}>
             {open ? 'Fechar tabuleiro' : 'Ver no tabuleiro'}
           </button>

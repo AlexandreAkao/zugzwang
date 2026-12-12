@@ -10,6 +10,7 @@ import type { ProgressMap } from '../model/srs.ts';
 import type { Opening } from '../model/types.ts';
 import { todayISO, useProgress } from '../progressStore.ts';
 import { ProgressBar, SideBadge } from './common.tsx';
+import { dText } from './notation.ts';
 
 type Filter = 'todas' | 'white' | 'black';
 
@@ -141,7 +142,7 @@ function OpeningCard({ opening, progress, today }: { opening: Opening; progress:
         </div>
         <SideBadge side={opening.side} />
       </div>
-      <p className="mb-3 line-clamp-2 text-sm text-zinc-400">{opening.description}</p>
+      <p className="mb-3 line-clamp-2 text-sm text-zinc-400">{dText(opening.description)}</p>
       <div className="mt-auto">
         <div className="mb-1 flex justify-between text-xs text-zinc-400">
           <span>

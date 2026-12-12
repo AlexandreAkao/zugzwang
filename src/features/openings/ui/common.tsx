@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { cn } from '../../../lib/cn.ts';
 import { STATUS_LABEL, sideLabel, type LineStatus } from '../model/format.ts';
 import type { Side } from '../model/types.ts';
+import { dText } from './notation.ts';
 
 export function ProgressBar({ value, total, className, label }: { value: number; total: number; className?: string; label?: string }) {
   const pct = total > 0 ? Math.round((value / total) * 100) : 0;
@@ -71,8 +72,8 @@ export function CommentBox({ title, text, tone = 'neutral' }: { title: string; t
   } as const;
   return (
     <div className={cn('rounded-lg border p-3 text-sm', tones[tone])}>
-      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-400">{title}</p>
-      <p className="leading-relaxed text-zinc-200">{text}</p>
+      <p className="mb-1 text-xs font-semibold text-zinc-400">{title}</p>
+      <p className="leading-relaxed text-zinc-200">{dText(text)}</p>
     </div>
   );
 }

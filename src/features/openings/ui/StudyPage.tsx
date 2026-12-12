@@ -4,7 +4,8 @@ import { Board, type BoardArrow, type BoardMove } from '../../../components/Boar
 import { Button, Card } from '../../../components/ui.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { getOpening } from '../data/index.ts';
-import { childrenAt, getLines, isUserPly, lineId, moveLabel, moverAt, nodeAt, startFenOf } from '../model/lines.ts';
+import { childrenAt, getLines, isUserPly, lineId, moverAt, nodeAt, startFenOf } from '../model/lines.ts';
+import { dLabel, dSan, dText } from './notation.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
 import type { MoveNode, Opening } from '../model/types.ts';
 import { AnalyzeLink, BackLink, CommentBox, SideBadge } from './common.tsx';
@@ -69,7 +70,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
       choose(played.san);
       return true;
     }
-    setMessage(`${moveLabel(opening, cursor, played.san)} não faz parte deste repertório. Escolha um dos lances indicados.`);
+    setMessage(`${dLabel(opening, cursor, played.san)} não faz parte deste repertório. Escolha um dos lances indicados.`);
     return false;
   }
 
@@ -139,19 +140,19 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                         i + 1 === cursor ? 'bg-accent-500/25 text-white' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800',
                       )}
                     >
-                      {i === 0 || moverAt(opening, i) === 'white' ? moveLabel(opening, i, san) : san}
+                      {i === 0 || moverAt(opening, i) === 'white' ? dLabel(opening, i, san) : dSan(san)}
                     </button>
                   </li>
                 ))}
               </ol>
             )}
-            {names.length > 0 && <p className="mt-3 text-xs text-zinc-400">Variação: {names.join(' › ')}</p>}
+            {names.length > 0 && <p className="mt-3 text-xs text-zinc-400">Variação: {dText(names.join(' › '))}</p>}
           </Card>
 
           {node?.comment ? (
-            <CommentBox title={`Comentário · ${moveLabel(opening, cursor - 1, node.san)}`} text={node.comment} />
+            <CommentBox title={`Comentário · ${dLabel(opening, cursor - 1, node.san)}`} text={node.comment} />
           ) : (
-            sans.length > 0 && <CommentBox title={moveLabel(opening, cursor - 1, node?.san ?? '')} text="Lance natural da linha." />
+            sans.length > 0 && <CommentBox title={dLabel(opening, cursor - 1, node?.san ?? '')} text="Lance natural da linha." />
           )}
 
           {message && <CommentBox title="Fora do repertório" text={message} tone="bad" />}
@@ -173,7 +174,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
               <div className="space-y-2">
                 <p className="text-sm text-zinc-400">O lance do repertório nesta posição:</p>
                 <Button variant="primary" onClick={() => choose(children[0].san)}>
-                  Jogar {moveLabel(opening, cursor, children[0].san)}
+                  Jogar {dLabel(opening, cursor, children[0].san)}
                 </Button>
               </div>
             ) : (
@@ -194,8 +195,8 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                             active ? 'border-sky-500/60 bg-sky-500/10' : 'border-zinc-800 bg-zinc-950/40 hover:border-zinc-600',
                           )}
                         >
-                          <span className="font-mono text-zinc-300">{moveLabel(opening, cursor, c.san)}</span>
-                          <span className="flex-1 text-zinc-100">{c.name ?? 'Lance principal'}</span>
+                          <span className="font-mono text-zinc-300">{dLabel(opening, cursor, c.san)}</span>
+                          <span className="flex-1 text-zinc-100">{c.name ? dText(c.name) : 'Lance principal'}</span>
                           {children.length > 1 && (
                             <span className="text-xs text-zinc-500">{Math.round(((c.weight ?? 1) / siblingsTotal) * 100)}%</span>
                           )}

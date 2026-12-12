@@ -3,12 +3,12 @@ import { Link } from 'react-router-dom';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { OPENINGS, getOpening } from '../data/index.ts';
 import { boxLabel, formatDue } from '../model/format.ts';
-import { formatMoves } from '../model/lines.ts';
 import { dueLines } from '../model/stats.ts';
 import type { OpeningLine } from '../model/types.ts';
 import { todayISO, useProgress } from '../progressStore.ts';
 import { BackLink, SideBadge } from './common.tsx';
 import TrainerSession from './TrainerSession.tsx';
+import { dMoves, dText } from './notation.ts';
 
 export default function ReviewQueuePage() {
   const progress = useProgress();
@@ -74,8 +74,8 @@ export default function ReviewQueuePage() {
                   const p = progress[l.id];
                   return (
                     <li key={l.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-                      <span className="text-zinc-100">{l.name}</span>
-                      <span className="font-mono text-xs text-zinc-500">{formatMoves(getOpening(l.openingId)!, l.sans)}</span>
+                      <span className="text-zinc-100">{dText(l.name)}</span>
+                      <span className="font-mono text-xs text-zinc-500">{dMoves(getOpening(l.openingId)!, l.sans)}</span>
                       <span className="ml-auto text-xs text-zinc-400">
                         {boxLabel(p.box)} · {p.due < today ? `atrasada desde ${formatDue(p.due, p.due)}` : 'hoje'}
                       </span>

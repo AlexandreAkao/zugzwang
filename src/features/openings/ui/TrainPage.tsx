@@ -3,13 +3,14 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '../../../components/ui.tsx';
 import { cn } from '../../../lib/cn.ts';
 import { getOpening } from '../data/index.ts';
-import { formatMoves, flattenVariations, getLines, getVariationTree, type VariationNode } from '../model/lines.ts';
+import { flattenVariations, getLines, getVariationTree, type VariationNode } from '../model/lines.ts';
 import { pickNextLine, resolveSelection, type TrainingSelection } from '../model/training.ts';
 import type { Opening, OpeningLine } from '../model/types.ts';
 import { loadProgress, loadSelection, saveSelection, todayISO } from '../progressStore.ts';
 import { BackLink, SideBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 import TrainerSession from './TrainerSession.tsx';
+import { dMoves, dText, dVariationLabel } from './notation.ts';
 
 type Mode = TrainingSelection['mode'];
 
@@ -101,7 +102,7 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
                 {flat.map(({ node, depth }) => (
                   <option key={node.key} value={node.key}>
                     {'   '.repeat(depth)}
-                    {node.label} — {node.name} ({node.lineIds.length} {node.lineIds.length === 1 ? 'linha' : 'linhas'})
+                    {dVariationLabel(opening, node)} — {dText(node.name)} ({node.lineIds.length} {node.lineIds.length === 1 ? 'linha' : 'linhas'})
                   </option>
                 ))}
               </select>
@@ -123,6 +124,7 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
                 </button>
               </div>
               <CheckTree
+                opening={opening}
                 nodes={variations}
                 checked={checked}
                 onToggle={(ids, on) => {
@@ -160,7 +162,7 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
             <ul className="mt-3 space-y-1 text-xs text-zinc-500">
               {pool.map((l) => (
                 <li key={l.id}>
-                  <span className="text-zinc-300">{l.name}</span> — <span className="font-mono">{formatMoves(opening, l.sans)}</span>
+                  <span className="text-zinc-300">{dText(l.name)}</span> — <span className="font-mono">{dMoves(opening, l.sans)}</span>
                 </li>
               ))}
             </ul>
@@ -202,10 +204,12 @@ function ModeOption({
 }
 
 function CheckTree({
+  opening,
   nodes,
   checked,
   onToggle,
 }: {
+  opening: Opening;
   nodes: VariationNode[];
   checked: Set<string>;
   onToggle: (lineIds: string[], on: boolean) => void;
@@ -226,14 +230,14 @@ function CheckTree({
                   if (el) el.indeterminate = some;
                 }}
                 onChange={() => onToggle(node.lineIds, !all)}
-                aria-label={`${node.label} ${node.name}`}
+                aria-label={`${dVariationLabel(opening, node)} ${dText(node.name)}`}
               />
-              <span className="font-mono text-xs text-zinc-500">{node.label}</span>
-              <span className="text-zinc-200">{node.name}</span>
+              <span className="font-mono text-xs text-zinc-500">{dVariationLabel(opening, node)}</span>
+              <span className="text-zinc-200">{dText(node.name)}</span>
             </label>
             {node.children.length > 0 && (
               <div className="ml-5 border-l border-zinc-800 pl-2">
-                <CheckTree nodes={node.children} checked={checked} onToggle={onToggle} />
+                <CheckTree opening={opening} nodes={node.children} checked={checked} onToggle={onToggle} />
               </div>
             )}
           </li>
