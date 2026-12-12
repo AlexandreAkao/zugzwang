@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { deleteGame, getGame, listGames, saveGame, updateGame } from './games.ts';
+import { loadJSON, removeKey, saveJSON } from './storage.ts';
+
+const base = {
+  pgn: '1. e4 e5 2. Nf3 Nc6 *',
+  white: 'A',
+  black: 'B',
+  result: '*',
+  playerColor: 'white' as const,
+  source: 'pgn' as const,
+  playedAt: null,
+};
+
+describe('storage', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('prefixes keys and round-trips JSON', () => {
+    saveJSON('x', { a: 1 });
+    expect(localStorage.getItem('zugzwang:x')).toBe('{"a":1}');
+    expect(loadJSON('x', null)).toEqual({ a: 1 });
+    removeKey('x');
+    expect(loadJSON('x', 'fallback')).toBe('fallback');
+  });
+
+  it('returns fallback on corrupt JSON', () => {
+    localStorage.setItem('zugzwang:bad', '{nope');
+    expect(loadJSON('bad', 42)).toBe(42);
+  });
+});
+
+describe('games', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('saves, gets, updates and deletes', () => {
+    const g = saveGame(base);
+    expect(g.id).toBeTruthy();
+    expect(g.importedAt).toBeTruthy();
+    expect(getGame(g.id)).toEqual(g);
+    expect(updateGame(g.id, { opening: 'Italiana' })?.opening).toBe('Italiana');
+    expect(updateGame('missing', { opening: 'x' })).toBeUndefined();
+    deleteGame(g.id);
+    expect(getGame(g.id)).toBeUndefined();
+  });
+
+  it('dedupes identical PGN', () => {
+    const a = saveGame(base);
+    const b = saveGame({ ...base, pgn: `${base.pgn}\n` });
+    expect(b.id).toBe(a.id);
+    expect(listGames()).toHaveLength(1);
+  });
+
+  it('lists newest first', () => {
+    saveGame({ ...base, pgn: '1. d4 *', playedAt: '2024.01.01' });
+    saveGame({ ...base, pgn: '1. c4 *', playedAt: '2025-06-01T10:00:00.000Z' });
+    saveGame({ ...base, pgn: '1. Nf3 *', playedAt: '2024-12-31' });
+    expect(listGames().map((g) => g.pgn)).toEqual(['1. c4 *', '1. Nf3 *', '1. d4 *']);
+  });
+});

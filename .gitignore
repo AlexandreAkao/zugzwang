@@ -6,3 +6,7 @@ coverage/
 .vite/
 playwright-report/
 test-results/
+
+# Stockfish assets copied from node_modules by scripts/copy-engine.mjs
+public/engine/
+*.tsbuildinfo
