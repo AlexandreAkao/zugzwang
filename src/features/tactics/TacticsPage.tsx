@@ -1,0 +1,402 @@
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Link } from 'react-router-dom';
+import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
+import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { cn } from '../../lib/cn.ts';
+import { uciToMove } from '../../lib/chess.ts';
+import { loadJSON, saveJSON } from '../../lib/storage.ts';
+import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
+import { FILTER_THEMES, themeLabel } from './themes.ts';
+import {
+  DIFFICULTIES,
+  applyUci,
+  isCorrectMove,
+  loadStats,
+  pickPuzzle,
+  recordAttempt,
+  saveStats,
+  userColor,
+  type PuzzleFilters,
+  type PuzzleOutcome,
+  type TacticsStats,
+} from './trainer.ts';
+
+const FILTERS_KEY = 'tactics:filters';
+const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
+const SETUP_DELAY_MS = 700;
+const OPPONENT_DELAY_MS = 450;
+const REVEAL_STEP_MS = 700;
+const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px rgba(250, 204, 21, 0.9)', backgroundColor: 'rgba(250, 204, 21, 0.35)' };
+
+type Phase = 'intro' | 'playing' | 'opponent' | 'revealing' | 'done';
+
+interface Run {
+  puzzle: Puzzle;
+  fen: string;
+  /** Index of the next move in puzzle.moves. */
+  ply: number;
+  lastMove: { from: string; to: string } | null;
+  phase: Phase;
+  wrong: boolean;
+  hint: boolean;
+  hinted: boolean;
+  revealed: boolean;
+  outcome: PuzzleOutcome | null;
+  delta: number | null;
+}
+
+function newRun(puzzle: Puzzle | null): Run | null {
+  if (!puzzle) return null;
+  return { puzzle, fen: puzzle.fen, ply: 0, lastMove: null, phase: 'intro', wrong: false, hint: false, hinted: false, revealed: false, outcome: null, delta: null };
+}
+
+/** Plays the next solution move (or `uci`) on the run's position. */
+function advance(run: Run, uci: string): Run {
+  const fen = applyUci(run.fen, uci) ?? run.fen;
+  const m = uciToMove(uci);
+  return { ...run, fen, ply: run.ply + 1, lastMove: { from: m.from, to: m.to } };
+}
+
+const DEFAULT_FILTERS: PuzzleFilters = { theme: 'all', difficulty: 'auto' };
+
+export default function TacticsPage() {
+  const [init] = useState(() => {
+    const stats = loadStats();
+    const filters = { ...DEFAULT_FILTERS, ...loadJSON<Partial<PuzzleFilters>>(FILTERS_KEY, {}) };
+    return { stats, filters, run: newRun(pickPuzzle(PUZZLES, filters, stats)) };
+  });
+  const [stats, setStats] = useState<TacticsStats>(init.stats);
+  const [filters, setFilters] = useState<PuzzleFilters>(init.filters);
+  const [run, setRun] = useState<Run | null>(init.run);
+
+  const puzzleId = run?.puzzle.id;
+  const phase = run?.phase;
+  const ply = run?.ply;
+
+  // Automatic moves: the opponent's setup move, opponent replies, and the solution playback.
+  useEffect(() => {
+    if (phase !== 'intro' && phase !== 'opponent' && phase !== 'revealing') return;
+    const delay = phase === 'intro' ? SETUP_DELAY_MS : phase === 'opponent' ? OPPONENT_DELAY_MS : REVEAL_STEP_MS;
+    const timer = setTimeout(() => {
+      setRun((r) => {
+        if (!r || r.puzzle.id !== puzzleId || r.phase !== phase || r.ply !== ply) return r;
+        const next = advance(r, r.puzzle.moves[r.ply]);
+        const finished = next.ply >= r.puzzle.moves.length;
+        if (phase === 'revealing') return { ...next, phase: finished ? 'done' : 'revealing' };
+        return { ...next, phase: finished ? 'done' : 'playing' };
+      });
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [puzzleId, phase, ply]);
+
+  function record(puzzle: Puzzle, outcome: PuzzleOutcome): number {
+    const res = recordAttempt(stats, puzzle, outcome);
+    setStats(res.stats);
+    saveStats(res.stats);
+    return res.delta;
+  }
+
+  function onMove(move: BoardMove): boolean {
+    if (!run || run.phase !== 'playing') return false;
+    const uci = `${move.from}${move.to}${move.promotion ?? ''}`;
+    if (!isCorrectMove(run.puzzle, run.ply, run.fen, uci)) {
+      if (run.outcome) {
+        setRun({ ...run, wrong: true });
+      } else {
+        const delta = record(run.puzzle, 'failed');
+        setRun({ ...run, wrong: true, outcome: 'failed', delta });
+      }
+      return false;
+    }
+    const next: Run = { ...advance(run, uci), wrong: false, hint: false };
+    if (next.ply >= run.puzzle.moves.length) {
+      if (run.outcome) {
+        setRun({ ...next, phase: 'done' });
+      } else {
+        const outcome: PuzzleOutcome = run.hinted ? 'assisted' : 'solved';
+        setRun({ ...next, phase: 'done', outcome, delta: record(run.puzzle, outcome) });
+      }
+    } else {
+      setRun({ ...next, phase: 'opponent' });
+    }
+    return true;
+  }
+
+  function showHint() {
+    if (!run || run.phase !== 'playing') return;
+    setRun({ ...run, hint: true, hinted: true });
+  }
+
+  function reveal() {
+    if (!run || run.phase !== 'playing') return;
+    const base: Run = { ...run, phase: 'revealing', revealed: true, wrong: false, hint: false };
+    if (run.outcome) setRun(base);
+    else setRun({ ...base, outcome: 'failed', delta: record(run.puzzle, 'failed') });
+  }
+
+  function nextPuzzle(f: PuzzleFilters = filters) {
+    setRun(newRun(pickPuzzle(PUZZLES, f, stats, run?.puzzle.id)));
+  }
+
+  function changeFilters(patch: Partial<PuzzleFilters>) {
+    const f = { ...filters, ...patch };
+    setFilters(f);
+    saveJSON(FILTERS_KEY, f);
+    nextPuzzle(f);
+  }
+
+  const themeCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of PUZZLES) for (const t of p.themes) counts[t] = (counts[t] ?? 0) + 1;
+    return counts;
+  }, []);
+
+  const expected = run && run.ply < run.puzzle.moves.length ? uciToMove(run.puzzle.moves[run.ply]) : null;
+  const squareStyles = run?.hint && expected ? { [expected.from]: HINT_STYLE } : undefined;
+  const arrows: BoardArrow[] = run?.phase === 'revealing' && expected ? [{ from: expected.from, to: expected.to, color: 'rgba(250, 204, 21, 0.85)' }] : [];
+  const color = run ? userColor(run.puzzle) : 'white';
+
+  return (
+    <div>
+      <PageHeader title="Táticas" subtitle="Resolva problemas táticos de partidas reais e treine seus padrões." />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="w-full" style={{ maxWidth: BOARD_MAX_WIDTH }}>
+          {run ? (
+            <Board
+              key={run.puzzle.id}
+              fen={run.fen}
+              orientation={color}
+              onMove={onMove}
+              interactive={run.phase === 'playing'}
+              lastMove={run.lastMove}
+              squareStyles={squareStyles}
+              arrows={arrows}
+            />
+          ) : (
+            <Card>
+              <p className="text-sm text-zinc-400">Nenhum problema encontrado com esses filtros.</p>
+            </Card>
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          {run && (
+            <Card>
+              <Feedback run={run} color={color} rating={stats.rating} />
+              <div className="mt-4 flex flex-wrap gap-2">
+                {run.phase === 'done' ? (
+                  <Button variant="primary" onClick={() => nextPuzzle()} data-testid="next-puzzle">
+                    Próximo →
+                  </Button>
+                ) : (
+                  <>
+                    <Button size="sm" onClick={showHint} disabled={run.phase !== 'playing' || run.hint}>
+                      💡 Dica
+                    </Button>
+                    <Button size="sm" onClick={reveal} disabled={run.phase !== 'playing'}>
+                      Ver solução
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => nextPuzzle()}>
+                      Pular
+                    </Button>
+                  </>
+                )}
+                <Link
+                  to={`/analise?fen=${encodeURIComponent(run.fen)}`}
+                  className="inline-flex h-8 items-center rounded-lg px-3 text-sm text-accent-400 hover:bg-zinc-800"
+                >
+                  Analisar no tabuleiro
+                </Link>
+              </div>
+              {run.phase === 'done' && (
+                <div className="mt-4 border-t border-zinc-800 pt-3 text-xs text-zinc-500">
+                  <div className="flex flex-wrap gap-1.5">
+                    {run.puzzle.themes.map((t) => (
+                      <span key={t} className="rounded bg-zinc-800 px-2 py-0.5 text-zinc-300">
+                        {themeLabel(t)}
+                      </span>
+                    ))}
+                  </div>
+                  <p className="mt-2">
+                    Problema {run.puzzle.id} · rating {run.puzzle.rating} ·{' '}
+                    <a href={lichessPuzzleUrl(run.puzzle.id)} target="_blank" rel="noreferrer" className="text-accent-400 hover:underline">
+                      ver no Lichess
+                    </a>
+                  </p>
+                </div>
+              )}
+            </Card>
+          )}
+
+          <StatsCard stats={stats} />
+
+          <Card title="Filtros">
+            <label className="mb-1 block text-sm text-zinc-400" htmlFor="tactics-theme">
+              Tema
+            </label>
+            <select
+              id="tactics-theme"
+              value={filters.theme}
+              onChange={(e) => changeFilters({ theme: e.target.value })}
+              className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-accent-500 focus:outline-none"
+            >
+              <option value="all">Todos os temas ({PUZZLES.length})</option>
+              {FILTER_THEMES.map((t) => (
+                <option key={t} value={t}>
+                  {themeLabel(t)} ({themeCounts[t] ?? 0})
+                </option>
+              ))}
+            </select>
+            <p className="mb-1 mt-4 text-sm text-zinc-400">Dificuldade</p>
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-950 p-1" role="radiogroup" aria-label="Dificuldade">
+              {DIFFICULTIES.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={filters.difficulty === d.id}
+                  onClick={() => changeFilters({ difficulty: d.id })}
+                  className={cn(
+                    'rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
+                    filters.difficulty === d.id ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-100',
+                  )}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-zinc-500">
+              {DIFFICULTIES.find((d) => d.id === filters.difficulty)?.description}
+            </p>
+          </Card>
+
+          <p className="text-xs text-zinc-600">Problemas do banco de dados público do Lichess (CC0).</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; rating: number }) {
+  const side = color === 'white' ? 'brancas' : 'pretas';
+  let tone: 'neutral' | 'good' | 'bad' = 'neutral';
+  let title: string;
+  let text: string | null = null;
+
+  switch (run.phase) {
+    case 'intro':
+      title = 'Observe o lance do adversário…';
+      break;
+    case 'opponent':
+      tone = 'good';
+      title = 'Correto!';
+      text = 'Aguarde a resposta do adversário…';
+      break;
+    case 'revealing':
+      tone = 'bad';
+      title = 'Mostrando a solução…';
+      break;
+    case 'playing':
+      if (run.wrong) {
+        tone = 'bad';
+        title = 'Não é esse o lance.';
+        text = 'Tente de novo ou veja a solução.';
+      } else if (run.ply > 1) {
+        tone = 'good';
+        title = 'Correto! Continue…';
+        text = `Encontre o próximo lance das ${side}.`;
+      } else {
+        title = `Sua vez: jogue com as ${side}.`;
+        text = run.hint ? 'A peça destacada é a que deve se mover.' : 'Encontre o melhor lance.';
+      }
+      break;
+    default:
+      if (run.revealed) {
+        tone = 'bad';
+        title = 'Solução exibida.';
+      } else if (run.outcome === 'failed') {
+        tone = 'bad';
+        title = 'Resolvido, mas houve um erro.';
+      } else if (run.outcome === 'assisted') {
+        tone = 'good';
+        title = 'Resolvido com dica.';
+      } else {
+        tone = 'good';
+        title = 'Resolvido! 🎉';
+      }
+  }
+
+  return (
+    <div data-testid="puzzle-feedback">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className={cn('text-lg font-semibold', tone === 'good' && 'text-accent-400', tone === 'bad' && 'text-red-400')}>{title}</p>
+          {text && <p className="mt-0.5 text-sm text-zinc-400">{text}</p>}
+        </div>
+        <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-zinc-100' : 'bg-zinc-900')} title={`Você joga de ${side}`} />
+      </div>
+      {run.phase === 'intro' && <Spinner className="mt-2 h-4 w-4" />}
+      {run.delta !== null && run.phase === 'done' && (
+        <p className="mt-2 text-sm text-zinc-400">
+          Seu rating: <span className="font-semibold text-zinc-100">{rating}</span>{' '}
+          <span className={cn('font-mono', run.delta > 0 ? 'text-accent-400' : run.delta < 0 ? 'text-red-400' : 'text-zinc-500')}>
+            ({run.delta > 0 ? '+' : ''}
+            {run.delta})
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function StatsCard({ stats }: { stats: TacticsStats }) {
+  const accuracy = stats.played > 0 ? Math.round((stats.solved / stats.played) * 100) : null;
+  const themes = FILTER_THEMES.map((t) => ({ t, s: stats.themes[t] }))
+    .filter((x) => x.s && x.s.attempts > 0)
+    .sort((a, b) => b.s.attempts - a.s.attempts)
+    .slice(0, 8);
+
+  return (
+    <Card title="Seu desempenho">
+      <div className="grid grid-cols-3 gap-2">
+        <MiniStat label="Rating" value={String(stats.rating)} testId="tactics-rating" />
+        <MiniStat label="Sequência" value={`${stats.streak}${stats.streak >= 3 ? ' 🔥' : ''}`} hint={`Melhor: ${stats.bestStreak}`} />
+        <MiniStat label="Acertos" value={accuracy === null ? '—' : `${accuracy}%`} hint={`${stats.solved}/${stats.played}`} />
+      </div>
+      {themes.length > 0 ? (
+        <ul className="mt-4 space-y-2">
+          {themes.map(({ t, s }) => {
+            const pct = Math.round((s.solved / s.attempts) * 100);
+            return (
+              <li key={t} className="text-sm">
+                <div className="flex justify-between text-zinc-300">
+                  <span>{themeLabel(t)}</span>
+                  <span className="tabular-nums text-zinc-500">
+                    {s.solved}/{s.attempts} · {pct}%
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-zinc-800">
+                  <div className={cn('h-full rounded-full', pct >= 70 ? 'bg-accent-500' : pct >= 40 ? 'bg-yellow-500' : 'bg-red-500')} style={{ width: `${pct}%` }} />
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="mt-3 text-sm text-zinc-500">Resolva alguns problemas para ver seu aproveitamento por tema.</p>
+      )}
+    </Card>
+  );
+}
+
+function MiniStat({ label, value, hint, testId }: { label: string; value: string; hint?: string; testId?: string }) {
+  return (
+    <div className="rounded-lg bg-zinc-950/60 p-3">
+      <div className="text-xl font-semibold tabular-nums text-zinc-100" data-testid={testId}>
+        {value}
+      </div>
+      <div className="mt-0.5 text-xs text-zinc-500">{label}</div>
+      {hint && <div className="text-[11px] text-zinc-600">{hint}</div>}
+    </div>
+  );
+}

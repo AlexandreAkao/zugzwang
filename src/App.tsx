@@ -5,6 +5,7 @@ import { Spinner } from './components/ui.tsx';
 
 const HomePage = lazy(() => import('./features/home/HomePage.tsx'));
 const OpeningsPage = lazy(() => import('./features/openings/OpeningsPage.tsx'));
+const TacticsPage = lazy(() => import('./features/tactics/TacticsPage.tsx'));
 const PlayPage = lazy(() => import('./features/play/PlayPage.tsx'));
 const AnalysisPage = lazy(() => import('./features/analysis/AnalysisPage.tsx'));
 const ReviewPage = lazy(() => import('./features/review/ReviewPage.tsx'));
@@ -16,6 +17,7 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<Lazy><HomePage /></Lazy>} />
         <Route path="aberturas/*" element={<Lazy><OpeningsPage /></Lazy>} />
+        <Route path="taticas" element={<Lazy><TacticsPage /></Lazy>} />
         <Route path="jogar" element={<Lazy><PlayPage /></Lazy>} />
         <Route path="analise" element={<Lazy><AnalysisPage /></Lazy>} />
         <Route path="revisao/*" element={<Lazy><ReviewPage /></Lazy>} />
