@@ -50,6 +50,11 @@ describe('review pipeline (fake engine)', () => {
     expect(nf6.bestLineSan).toEqual(['g6', 'Qf3', 'Nf6']);
     expect(nf6.replyLineSan).toEqual(['Qxf7#']);
     expect(nf6.goodMoves).toEqual(['g7g6', 'd8e7']);
+    expect(nf6.evalAfter).toEqual({ type: 'mate', value: 1 });
+    expect(nf6.terminalAfter).toBeUndefined();
+    expect(review.moves[6].terminalAfter).toBe('checkmate');
+    expect(review.evals).toHaveLength(8);
+    expect(review.whiteWins[7]).toBeGreaterThan(97);
     expect(nf6.motifs).toContain('allowed_mate');
     expect(nf6.explanation[0]).toBe('Permitiu mate em 1 lance.');
     expect(nf6.explanation.join(' ')).toContain('O melhor era g6.');

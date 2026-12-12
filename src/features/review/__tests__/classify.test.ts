@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Score } from '../../../engine/types';
 import {
+  asValueAt,
+  effectiveBefore,
+  reconcileGame,
   formatScore,
   gameAccuracy,
   judgeMove,
@@ -161,5 +164,72 @@ describe('helpers', () => {
     expect(formatScore(mate(3))).toBe('M3');
     expect(formatScore(mate(-2))).toBe('-M2');
     expect(formatScore(null)).toBe('…');
+  });
+});
+
+describe('reconciling pre-move and post-move searches', () => {
+  // Morphy's Opera game, 15.Bxd7+ Nxd7 16.Qb8+ Nxb8 17.Rd8#, real depth-14 lite-engine output:
+  // after 15.Bxd7+ the engine picks 15...Nxd7 (+2.85) but after it sees 16.Qb8+! mate in 2.
+  const P29 = '4kb1r/p2r1ppp/4qn2/1B2p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 2 15';
+  const P30 = '4kb1r/p2B1ppp/4qn2/4p1B1/4P3/1Q6/PPP2PPP/2KR4 b k - 0 15';
+  const P31 = '4kb1r/p2n1ppp/4q3/4p1B1/4P3/1Q6/PPP2PPP/2KR4 w k - 0 16';
+  const P32 = '1Q2kb1r/p2n1ppp/4q3/4p1B1/4P3/8/PPP2PPP/2KR4 b k - 1 16';
+  const line = (multipv: number, score: Score, pv: string[]) => ({ multipv, depth: 14, score, pv });
+  const pos29 = { fen: P29, score: cp(1214), depth: 14, bestMove: 'b5d7', lines: [line(1, cp(1214), ['b5d7', 'e6d7', 'b3b8']), line(2, cp(799), ['g5f6', 'g7f6'])] };
+  const pos30 = { fen: P30, score: cp(285), depth: 14, bestMove: 'f6d7', lines: [line(1, cp(285), ['f6d7', 'b3b7']), line(2, cp(1136), ['e6d7', 'b3b8', 'e8e7'])] };
+  const pos31 = { fen: P31, score: mate(2), depth: 14, bestMove: 'b3b8', lines: [line(1, mate(2), ['b3b8', 'd7b8', 'd1d8']), line(2, cp(285), ['b3b7'])] };
+  const pos32 = { fen: P32, score: mate(1), depth: 14, bestMove: 'd7b8', lines: [line(1, mate(1), ['d7b8', 'd1d8'])] };
+
+  it('re-judges the engine move when another line is clearly better (lichess MateCreated when already lost)', () => {
+    const eff = effectiveBefore(pos30, pos31, ['b3b8'], 'f6d7', 'black');
+    expect(eff.bestMove).toBe('e6d7');
+    expect(eff.pos.score).toEqual(cp(1136));
+    const j = judgeMove(eff.pos, pos31, 'black', 'f6d7', eff.bestMove);
+    expect(j.allowedMate).toBe(2);
+    expect(j.classification).toBe('inaccuracy'); // was already lost (-11.4), not a blunder
+    expect(eff.goodMoves).toEqual(['e6d7']);
+  });
+
+  it('propagates the corrected value backwards so the previous move stays Melhor', () => {
+    const r = reconcileGame([pos29, pos30, pos31, pos32], [
+      { uci: 'b5d7', color: 'white' },
+      { uci: 'f6d7', color: 'black' },
+      { uci: 'b3b8', color: 'white' },
+    ]);
+    expect(r.values[1].score).toEqual(cp(1136)); // value after 15.Bxd7+ = best defence 15...Qxd7
+    const j29 = judgeMove(r.moves[0].pos, r.values[1], 'white', 'b5d7', r.moves[0].bestMove);
+    expect(j29.classification).toBe('best');
+    expect(j29.winLoss).toBe(0);
+    const j30 = judgeMove(r.moves[1].pos, r.values[2], 'black', 'f6d7', r.moves[1].bestMove);
+    expect(j30.classification).toBe('inaccuracy');
+    expect(r.moves[1].bestPv[0]).toBe('e6d7');
+  });
+
+  it('keeps the engine move as Melhor when the deeper eval only drifts', () => {
+    const b = { ...pos30, score: cp(40), lines: [line(1, cp(40), ['f6d7']), line(2, cp(70), ['e6d7'])] };
+    const a = { fen: P31, score: cp(90) };
+    const eff = effectiveBefore(b, a, [], 'f6d7', 'black');
+    expect(eff.bestMove).toBe('f6d7');
+    const j = judgeMove(eff.pos, a, 'black', 'f6d7', eff.bestMove);
+    expect(j.winLoss).toBe(0);
+    expect(j.classification).toBe('best');
+    expect(eff.goodMoves).toEqual(['f6d7', 'e6d7']);
+  });
+
+  it('uses the pre-move eval for any other move', () => {
+    const eff = effectiveBefore(pos30, pos31, [], 'e6d7', 'black');
+    expect(eff.bestMove).toBe('f6d7');
+    expect(eff.pos.score).toEqual(cp(285));
+  });
+});
+
+describe('asValueAt', () => {
+  it('turns terminal/mate scores of the next position into values one ply earlier', () => {
+    const mated = { fen: 'r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4', score: mate(1), terminal: 'checkmate' as const };
+    expect(asValueAt(mated, W, 'white').score).toEqual(mate(1));
+    expect(asValueAt(mated, W, 'white').terminal).toBeUndefined();
+    expect(asValueAt({ fen: B, score: mate(2) }, W, 'white').score).toEqual(mate(3)); // my own mate: one move longer
+    expect(asValueAt({ fen: W, score: mate(-2) }, B, 'white').score).toEqual(mate(-2)); // opponent mates: same count
+    expect(asValueAt({ fen: B, score: cp(0), terminal: 'draw' as const }, W, 'white').score).toEqual(cp(0));
   });
 });

@@ -102,8 +102,8 @@ function GameReview({ game }: { game: StoredGame }) {
     );
   }
 
-  const positions = review?.positions ?? runner.partial;
-  const values = parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
+  const positions = review?.evals ?? runner.partial;
+  const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
   const move: MoveReview | undefined = review && ply > 0 ? review.moves[ply - 1] : undefined;
   const plyInfo = ply > 0 ? parsed.plies[ply - 1] : undefined;
   const fen = showBefore && plyInfo ? plyInfo.fenBefore : parsed.fens[ply];

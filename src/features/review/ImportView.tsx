@@ -113,11 +113,11 @@ function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome
           rows={9}
           placeholder={'[White "Você"]\n[Black "Adversário"]\n\n1. e4 e5 2. Nf3 Nc6 …\n\n(uma ou várias partidas)'}
           className={`${inputCls} font-mono text-xs`}
-          aria-label="PGN"
+          aria-label="Texto do PGN"
         />
-        <label className="text-xs text-zinc-400">
-          ou escolha um arquivo .pgn:{' '}
-          <input type="file" accept=".pgn,text/plain" onChange={onFile} className="text-xs text-zinc-300 file:mr-2 file:rounded file:border-0 file:bg-zinc-800 file:px-2 file:py-1 file:text-zinc-200" />
+        <label className="inline-flex w-fit cursor-pointer items-center gap-2 rounded-md bg-zinc-800 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-700">
+          📄 Abrir arquivo .pgn
+          <input type="file" aria-label="Arquivo PGN" accept=".pgn,text/plain" onChange={onFile} className="sr-only" />
         </label>
         {error && <p className="text-sm text-red-300">{error}</p>}
         <Button type="submit" variant="primary" disabled={!text.trim()}>
@@ -141,6 +141,7 @@ function RemoteImport(props: {
   const [error, setError] = useState<string | null>(null);
   const ctrl = useRef<AbortController | null>(null);
   useEffect(() => () => ctrl.current?.abort(), []);
+  const inputId = `user-${props.site.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -167,10 +168,10 @@ function RemoteImport(props: {
   return (
     <Card title={props.site}>
       <form onSubmit={submit} className="flex flex-col gap-2">
-        <label className="text-sm text-zinc-400" htmlFor={`user-${props.site}`}>
+        <label className="text-sm text-zinc-400" htmlFor={inputId}>
           Nome de usuário no {props.site}
         </label>
-        <input id={`user-${props.site}`} value={user} onChange={(e) => setUser(e.target.value)} placeholder={props.example} className={inputCls} />
+        <input id={inputId} value={user} onChange={(e) => setUser(e.target.value)} placeholder={props.example} className={inputCls} />
         <label className="flex items-center gap-2 text-sm text-zinc-400">
           Partidas recentes
           <select value={max} onChange={(e) => setMax(Number(e.target.value))} className="rounded-md border border-zinc-700 bg-zinc-900 px-2 py-1 text-zinc-100">

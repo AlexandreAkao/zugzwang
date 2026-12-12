@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
 import type { ChessEngine, EngineLine } from '../../engine/types';
-import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, positionWinFor, sameMove } from './classify';
+import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, reconcileGame, sameMove } from './classify';
 import { explainMove } from './explain';
 import { parseGame, uciLineToSan } from './pgn';
 import { detectPhases } from './phase';
@@ -18,7 +18,7 @@ import {
 } from './types';
 
 /** Max win% gap to the best line for a move to count as "also good" in drills. */
-export const GOOD_MOVE_WINDOW = 2;
+export { GOOD_WINDOW as GOOD_MOVE_WINDOW } from './classify';
 const STORED_PV_LENGTH = 10;
 
 /** Cheap stable hash (djb2) to detect a stale cache when a game's PGN changes. */
@@ -127,28 +127,20 @@ export function buildGameReview(
   const counts = { white: emptyClassCounts(), black: emptyClassCounts() };
   const phaseMoves = { white: emptyPhaseCounts(), black: emptyPhaseCounts() };
 
+  const recon = reconcileGame(positions, game.plies);
+  const moveAccs: number[] = [];
   const moves: MoveReview[] = game.plies.map((p, i) => {
-    const before = positions[i];
-    const after = positions[i + 1];
-    const j = judgeMove(before, after, p.color, p.uci, before.bestMove);
-    const bestMove = before.bestMove;
-    const bestPv = before.lines[0]?.pv?.length ? before.lines[0].pv : bestMove ? [bestMove] : [];
+    const eff = recon.moves[i];
+    const after = recon.values[i + 1];
+    const j = judgeMove(eff.pos, after, p.color, p.uci, eff.bestMove);
+    const bestMove = eff.bestMove;
+    const bestPv = eff.bestPv.length ? eff.bestPv : bestMove ? [bestMove] : [];
     const bestLineSan = uciLineToSan(p.fenBefore, bestPv, STORED_PV_LENGTH);
     const bestSan = bestMove ? (uciLineToSan(p.fenBefore, [bestMove], 1)[0] ?? null) : null;
-    const replyPv = after.lines[0]?.pv ?? (after.bestMove ? [after.bestMove] : []);
+    const replyPv = recon.moves[i + 1]?.bestPv ?? positions[i + 1].lines[0]?.pv ?? [];
     const replyLineSan = uciLineToSan(p.fenAfter, replyPv, 8);
-
-    const bestLine = before.lines[0];
-    const goodMoves: string[] = [];
-    if (bestLine) {
-      const bestWin = positionWinFor({ score: bestLine.score, fen: p.fenBefore }, p.color);
-      for (const line of before.lines) {
-        const m = line.pv[0];
-        if (!m) continue;
-        const w = positionWinFor({ score: line.score, fen: p.fenBefore }, p.color);
-        if (bestWin - w <= GOOD_MOVE_WINDOW && !goodMoves.includes(m)) goodMoves.push(m);
-      }
-    } else if (bestMove) goodMoves.push(bestMove);
+    const goodMoves = eff.goodMoves.filter((m) => j.classification === 'best' || !sameMove(m, p.uci));
+    moveAccs.push(j.accuracy);
 
     const isBest = j.classification === 'best' || (!!bestMove && sameMove(p.uci, bestMove));
     const expl = explainMove({
@@ -184,7 +176,7 @@ export function buildGameReview(
       to: p.to,
       fenBefore: p.fenBefore,
       fenAfter: p.fenAfter,
-      evalBefore: before.score,
+      evalBefore: eff.pos.score,
       evalAfter: after.score,
       terminalAfter: after.terminal,
       winBefore: j.winBefore,
@@ -205,8 +197,8 @@ export function buildGameReview(
     };
   });
 
-  const whiteWins = positions.map((p) => positionWhiteWin(p));
-  const accuracy = gameAccuracy(whiteWins, fenTurn(game.startFen));
+  const whiteWins = recon.values.map((p) => positionWhiteWin(p));
+  const accuracy = gameAccuracy(whiteWins, fenTurn(game.startFen), moveAccs);
   const middle = phases.indexOf('middlegame');
   const end = phases.indexOf('endgame');
 
@@ -216,6 +208,8 @@ export function buildGameReview(
     settings,
     startFen: game.startFen,
     positions,
+    evals: recon.values.map((v) => ({ score: v.score, terminal: v.terminal, fen: v.fen })),
+    whiteWins,
     moves,
     accuracy,
     counts,

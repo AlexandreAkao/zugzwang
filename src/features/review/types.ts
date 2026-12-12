@@ -102,7 +102,12 @@ export interface GameReview {
   analyzedAt: string;
   settings: ReviewSettings;
   startFen: string;
+  /** Raw engine evaluations (as stored). */
   positions: PositionEval[];
+  /** Reconciled evaluation per position (see `reconcileGame`), used for judging and display. */
+  evals: Pick<PositionEval, 'score' | 'terminal' | 'fen'>[];
+  /** White win% per position from `evals`. */
+  whiteWins: number[];
   moves: MoveReview[];
   accuracy: ByColor<number | null>;
   counts: ByColor<Record<MoveClass, number>>;

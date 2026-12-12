@@ -5,7 +5,7 @@ import { Card, PageHeader } from '../../components/ui.tsx';
 import { listGames } from '../../lib/games.ts';
 import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates } from './drills.ts';
-import { formatDate, percent } from './format.ts';
+import { formatDate, percent, plural } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, CLASS_LABEL, MOTIF_LABEL, PHASE_HEURISTIC_TEXT, PHASE_LABEL, PIECE_LABEL } from './labels.ts';
 import { displayOpening } from './openings.ts';
@@ -105,9 +105,10 @@ function InsightsBody({ ins }: { ins: Insights }) {
                 </div>
                 <Bar value={p.seriousPer100 ?? 0} max={maxPhase} />
                 <div className="mt-1 text-xs text-zinc-500">
-                  <span style={{ color: CLASS_COLOR.blunder }}>{p.blunders} blunders</span> ·{' '}
-                  <span style={{ color: CLASS_COLOR.mistake }}>{p.mistakes} erros</span> ·{' '}
-                  <span style={{ color: CLASS_COLOR.inaccuracy }}>{p.inaccuracies} imprecisões</span> · {p.moves} lances
+                  <span style={{ color: CLASS_COLOR.blunder }}>{plural(p.blunders, 'blunder', 'blunders')}</span> ·{' '}
+                  <span style={{ color: CLASS_COLOR.mistake }}>{plural(p.mistakes, 'erro', 'erros')}</span> ·{' '}
+                  <span style={{ color: CLASS_COLOR.inaccuracy }}>{plural(p.inaccuracies, 'imprecisão', 'imprecisões')}</span> ·{' '}
+                  {plural(p.moves, 'lance', 'lances')}
                 </div>
               </li>
             ))}
@@ -182,7 +183,8 @@ function InsightsBody({ ins }: { ins: Insights }) {
                   <div className="mb-1 flex justify-between text-sm">
                     <span className="text-zinc-200">{PIECE_LABEL[p.piece]}</span>
                     <span className="text-xs text-zinc-400">
-                      {p.blunders} blunders · {p.mistakes} erros · {p.inaccuracies} imprecisões
+                      {plural(p.blunders, 'blunder', 'blunders')} · {plural(p.mistakes, 'erro', 'erros')} ·{' '}
+                      {plural(p.inaccuracies, 'imprecisão', 'imprecisões')}
                     </span>
                   </div>
                   <Bar value={p.blunders + p.mistakes + p.inaccuracies} max={maxPiece} color="#a855f7" />
@@ -256,9 +258,9 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
   if (points.length < 2) {
     return <p className="text-sm text-zinc-400">Revise pelo menos duas partidas para ver a evolução.</p>;
   }
-  const W = 600;
-  const H = 160;
-  const pad = 24;
+  const W = 1000;
+  const H = 200;
+  const pad = 28;
   const min = Math.max(0, Math.floor(Math.min(...points.map((p) => p.accuracy)) / 10) * 10 - 10);
   const max = 100;
   const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
@@ -273,11 +275,11 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
   const color = (r: TrendPoint['result']) => (r === 'win' ? '#22c55e' : r === 'loss' ? '#ef4444' : '#a1a1aa');
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Precisão por partida ao longo do tempo">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto max-h-64 w-full" role="img" aria-label="Precisão por partida ao longo do tempo">
         {[min, (min + max) / 2, max].map((v) => (
           <g key={v}>
             <line x1={pad} x2={W - pad} y1={y(v)} y2={y(v)} stroke="#27272a" />
-            <text x={2} y={y(v) + 3} fontSize={9} fill="#71717a">
+            <text x={2} y={y(v) + 4} fontSize={13} fill="#71717a">
               {Math.round(v)}%
             </text>
           </g>
@@ -286,7 +288,7 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
         <path d={avgPath} fill="none" stroke="#10b981" strokeWidth={2.5} />
         {points.map((p, i) => (
           <Link key={p.gameId} to={`/revisao/partida/${p.gameId}`}>
-            <circle cx={x(i)} cy={y(p.accuracy)} r={4} fill={color(p.result)}>
+            <circle cx={x(i)} cy={y(p.accuracy)} r={6} fill={color(p.result)}>
               <title>{`${formatDate(p.date)} vs ${p.opponent}: ${p.accuracy.toFixed(1)}%`}</title>
             </circle>
           </Link>

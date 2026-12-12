@@ -202,9 +202,15 @@ function stdDev(xs: number[]): number {
 /**
  * Lichess game accuracy: per side, average of the volatility-weighted mean and
  * the harmonic mean of move accuracies. `whiteWins` = White win% for every
- * position (initial position first), so `whiteWins.length = moves + 1`.
+ * position (initial position first), so `whiteWins.length = moves + 1`; the
+ * volatility weights come from it. `moveAccuracies` (one per move) overrides
+ * the per-move accuracies derived from consecutive positions.
  */
-export function gameAccuracy(whiteWins: number[], firstMover: Color = 'white'): { white: number | null; black: number | null } {
+export function gameAccuracy(
+  whiteWins: number[],
+  firstMover: Color = 'white',
+  moveAccuracies?: number[],
+): { white: number | null; black: number | null } {
   const moves = whiteWins.length - 1;
   if (moves <= 0) return { white: null, black: null };
   const windowSize = clamp(Math.floor(moves / 10), 2, 8);
@@ -220,7 +226,8 @@ export function gameAccuracy(whiteWins: number[], firstMover: Color = 'white'): 
     const prev = whiteWins[i];
     const next = whiteWins[i + 1];
     const acc =
-      color === 'white' ? moveAccuracy(prev, next) : moveAccuracy(100 - prev, 100 - next);
+      moveAccuracies?.[i] ??
+      (color === 'white' ? moveAccuracy(prev, next) : moveAccuracy(100 - prev, 100 - next));
     per[color].push({ acc, weight: weights[i] ?? 0.5 });
   }
 
@@ -245,4 +252,131 @@ export function formatScore(score: Score | null, terminal?: 'checkmate' | 'draw'
   }
   const v = score.value / 100;
   return `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+}
+
+type EvalLike = Pick<PositionEval, 'score' | 'terminal' | 'fen'>;
+
+/** Is `a` clearly better than `b` for `color` (mate-aware, ≥ 5 win%)? */
+export function clearlyBetter(a: EvalLike, b: EvalLike, color: Color): boolean {
+  const ma = mateFor(a, color);
+  const mb = mateFor(b, color);
+  const aMated = ma !== null && ma < 0;
+  const bMated = mb !== null && mb < 0;
+  if (bMated && !aMated) return true;
+  if (ma !== null && ma > 0 && !(mb !== null && mb >= 0)) return true;
+  return positionWinFor(a, color) - positionWinFor(b, color) >= THRESHOLDS.inaccuracy;
+}
+
+export interface EffectiveBefore {
+  /** Evaluation used as "before" when judging the move. */
+  pos: EvalLike;
+  bestMove: string | null;
+  bestPv: string[];
+  /** UCI moves within GOOD_WINDOW win% of the best alternative. */
+  goodMoves: string[];
+}
+
+export const GOOD_WINDOW = 2;
+
+/**
+ * Re-express the evaluation of the position after a move as the value of the
+ * position before it (`fen`, `mover` to move): terminal flags become scores and
+ * the mover's own forced mates get one move longer.
+ */
+export function asValueAt(after: EvalLike, fen: string, mover: Color): EvalLike {
+  if (after.terminal === 'checkmate') {
+    const winner = opposite(fenTurn(after.fen));
+    return { score: { type: 'mate', value: winner === 'white' ? 1 : -1 }, fen };
+  }
+  if (after.terminal === 'draw') return { score: { type: 'cp', value: 0 }, fen };
+  if (after.score.type === 'mate' && after.score.value !== 0) {
+    const winner: Color = after.score.value > 0 ? 'white' : 'black';
+    const n = Math.abs(after.score.value) + (winner === mover ? 1 : 0);
+    return { score: { type: 'mate', value: winner === 'white' ? n : -n }, fen };
+  }
+  return { score: after.score, fen };
+}
+
+function betterFor(a: EvalLike, b: EvalLike, color: Color): boolean {
+  return clearlyBetter(a, b, color) || (!clearlyBetter(b, a, color) && positionWinFor(a, color) > positionWinFor(b, color));
+}
+
+/**
+ * Reconcile the pre-move search with the evaluation after the played move.
+ *
+ * At a fixed depth the engine sometimes rates its own first choice higher (or
+ * lower) than the position after that move turns out to be (horizon effect).
+ * When the played move *is* the engine's choice, the evaluation after it is the
+ * better estimate of that move, so the engine's move is only penalised if
+ * another MultiPV line is clearly better (≥ 5 win% or mate-wise) — otherwise it
+ * is "Melhor" with no loss. For any other move the pre-move evaluation is used
+ * (or the post-move one, if that is better for the mover).
+ */
+export function effectiveBefore(
+  before: PositionEval,
+  after: EvalLike,
+  afterPv: string[],
+  playedUci: string,
+  mover: Color,
+): EffectiveBefore {
+  const lineCands = before.lines
+    .filter((l) => l.pv[0])
+    .map((l) => ({ pos: { score: l.score, fen: before.fen } as EvalLike, move: l.pv[0], pv: l.pv }));
+  const enginePick = before.bestMove ?? lineCands[0]?.move ?? null;
+  const playedIsEngine = !!enginePick && sameMove(playedUci, enginePick);
+  const afterValue = asValueAt(after, before.fen, mover);
+  const playedCand = { pos: afterValue, move: playedUci, pv: [playedUci, ...afterPv] };
+
+  let best: { pos: EvalLike; move: string | null; pv: string[] };
+  if (playedIsEngine) {
+    let alt: (typeof lineCands)[number] | null = null;
+    for (const c of lineCands) {
+      if (sameMove(c.move, playedUci)) continue;
+      if (!alt || betterFor(c.pos, alt.pos, mover)) alt = c;
+    }
+    best = alt && clearlyBetter(alt.pos, after, mover) ? alt : playedCand;
+  } else {
+    const raw: EvalLike = { score: before.score, terminal: before.terminal, fen: before.fen };
+    const pv = lineCands[0]?.pv ?? (enginePick ? [enginePick] : []);
+    best = { pos: betterFor(afterValue, raw, mover) ? afterValue : raw, move: enginePick, pv };
+  }
+
+  const bestWin = positionWinFor(best.pos, mover);
+  const goodMoves: string[] = [];
+  if (best.move) goodMoves.push(best.move);
+  for (const c of lineCands) {
+    const isPlayed = sameMove(c.move, playedUci);
+    if (isPlayed && !(best.move && sameMove(best.move, playedUci))) continue;
+    const pos = isPlayed ? after : c.pos;
+    if (bestWin - positionWinFor(pos, mover) <= GOOD_WINDOW && !goodMoves.some((m) => sameMove(m, c.move))) goodMoves.push(c.move);
+  }
+  return { pos: best.pos, bestMove: best.move, bestPv: best.pv, goodMoves };
+}
+
+export interface ReconciledGame {
+  /** Effective evaluation of every position (index = ply). */
+  values: EvalLike[];
+  /** Per move: the reconciled "before" evaluation and best line. */
+  moves: EffectiveBefore[];
+}
+
+/**
+ * Backward pass over the game: each position's value is reconciled against the
+ * (already reconciled) value of the position after the move actually played,
+ * so a collapsed engine line further down the game is corrected before it is
+ * used to judge earlier moves.
+ */
+export function reconcileGame(positions: PositionEval[], played: { uci: string; color: Color }[]): ReconciledGame {
+  const n = played.length;
+  const values: EvalLike[] = new Array(n + 1);
+  const moves: EffectiveBefore[] = new Array(n);
+  values[n] = positions[n];
+  let nextPv: string[] = positions[n].lines[0]?.pv ?? [];
+  for (let i = n - 1; i >= 0; i--) {
+    const eff = effectiveBefore(positions[i], values[i + 1], nextPv, played[i].uci, played[i].color);
+    moves[i] = eff;
+    values[i] = eff.pos;
+    nextPv = eff.bestPv;
+  }
+  return { values, moves };
 }

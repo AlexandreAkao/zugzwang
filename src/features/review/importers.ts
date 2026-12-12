@@ -40,7 +40,10 @@ async function getText(fetchFn: FetchLike, url: string, site: string, init?: Par
     res = await fetchFn(url, init);
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') throw e;
-    throw new ImportError(`Não foi possível conectar ao ${site}. Verifique sua conexão.`);
+    throw new ImportError(
+      `Não foi possível conectar ao ${site}. Verifique sua conexão ou tente mais tarde — ` +
+        'como alternativa, baixe o PGN das suas partidas no site e cole aqui.',
+    );
   }
   if (!res.ok) throw httpError(res.status, site);
   return res.text();

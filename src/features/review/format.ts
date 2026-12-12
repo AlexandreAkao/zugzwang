@@ -30,3 +30,8 @@ export function colorLabel(c: Color): string {
 export function percent(v: number | null | undefined, digits = 1): string {
   return v === null || v === undefined ? '—' : `${v.toFixed(digits)}%`;
 }
+
+/** "1 erro" / "3 erros". */
+export function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
