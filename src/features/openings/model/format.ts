@@ -42,6 +42,24 @@ export function sideLabel(side: 'white' | 'black'): string {
 export function normalizeSearch(text: string): string {
   return text
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase();
+}
+
+function ecoValue(code: string): number | null {
+  const m = /^([A-E])(\d\d)$/.exec(code.trim().toUpperCase());
+  return m ? (m[1].charCodeAt(0) - 65) * 100 + Number(m[2]) : null;
+}
+
+/**
+ * True when an ECO code query (e.g. "b12") falls inside a course's ECO field,
+ * which may hold ranges and lists like "B10–B19" or "D02 / A46 / A48".
+ */
+export function ecoMatches(eco: string, query: string): boolean {
+  const target = ecoValue(query);
+  if (target === null) return false;
+  return eco.split('/').some((part) => {
+    const [from, to = from] = part.split(/[–-]/).map((s) => ecoValue(s));
+    return from !== null && to !== null && target >= from && target <= to;
+  });
 }

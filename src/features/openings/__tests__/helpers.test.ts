@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatDue, lineStatus, normalizeSearch, boxLabel } from '../model/format.ts';
+import { formatDue, lineStatus, normalizeSearch, boxLabel, ecoMatches } from '../model/format.ts';
+import { OPENINGS } from '../data/index.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
 import { STANDARD_START_FEN } from '../model/lines.ts';
 
@@ -21,6 +22,17 @@ describe('format helpers', () => {
     expect(lineStatus({ box: 2, due: '2026-12-15', lastReviewed: today, reps: 2, lapses: 0 }, today)).toBe('em-dia');
     expect(boxLabel(0)).toBe('Aprendendo');
     expect(boxLabel(3)).toBe('Nível 3');
+  });
+
+  it('matches ECO codes inside ranges and lists', () => {
+    expect(ecoMatches('B10–B19', 'b12')).toBe(true);
+    expect(ecoMatches('B10–B19', 'B20')).toBe(false);
+    expect(ecoMatches('D02 / A46 / A48', 'a46')).toBe(true);
+    expect(ecoMatches('D02 / A46 / A48', 'A47')).toBe(false);
+    expect(ecoMatches('B00–C99', 'C42')).toBe(true);
+    expect(ecoMatches('C50–C59', 'najdorf')).toBe(false);
+    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B12')).map((o) => o.id)).toEqual(['repertorio-e4', 'caro-kann']);
+    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B90')).map((o) => o.id)).toEqual(['repertorio-e4', 'siciliana']);
   });
 
   it('normalizes accents for search', () => {
