@@ -21,7 +21,7 @@ const SOURCE_LABEL: Record<StoredGame['source'], string> = {
 
 export default function GamesView() {
   const [games, setGames] = useState<StoredGame[]>(() => {
-    backfillOpenings(); // idempotent: names games saved without an opening (e.g. vs the bot)
+    backfillOpenings(); // idempotent: names games saved without an opening, repairs old Chess.com names
     return listGames();
   });
   const [index, setIndex] = useState<Record<string, ReviewIndexEntry>>(() => loadIndex());

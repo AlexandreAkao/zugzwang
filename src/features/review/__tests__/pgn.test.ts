@@ -127,6 +127,21 @@ describe('opening names', () => {
     );
     expect(openingFromTags({ ECOUrl: 'https://www.chess.com/openings/Italian-Game' })).toBe('Italian Game');
   });
+  it('drops castling fragments from Chess.com move suffixes', () => {
+    const url = (slug: string) => `https://www.chess.com/openings/${slug}`;
+    expect(openingFromChessComUrl(url('Four-Knights-Game-Glek-Variation-4...Bc5-5.Bg2-O-O-6.O-O'))).toBe(
+      'Four Knights Game: Glek Variation',
+    );
+    expect(openingFromChessComUrl(url('Indian-Game-Knights-Variation-East-Indian-Defense-3.g3-g6-4.Bg2-Bg7-5.O-O-O-O'))).toBe(
+      'Indian Game: Knights Variation East Indian Defense',
+    );
+    expect(openingFromChessComUrl(url('Kings-Indian-Attack-Yugoslav-Variation-6.O-O'))).toBe(
+      'Kings Indian Attack: Yugoslav Variation',
+    );
+    expect(openingFromChessComUrl(url('Sicilian-Defense-Dragon-Variation-Yugoslav-Attack-9...O-O-O'))).toBe(
+      'Sicilian Defense: Dragon Variation Yugoslav Attack',
+    );
+  });
   it('maps families to pt-BR', () => {
     expect(openingFamily('Sicilian Defense: Najdorf Variation')).toBe('Defesa Siciliana');
     expect(openingFamily("Queen's Gambit Declined: Exchange")).toBe('Gambito da Dama Recusado');

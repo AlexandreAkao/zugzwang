@@ -60,13 +60,19 @@ export function detectColors(usernames: string[]): number {
   return changed;
 }
 
-/** Fill the `opening` field of games imported without one (e.g. games vs the bot). */
+/** Bare "O" words: castling left over in names from Chess.com URLs by older imports. */
+const CASTLING_DEBRIS = /(^|\s)O(\s|$)/;
+
+/**
+ * Fill the `opening` field of games imported without one (e.g. games vs the bot), and
+ * re-derive names that still carry castling debris ("Glek O O O").
+ */
 export function backfillOpenings(): number {
   let changed = 0;
   for (const g of listGames()) {
-    if (g.opening) continue;
+    if (g.opening && !CASTLING_DEBRIS.test(g.opening)) continue;
     const opening = openingOfPgn(g.pgn);
-    if (opening) {
+    if (opening && opening !== g.opening) {
       updateGame(g.id, { opening });
       changed++;
     }

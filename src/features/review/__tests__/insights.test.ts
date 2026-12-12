@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { StoredGame } from '../../../lib/games';
+import { getGame, saveGame, type StoredGame } from '../../../lib/games';
+import { backfillOpenings } from '../importGames';
 import { analyzePositions, buildGameReview, hashPgn, toIndexEntry } from '../analyze';
 import { computeInsights, resultFor, withOpening } from '../insights';
 import {
@@ -247,5 +248,20 @@ describe('store (mocked storage)', () => {
     expect(loadSettings()).toEqual({ depth: 18, movetimeMs: 500, multiPv: 3 });
     rememberUsername('Bob');
     expect(rememberUsername('bob').usernames).toEqual(['Bob']);
+  });
+});
+
+describe('backfillOpenings (mocked storage)', () => {
+  it('names games without an opening and repairs castling debris from old imports', () => {
+    const ecoUrl = 'https://www.chess.com/openings/Four-Knights-Game-Glek-Variation-4...Bc5-5.Bg2-O-O-6.O-O';
+    const base = { white: 'A', black: 'B', result: '*', playerColor: null, source: 'pgn' as const, playedAt: null };
+    const broken = saveGame({ ...base, pgn: `[ECOUrl "${ecoUrl}"]\n\n1. e4 e5 *`, opening: 'Four Knights Game: Glek Variation O O O' });
+    const missing = saveGame({ ...base, pgn: '1. e4 c5 *', opening: null });
+    const fine = saveGame({ ...base, pgn: '1. d4 d5 *', opening: 'Custom Name' });
+    expect(backfillOpenings()).toBe(2);
+    expect(getGame(broken.id)?.opening).toBe('Four Knights Game: Glek Variation');
+    expect(getGame(missing.id)?.opening).toBe('Defesa Siciliana');
+    expect(getGame(fine.id)?.opening).toBe('Custom Name');
+    expect(backfillOpenings()).toBe(0);
   });
 });

@@ -119,9 +119,19 @@ export function openingFromTags(headers: Record<string, string>): string | null 
 export function openingFromChessComUrl(url: string): string | null {
   const slug = url.split('/openings/')[1]?.split(/[?#]/)[0];
   if (!slug) return null;
-  const words = decodeURIComponent(slug)
-    .split('-')
-    .filter((w) => w && !/\d/.test(w) && !/^\.+$/.test(w));
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(slug);
+  } catch {
+    decoded = slug;
+  }
+  const tokens = decoded.split('-');
+  // Everything from the first move number ("6.Be3", "4...Bc5", "...O-O") on is the move suffix.
+  // Cutting there also drops castling, whose "O-O" splits into bare "O" tokens.
+  const movesAt = tokens.findIndex((w) => /^\d+\.|^\.\.\./.test(w));
+  const words = (movesAt >= 0 ? tokens.slice(0, movesAt) : tokens).filter(
+    (w) => w && !/\d/.test(w) && !/^\.+$/.test(w) && w !== 'O',
+  );
   if (words.length === 0) return null;
   const text = words.join(' ');
   const n = norm(text);
