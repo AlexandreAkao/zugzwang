@@ -105,22 +105,24 @@ export function loadReview(game: StoredGame): GameReview | null {
   const a = loadAnalysis(game.id);
   if (!a || a.pgnHash !== hashPgn(game.pgn)) return null;
   const key = cacheKey(game, a);
-  const hit = reviewCache.get(key);
-  if (hit) return hit;
-  try {
-    const review = buildGameReview(game.id, game.pgn, a.positions, a.settings, a.analyzedAt);
-    reviewCache.set(key, review);
-    // Keep the index in sync (e.g. after heuristics changed or index was lost), and
-    // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes.
-    const idx = loadIndex();
-    if (!idx[game.id] || idx[game.id].analyzedAt !== a.analyzedAt || hasLegacyExplanations(idx[game.id])) {
-      idx[game.id] = toIndexEntry(review);
-      saveIndex(idx);
+  let review = reviewCache.get(key);
+  if (!review) {
+    try {
+      review = buildGameReview(game.id, game.pgn, a.positions, a.settings, a.analyzedAt);
+    } catch {
+      return null;
     }
-    return review;
-  } catch {
-    return null;
+    reviewCache.set(key, review);
   }
+  // Keep the index in sync (e.g. after heuristics changed or index was lost), and
+  // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes.
+  const idx = loadIndex();
+  const current = idx[game.id];
+  if (!current || current.analyzedAt !== a.analyzedAt || hasLegacyExplanations(current)) {
+    idx[game.id] = toIndexEntry(review);
+    saveIndex(idx);
+  }
+  return review;
 }
 
 /** Index entry written before explanations became locale-independent reason codes. */

@@ -6,7 +6,10 @@ import type { Color } from './types.ts';
 /** "05/03/2024" (pt-BR) / "03/05/2024" (en), or '' when unknown/invalid. Accepts ISO and PGN ("2024.03.05") dates. */
 export function formatDate(iso: string | null | undefined, locale?: Locale): string {
   if (!iso) return '';
-  const t = Date.parse(iso.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3'));
+  const normalised = iso.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3');
+  // A bare date is a calendar day: read it as local midnight, not UTC (which would show the day before west of UTC).
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(normalised);
+  const t = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime() : Date.parse(normalised);
   if (Number.isNaN(t)) return '';
   return formatLocaleDate(t, { day: '2-digit', month: '2-digit', year: 'numeric' }, locale);
 }
