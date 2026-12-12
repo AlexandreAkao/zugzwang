@@ -1,0 +1,159 @@
+import type { EngineLine, Score } from '../../engine/types';
+
+export type Color = 'white' | 'black';
+export type ByColor<T> = { white: T; black: T };
+
+/** Move quality buckets (pt-BR labels live in `labels.ts`). */
+export type MoveClass = 'best' | 'excellent' | 'good' | 'inaccuracy' | 'mistake' | 'blunder';
+export const MOVE_CLASSES: MoveClass[] = ['best', 'excellent', 'good', 'inaccuracy', 'mistake', 'blunder'];
+/** Classes that count as an error for insights/drills. */
+export const ERROR_CLASSES: MoveClass[] = ['inaccuracy', 'mistake', 'blunder'];
+
+export type Phase = 'opening' | 'middlegame' | 'endgame';
+export const PHASES: Phase[] = ['opening', 'middlegame', 'endgame'];
+
+export type PieceKind = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
+
+/** Recurring mistake motifs detected by the explanation heuristics. */
+export type Motif =
+  | 'hanging_piece'
+  | 'material_loss'
+  | 'bad_trade'
+  | 'missed_mate'
+  | 'allowed_mate'
+  | 'lost_advantage'
+  | 'missed_tactic';
+
+export type TerminalKind = 'checkmate' | 'draw';
+
+/** Engine evaluation of one position of the game (stored, compact). */
+export interface PositionEval {
+  fen: string;
+  /** White's point of view. For a checkmate position the value is irrelevant (see `terminal`). */
+  score: Score;
+  depth: number;
+  bestMove: string | null;
+  /** MultiPV lines (pv truncated). */
+  lines: EngineLine[];
+  terminal?: TerminalKind;
+}
+
+export interface ReviewSettings {
+  /** Fixed search depth per position; used when `movetimeMs` is null. */
+  depth: number;
+  /** Fixed think time per position (ms). Takes precedence over depth when set. */
+  movetimeMs: number | null;
+  multiPv: number;
+}
+
+export const DEFAULT_SETTINGS: ReviewSettings = { depth: 14, movetimeMs: null, multiPv: 2 };
+
+/** Raw engine analysis cached per game in storage (`review:analysis:<gameId>`). */
+export interface StoredAnalysis {
+  version: 1;
+  gameId: string;
+  pgnHash: string;
+  analyzedAt: string;
+  settings: ReviewSettings;
+  positions: PositionEval[];
+}
+
+export interface MoveReview {
+  /** 1-based ply index into the game. */
+  ply: number;
+  moveNumber: number;
+  color: Color;
+  san: string;
+  uci: string;
+  piece: PieceKind;
+  captured?: PieceKind;
+  from: string;
+  to: string;
+  fenBefore: string;
+  fenAfter: string;
+  /** White POV. */
+  evalBefore: Score;
+  evalAfter: Score;
+  terminalAfter?: TerminalKind;
+  /** Win% (0..100) for the side that moved. */
+  winBefore: number;
+  winAfter: number;
+  winLoss: number;
+  accuracy: number;
+  classification: MoveClass;
+  /** Mover had mate in N before this move and lost it. */
+  missedMate: number | null;
+  /** After this move the opponent has mate in N. */
+  allowedMate: number | null;
+  bestMove: string | null;
+  bestSan: string | null;
+  bestLineSan: string[];
+  /** Engine's best reply line after the played move (SAN). */
+  replyLineSan: string[];
+  /** UCI moves from the pre-move MultiPV within ~2 win% of the best move. */
+  goodMoves: string[];
+  phase: Phase;
+  motifs: Motif[];
+  explanation: string[];
+}
+
+export interface GameReview {
+  gameId: string;
+  analyzedAt: string;
+  settings: ReviewSettings;
+  startFen: string;
+  positions: PositionEval[];
+  moves: MoveReview[];
+  accuracy: ByColor<number | null>;
+  counts: ByColor<Record<MoveClass, number>>;
+  /** Number of moves each side played per phase. */
+  phaseMoves: ByColor<Record<Phase, number>>;
+  /** Ply (1-based) where middlegame / endgame starts, null when never reached. */
+  phaseStart: { middlegame: number | null; endgame: number | null };
+}
+
+/** Compact per-move record kept in the review index for insights and drills. */
+export interface MistakeRecord {
+  ply: number;
+  moveNumber: number;
+  color: Color;
+  san: string;
+  uci: string;
+  piece: PieceKind;
+  classification: MoveClass;
+  phase: Phase;
+  motifs: Motif[];
+  winLoss: number;
+  winBefore: number;
+  winAfter: number;
+  fenBefore: string;
+  evalBefore: Score;
+  evalAfter: Score;
+  bestMove: string | null;
+  bestSan: string | null;
+  bestLineSan: string[];
+  goodMoves: string[];
+  missedMate: number | null;
+  allowedMate: number | null;
+  explanation: string[];
+}
+
+/** Per-game summary stored in `review:index` (fast insights without re-deriving). */
+export interface ReviewIndexEntry {
+  gameId: string;
+  analyzedAt: string;
+  plies: number;
+  accuracy: ByColor<number | null>;
+  counts: ByColor<Record<MoveClass, number>>;
+  phaseMoves: ByColor<Record<Phase, number>>;
+  /** Inaccuracies, mistakes and blunders of both colors. */
+  mistakes: MistakeRecord[];
+}
+
+export function emptyClassCounts(): Record<MoveClass, number> {
+  return { best: 0, excellent: 0, good: 0, inaccuracy: 0, mistake: 0, blunder: 0 };
+}
+
+export function emptyPhaseCounts(): Record<Phase, number> {
+  return { opening: 0, middlegame: 0, endgame: 0 };
+}

@@ -1,0 +1,251 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StoredGame } from '../../../lib/games';
+import { analyzePositions, buildGameReview, hashPgn, toIndexEntry } from '../analyze';
+import { computeInsights, resultFor, withOpening } from '../insights';
+import {
+  buildPuzzles,
+  checkDrillMove,
+  drillStats,
+  duePuzzles,
+  gradeDrill,
+  loadDrillStates,
+  recheckDrillMove,
+  recordDrillResult,
+} from '../drills';
+import { deleteReview, loadIndex, loadReview, loadSettings, rememberUsername, saveReview, saveSettings } from '../store';
+import { DEFAULT_SETTINGS, emptyClassCounts, emptyPhaseCounts, type MistakeRecord, type ReviewIndexEntry } from '../types';
+import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
+
+vi.mock('../../../lib/storage', async () => (await import('./testUtils')).memoryStorage());
+
+function game(id: string, over: Partial<StoredGame> = {}): StoredGame {
+  return {
+    id,
+    pgn: `pgn-${id}`,
+    white: 'me',
+    black: 'them',
+    result: '1-0',
+    playerColor: 'white',
+    source: 'pgn',
+    playedAt: null,
+    importedAt: '2024-01-01T00:00:00.000Z',
+    opening: null,
+    ...over,
+  };
+}
+
+function mistake(over: Partial<MistakeRecord>): MistakeRecord {
+  return {
+    ply: 21,
+    moveNumber: 11,
+    color: 'white',
+    san: 'Nf3',
+    uci: 'g1f3',
+    piece: 'n',
+    classification: 'blunder',
+    phase: 'middlegame',
+    motifs: ['hanging_piece'],
+    winLoss: 30,
+    winBefore: 55,
+    winAfter: 25,
+    fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    evalBefore: { type: 'cp', value: 20 },
+    evalAfter: { type: 'cp', value: -300 },
+    bestMove: 'e2e4',
+    bestSan: 'e4',
+    bestLineSan: ['e4', 'e5'],
+    goodMoves: ['e2e4', 'd2d4'],
+    missedMate: null,
+    allowedMate: null,
+    explanation: ['Deixou o cavalo pendurado em f3.'],
+    ...over,
+  };
+}
+
+function entry(gameId: string, acc: { white: number | null; black: number | null }, mistakes: MistakeRecord[]): ReviewIndexEntry {
+  const counts = { white: emptyClassCounts(), black: emptyClassCounts() };
+  for (const m of mistakes) counts[m.color][m.classification]++;
+  counts.white.best += 10;
+  counts.black.best += 10;
+  return {
+    gameId,
+    analyzedAt: '2024-01-02T00:00:00.000Z',
+    plies: 60,
+    accuracy: acc,
+    counts,
+    phaseMoves: {
+      white: { ...emptyPhaseCounts(), opening: 10, middlegame: 15, endgame: 5 },
+      black: { ...emptyPhaseCounts(), opening: 10, middlegame: 15, endgame: 5 },
+    },
+    mistakes,
+  };
+}
+
+const GAMES: StoredGame[] = [
+  game('a', { opening: 'Sicilian Defense: Najdorf Variation', playedAt: '2024-03-01T00:00:00.000Z', result: '0-1' }),
+  game('b', { opening: 'Sicilian Defense: Alapin', playedAt: '2024-03-03T00:00:00.000Z', playerColor: 'black', white: 'x', black: 'me', result: '0-1' }),
+  game('c', { opening: 'Italian Game', playedAt: '2024-03-02T00:00:00.000Z', result: '1/2-1/2' }),
+  game('d', { playerColor: null }),
+  game('e', { opening: 'French Defense' }), // not reviewed
+];
+
+const INDEX: Record<string, ReviewIndexEntry> = {
+  a: entry('a', { white: 60, black: 90 }, [
+    mistake({ ply: 21 }),
+    mistake({ ply: 25, classification: 'mistake', piece: 'q', motifs: ['material_loss'], winLoss: 12 }),
+    mistake({ ply: 30, color: 'black', classification: 'blunder', winLoss: 50 }), // opponent's: ignored
+  ]),
+  b: entry('b', { white: 95, black: 70 }, [
+    mistake({ ply: 22, color: 'black', piece: 'b', motifs: ['allowed_mate'], allowedMate: 2, winLoss: 45 }),
+    mistake({ ply: 8, color: 'black', classification: 'inaccuracy', phase: 'opening', piece: 'p', motifs: [], winLoss: 6 }),
+  ]),
+  c: entry('c', { white: 85, black: 80 }, [
+    mistake({ ply: 70, phase: 'endgame', classification: 'mistake', piece: 'k', motifs: ['lost_advantage'], winLoss: 11 }),
+  ]),
+  d: entry('d', { white: 50, black: 50 }, [mistake({})]),
+};
+
+describe('insights aggregation', () => {
+  it('counts only the user moves in reviewed games with a known color', () => {
+    const ins = computeInsights(GAMES, INDEX);
+    expect(ins.games).toBe(3);
+    expect(ins.gamesWithoutColor).toBe(1);
+    expect(ins.avgAccuracy).toBeCloseTo((60 + 70 + 85) / 3, 6);
+    expect(ins.counts.blunder).toBe(2);
+    expect(ins.counts.mistake).toBe(2);
+    expect(ins.counts.inaccuracy).toBe(1);
+    expect(ins.blundersPerGame).toBeCloseTo(2 / 3, 6);
+    expect(ins.moves).toBe(90);
+  });
+
+  it('groups by phase, opening (pt-BR family), piece and motif', () => {
+    const ins = computeInsights(GAMES, INDEX);
+    const mid = ins.byPhase.find((p) => p.phase === 'middlegame')!;
+    expect(mid).toMatchObject({ moves: 45, blunders: 2, mistakes: 1 });
+    expect(mid.seriousPer100).toBeCloseTo((3 / 45) * 100, 6);
+    expect(ins.byPhase.find((p) => p.phase === 'opening')).toMatchObject({ inaccuracies: 1 });
+    expect(ins.byPhase.find((p) => p.phase === 'endgame')).toMatchObject({ mistakes: 1 });
+
+    expect(ins.byOpening[0]).toMatchObject({ name: 'Defesa Siciliana', games: 2, blunders: 2, mistakes: 1, wins: 1, losses: 1 });
+    expect(ins.byOpening[0].avgAccuracy).toBeCloseTo(65, 6);
+    expect(ins.byOpening[1]).toMatchObject({ name: 'Abertura Italiana', games: 1, draws: 1 });
+
+    expect(ins.byPiece.map((p) => p.piece)).toEqual(['n', 'b', 'q', 'k', 'p']);
+    expect(ins.motifs[0]).toMatchObject({ motif: 'hanging_piece', count: 1 });
+    expect(ins.motifs.map((m) => m.motif).sort()).toEqual(['allowed_mate', 'hanging_piece', 'lost_advantage', 'material_loss']);
+  });
+
+  it('builds a chronological accuracy trend and the worst positions', () => {
+    const ins = computeInsights(GAMES, INDEX);
+    expect(ins.trend.map((t) => t.gameId)).toEqual(['a', 'c', 'b']);
+    expect(ins.trend[0]).toMatchObject({ accuracy: 60, opponent: 'them', result: 'loss' });
+    expect(ins.trend[2]).toMatchObject({ accuracy: 70, opponent: 'x', result: 'win' });
+    expect(ins.worst.map((w) => `${w.gameId}:${w.ply}`)).toEqual(['b:22', 'a:21', 'a:25', 'c:70']);
+    expect(ins.worst[0]).toMatchObject({ opponent: 'x', opening: 'Sicilian Defense: Alapin' });
+  });
+
+  it('phrases the top weakness', () => {
+    expect(computeInsights(GAMES, INDEX).topWeakness).toBe('Blunders no meio-jogo com a Defesa Siciliana');
+    expect(computeInsights([], {}).topWeakness).toBeNull();
+    const clean = { a: entry('a', { white: 99, black: 99 }, []) };
+    expect(computeInsights([GAMES[0]], clean).topWeakness).toBeNull();
+    expect(withOpening('Gambito da Dama')).toBe('com o Gambito da Dama');
+    expect(resultFor('1-0', 'black')).toBe('loss');
+  });
+});
+
+describe('drills', () => {
+  it('turns serious mistakes of the user into puzzles', () => {
+    const puzzles = buildPuzzles(GAMES, INDEX);
+    expect(puzzles.map((p) => p.id).sort()).toEqual(['a:21', 'a:25', 'b:22', 'c:70']);
+    const p = puzzles.find((x) => x.id === 'b:22')!;
+    expect(p).toMatchObject({ color: 'black', bestMove: 'e2e4', opponent: 'x', playedSan: 'Nf3' });
+  });
+
+  it('schedules with Leitner boxes', () => {
+    const now = new Date('2024-05-01T12:00:00.000Z');
+    const s1 = gradeDrill(undefined, true, now);
+    expect(s1).toMatchObject({ box: 1, attempts: 1, successes: 1, lastResult: 'pass', due: '2024-05-02T12:00:00.000Z' });
+    const s2 = gradeDrill(s1, true, now);
+    expect(s2.box).toBe(2);
+    expect(s2.due).toBe('2024-05-04T12:00:00.000Z');
+    const s3 = gradeDrill(s2, false, now);
+    expect(s3).toMatchObject({ box: 0, attempts: 3, successes: 2, lastResult: 'fail', due: now.toISOString() });
+    let s = s1;
+    for (let i = 0; i < 10; i++) s = gradeDrill(s, true, now);
+    expect(s.box).toBe(5);
+  });
+
+  it('lists due puzzles (failed first, then new by severity) and stats', () => {
+    const now = new Date('2024-05-01T12:00:00.000Z');
+    const puzzles = buildPuzzles(GAMES, INDEX);
+    const states = {
+      'a:21': gradeDrill(undefined, true, now), // due tomorrow
+      'c:70': gradeDrill(undefined, false, now), // failed, due now
+    };
+    const due = duePuzzles(puzzles, states, now);
+    expect(due.map((p) => p.id)).toEqual(['c:70', 'b:22', 'a:25']);
+    expect(drillStats(puzzles, states, now)).toEqual({ total: 4, due: 3, fresh: 2, mastered: 0 });
+    expect(duePuzzles(puzzles, states, new Date('2024-05-03T00:00:00.000Z')).map((p) => p.id)).toContain('a:21');
+  });
+
+  it('checks moves against stored lines and re-checks unknown moves with the engine', async () => {
+    const [p] = buildPuzzles(GAMES, INDEX).filter((x) => x.id === 'a:21');
+    expect(checkDrillMove(p, 'e2e4')).toBe('best');
+    expect(checkDrillMove(p, 'd2d4')).toBe('good');
+    expect(checkDrillMove(p, 'g1f3')).toBe('played');
+    expect(checkDrillMove(p, 'c2c4')).toBe('unknown');
+
+    const afterC4 = 'rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1';
+    const afterA4 = 'rnbqkbnr/pppppppp/8/8/P7/8/1PPPPPPP/RNBQKBNR b KQkq - 0 1';
+    const engine = fakeEngine({
+      [afterC4]: { score: { type: 'cp', value: 15 }, pv: ['e7e5'] },
+      [afterA4]: { score: { type: 'cp', value: -120 }, pv: ['e7e5'] },
+    });
+    expect((await recheckDrillMove(p, afterC4, engine)).accepted).toBe(true);
+    const bad = await recheckDrillMove(p, afterA4, engine);
+    expect(bad.accepted).toBe(false);
+    expect(bad.winLoss).toBeGreaterThan(2);
+  });
+
+  it('persists drill results', () => {
+    recordDrillResult('a:21', true, new Date('2024-05-01T00:00:00.000Z'));
+    expect(loadDrillStates()['a:21']).toMatchObject({ box: 1, successes: 1 });
+  });
+});
+
+describe('store (mocked storage)', () => {
+  const FENS = fensOf(SCHOLAR_SANS);
+  const table: Record<string, FakeEval> = { [FENS[5]]: { score: { type: 'cp', value: 0 }, pv: ['g7g6'] }, [FENS[6]]: { score: { type: 'mate', value: 1 }, pv: ['h5f7'] } };
+  const g = game('s', { pgn: SCHOLAR_PGN, playerColor: 'black', white: 'Alice', black: 'Bob' });
+
+  beforeEach(() => deleteReview('s'));
+
+  it('saves, reloads (cache) and deletes a review', async () => {
+    const positions = await analyzePositions(FENS, fakeEngine(table), DEFAULT_SETTINGS);
+    const analyzedAt = '2024-01-01T00:00:00.000Z';
+    const { review, stored } = saveReview(g, { version: 1, gameId: 's', pgnHash: hashPgn(g.pgn), analyzedAt, settings: DEFAULT_SETTINGS, positions });
+    expect(stored).toBe(true);
+    expect(loadIndex().s).toEqual(toIndexEntry(review));
+    const again = loadReview(g);
+    expect(again?.moves[5].classification).toBe('blunder');
+    // stale cache when the PGN changes
+    expect(loadReview({ ...g, pgn: `${g.pgn} ` })).toBeNull();
+    // puzzles from the stored index
+    expect(buildPuzzles([g], loadIndex()).map((p) => p.id)).toEqual(['s:6']);
+    deleteReview('s');
+    expect(loadReview(g)).toBeNull();
+    expect(loadIndex().s).toBeUndefined();
+    void buildGameReview;
+  });
+
+  it('validates settings and remembers usernames', () => {
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+    saveSettings({ depth: 99, movetimeMs: 10, multiPv: 9 });
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+    saveSettings({ depth: 18, movetimeMs: 500, multiPv: 3 });
+    expect(loadSettings()).toEqual({ depth: 18, movetimeMs: 500, multiPv: 3 });
+    rememberUsername('Bob');
+    expect(rememberUsername('bob').usernames).toEqual(['Bob']);
+  });
+});

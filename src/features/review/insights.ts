@@ -1,0 +1,299 @@
+import type { StoredGame } from '../../lib/games';
+import { PHASE_IN } from './labels';
+import { openingFamily } from './openings';
+import {
+  MOVE_CLASSES,
+  PHASES,
+  emptyClassCounts,
+  type Color,
+  type MistakeRecord,
+  type Motif,
+  type MoveClass,
+  type Phase,
+  type PieceKind,
+  type ReviewIndexEntry,
+} from './types';
+
+/**
+ * "Onde estou errando": aggregates the review index across games, counting only
+ * the user's own moves (games without a known `playerColor` are skipped).
+ * "Erros graves" = Erro + Blunder.
+ */
+
+export interface PhaseStat {
+  phase: Phase;
+  moves: number;
+  inaccuracies: number;
+  mistakes: number;
+  blunders: number;
+  /** Mistakes + blunders per 100 moves in this phase. */
+  seriousPer100: number | null;
+}
+
+export interface OpeningStat {
+  name: string;
+  games: number;
+  avgAccuracy: number | null;
+  inaccuracies: number;
+  mistakes: number;
+  blunders: number;
+  seriousPerGame: number;
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+export interface PieceStat {
+  piece: PieceKind;
+  inaccuracies: number;
+  mistakes: number;
+  blunders: number;
+}
+
+export interface MotifStat {
+  motif: Motif;
+  count: number;
+  games: number;
+}
+
+export interface TrendPoint {
+  gameId: string;
+  date: string;
+  accuracy: number;
+  opponent: string;
+  result: 'win' | 'draw' | 'loss' | 'unknown';
+}
+
+export interface WorstPosition extends MistakeRecord {
+  gameId: string;
+  opponent: string;
+  opening: string | null;
+  playedAt: string | null;
+}
+
+export interface Insights {
+  games: number;
+  gamesWithoutColor: number;
+  moves: number;
+  avgAccuracy: number | null;
+  counts: Record<MoveClass, number>;
+  blundersPerGame: number | null;
+  mistakesPerGame: number | null;
+  byPhase: PhaseStat[];
+  byOpening: OpeningStat[];
+  byPiece: PieceStat[];
+  motifs: MotifStat[];
+  trend: TrendPoint[];
+  worst: WorstPosition[];
+  topWeakness: string | null;
+}
+
+interface UserGame {
+  game: StoredGame;
+  entry: ReviewIndexEntry;
+  color: Color;
+  mistakes: MistakeRecord[];
+}
+
+function gameDate(g: StoredGame): string {
+  return g.playedAt ?? g.importedAt;
+}
+
+export function resultFor(result: string, color: Color): TrendPoint['result'] {
+  if (result === '1/2-1/2') return 'draw';
+  if (result === '1-0') return color === 'white' ? 'win' : 'loss';
+  if (result === '0-1') return color === 'black' ? 'win' : 'loss';
+  return 'unknown';
+}
+
+function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>): { list: UserGame[]; withoutColor: number } {
+  const list: UserGame[] = [];
+  let withoutColor = 0;
+  for (const game of games) {
+    const entry = index[game.id];
+    if (!entry) continue;
+    if (!game.playerColor) {
+      withoutColor++;
+      continue;
+    }
+    const color = game.playerColor;
+    list.push({ game, entry, color, mistakes: entry.mistakes.filter((m) => m.color === color) });
+  }
+  return { list, withoutColor };
+}
+
+const isSerious = (c: MoveClass) => c === 'mistake' || c === 'blunder';
+
+export function computeInsights(games: StoredGame[], index: Record<string, ReviewIndexEntry>, worstLimit = 12): Insights {
+  const { list, withoutColor } = userGames(games, index);
+  const counts = emptyClassCounts();
+  let moves = 0;
+  const accs: number[] = [];
+
+  const phase: Record<Phase, PhaseStat> = Object.fromEntries(
+    PHASES.map((p) => [p, { phase: p, moves: 0, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPer100: null }]),
+  ) as Record<Phase, PhaseStat>;
+  const openings = new Map<string, OpeningStat & { accSum: number; accN: number }>();
+  const pieces = new Map<PieceKind, PieceStat>();
+  const motifs = new Map<Motif, { count: number; games: Set<string> }>();
+  const worst: WorstPosition[] = [];
+
+  for (const ug of list) {
+    const { game, entry, color } = ug;
+    for (const c of MOVE_CLASSES) counts[c] += entry.counts[color]?.[c] ?? 0;
+    const userMoves = PHASES.reduce((s, p) => s + (entry.phaseMoves[color]?.[p] ?? 0), 0);
+    moves += userMoves;
+    const acc = entry.accuracy[color];
+    if (acc !== null && acc !== undefined) accs.push(acc);
+    for (const p of PHASES) phase[p].moves += entry.phaseMoves[color]?.[p] ?? 0;
+
+    const name = openingFamily(game.opening) ?? 'Abertura desconhecida';
+    let o = openings.get(name);
+    if (!o) {
+      o = { name, games: 0, avgAccuracy: null, inaccuracies: 0, mistakes: 0, blunders: 0, seriousPerGame: 0, wins: 0, draws: 0, losses: 0, accSum: 0, accN: 0 };
+      openings.set(name, o);
+    }
+    o.games++;
+    if (acc !== null && acc !== undefined) {
+      o.accSum += acc;
+      o.accN++;
+    }
+    const r = resultFor(game.result, color);
+    if (r === 'win') o.wins++;
+    else if (r === 'draw') o.draws++;
+    else if (r === 'loss') o.losses++;
+
+    for (const m of ug.mistakes) {
+      const ph = phase[m.phase];
+      let pc = pieces.get(m.piece);
+      if (!pc) {
+        pc = { piece: m.piece, inaccuracies: 0, mistakes: 0, blunders: 0 };
+        pieces.set(m.piece, pc);
+      }
+      if (m.classification === 'inaccuracy') {
+        ph.inaccuracies++;
+        o.inaccuracies++;
+        pc.inaccuracies++;
+      } else if (m.classification === 'mistake') {
+        ph.mistakes++;
+        o.mistakes++;
+        pc.mistakes++;
+      } else if (m.classification === 'blunder') {
+        ph.blunders++;
+        o.blunders++;
+        pc.blunders++;
+      }
+      for (const motif of m.motifs) {
+        let ms = motifs.get(motif);
+        if (!ms) {
+          ms = { count: 0, games: new Set() };
+          motifs.set(motif, ms);
+        }
+        ms.count++;
+        ms.games.add(game.id);
+      }
+      if (isSerious(m.classification) || m.allowedMate !== null || m.missedMate !== null) {
+        worst.push({
+          ...m,
+          gameId: game.id,
+          opponent: color === 'white' ? game.black : game.white,
+          opening: game.opening ?? null,
+          playedAt: game.playedAt,
+        });
+      }
+    }
+  }
+
+  for (const p of PHASES) {
+    const s = phase[p];
+    s.seriousPer100 = s.moves > 0 ? ((s.mistakes + s.blunders) / s.moves) * 100 : null;
+  }
+
+  const byOpening: OpeningStat[] = [...openings.values()]
+    .map(({ accSum, accN, ...o }) => ({
+      ...o,
+      avgAccuracy: accN > 0 ? accSum / accN : null,
+      seriousPerGame: (o.mistakes + o.blunders) / o.games,
+    }))
+    .sort((a, b) => b.mistakes + b.blunders - (a.mistakes + a.blunders) || b.games - a.games);
+
+  const byPiece = [...pieces.values()].sort(
+    (a, b) => b.blunders * 3 + b.mistakes * 2 + b.inaccuracies - (a.blunders * 3 + a.mistakes * 2 + a.inaccuracies),
+  );
+
+  const motifStats: MotifStat[] = [...motifs.entries()]
+    .map(([motif, v]) => ({ motif, count: v.count, games: v.games.size }))
+    .sort((a, b) => b.count - a.count);
+
+  const trend: TrendPoint[] = list
+    .filter((ug) => ug.entry.accuracy[ug.color] !== null && ug.entry.accuracy[ug.color] !== undefined)
+    .map((ug) => ({
+      gameId: ug.game.id,
+      date: gameDate(ug.game),
+      accuracy: ug.entry.accuracy[ug.color] as number,
+      opponent: ug.color === 'white' ? ug.game.black : ug.game.white,
+      result: resultFor(ug.game.result, ug.color),
+    }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  worst.sort((a, b) => b.winLoss - a.winLoss || (b.allowedMate !== null ? 1 : 0) - (a.allowedMate !== null ? 1 : 0));
+
+  const n = list.length;
+  const insights: Insights = {
+    games: n,
+    gamesWithoutColor: withoutColor,
+    moves,
+    avgAccuracy: accs.length ? accs.reduce((s, x) => s + x, 0) / accs.length : null,
+    counts,
+    blundersPerGame: n ? counts.blunder / n : null,
+    mistakesPerGame: n ? counts.mistake / n : null,
+    byPhase: PHASES.map((p) => phase[p]),
+    byOpening,
+    byPiece,
+    motifs: motifStats,
+    trend,
+    worst: worst.slice(0, worstLimit),
+    topWeakness: null,
+  };
+  insights.topWeakness = topWeaknessPhrase(insights, list);
+  return insights;
+}
+
+/** "com a Defesa Siciliana" / "com o Gambito da Dama". */
+export function withOpening(name: string): string {
+  const feminine = /^(Defesa|Abertura)\b/i.test(name);
+  return `com ${feminine ? 'a' : 'o'} ${name}`;
+}
+
+/**
+ * Short pt-BR phrase for the user's biggest weakness, e.g.
+ * "Blunders no meio-jogo com a Defesa Siciliana".
+ */
+function topWeaknessPhrase(ins: Insights, list: UserGame[]): string | null {
+  if (ins.games === 0) return null;
+  const kind: MoveClass | null = ins.counts.blunder > 0 ? 'blunder' : ins.counts.mistake > 0 ? 'mistake' : ins.counts.inaccuracy > 0 ? 'inaccuracy' : null;
+  if (!kind) return null;
+  const label = kind === 'blunder' ? 'Blunders' : kind === 'mistake' ? 'Erros' : 'Imprecisões';
+
+  // Phase with the most errors of that kind (ties → higher rate).
+  const byPhase = PHASES.map((p) => {
+    const n = list.reduce((s, ug) => s + ug.mistakes.filter((m) => m.phase === p && m.classification === kind).length, 0);
+    const movesIn = ins.byPhase.find((x) => x.phase === p)?.moves ?? 0;
+    return { p, n, rate: movesIn ? n / movesIn : 0 };
+  }).sort((a, b) => b.n - a.n || b.rate - a.rate);
+  const top = byPhase[0];
+  if (!top || top.n === 0) return null;
+
+  // Opening that concentrates those errors (≥ 2 and ≥ 40% of them).
+  const perOpening = new Map<string, number>();
+  for (const ug of list) {
+    const n = ug.mistakes.filter((m) => m.phase === top.p && m.classification === kind).length;
+    if (!n) continue;
+    const name = openingFamily(ug.game.opening);
+    if (!name) continue;
+    perOpening.set(name, (perOpening.get(name) ?? 0) + n);
+  }
+  const [bestOpening] = [...perOpening.entries()].sort((a, b) => b[1] - a[1]);
+  const opening = bestOpening && bestOpening[1] >= 2 && bestOpening[1] / top.n >= 0.4 ? bestOpening[0] : null;
+  return `${label} ${PHASE_IN[top.p]}${opening ? ` ${withOpening(opening)}` : ''}`;
+}
