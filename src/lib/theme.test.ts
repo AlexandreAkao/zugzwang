@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import indexHtml from '../../index.html?raw';
 import { setMediaQuery } from '../test/matchMedia.ts';
 import {
   detectThemeSetting,
@@ -67,5 +68,61 @@ describe('theme store', () => {
     render(createElement(Probe));
     act(() => setThemeSetting('light'));
     expect(screen.getByText('light · light')).toBeInTheDocument();
+  });
+});
+
+// index.html cannot import theme.ts (it runs before the bundle), so its copy of the resolution is run here.
+describe('index.html bootstrap script', () => {
+  function runBootstrap(): void {
+    const script = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)?.[1];
+    if (!script) throw new Error('inline script not found in index.html');
+    delete document.documentElement.dataset.theme;
+    new Function(script)();
+  }
+
+  function boot(raw: string | null, osDark: boolean): string | undefined {
+    setMediaQuery(PREFERS_DARK_QUERY, osDark);
+    localStorage.clear();
+    if (raw !== null) localStorage.setItem('zugzwang:settings:theme', raw);
+    runBootstrap();
+    return document.documentElement.dataset.theme;
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['"light"', true, 'light'],
+    ['"light"', false, 'light'],
+    ['"dark"', true, 'dark'],
+    ['"dark"', false, 'dark'],
+    ['"system"', true, 'dark'],
+    ['"system"', false, 'light'],
+    ['not json', true, 'dark'],
+    ['not json', false, 'light'],
+    ['"blue"', false, 'light'],
+    [null, true, 'dark'],
+    [null, false, 'light'],
+  ])('stored %s with OS dark=%s paints %s', (raw, osDark, expected) => {
+    expect(boot(raw, osDark)).toBe(expected);
+  });
+
+  it('follows the OS when storage cannot be read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+    expect(boot(null, false)).toBe('light');
+    expect(boot(null, true)).toBe('dark');
+  });
+
+  it('paints dark when the OS preference cannot be queried', () => {
+    const original = window.matchMedia;
+    try {
+      // @ts-expect-error simulates a browser without matchMedia
+      window.matchMedia = undefined;
+      runBootstrap();
+      expect(document.documentElement.dataset.theme).toBe('dark');
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
