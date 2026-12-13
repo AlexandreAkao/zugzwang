@@ -448,7 +448,7 @@ function MovePanel(props: {
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-semibold">{label}</span>
         <span
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-neutral-900"
           style={{ backgroundColor: color }}
           data-testid="move-class"
           title={l.classHelp[move.classification]}

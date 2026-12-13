@@ -363,8 +363,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
                               'mt-0.5 min-w-14 rounded px-1.5 py-0.5 text-center font-mono text-xs font-semibold',
                               l.score.type === 'mate' || Math.abs(l.score.value) >= 50
                                 ? l.score.value >= 0
-                                  ? 'bg-zinc-100 text-zinc-900'
-                                  : 'bg-zinc-950 text-zinc-100 ring-1 ring-zinc-700'
+                                  ? 'bg-neutral-100 text-neutral-900'
+                                  : 'bg-neutral-900 text-neutral-100 ring-1 ring-zinc-700'
                                 : 'bg-zinc-700 text-zinc-100',
                             )}
                             style={{ borderLeft: `3px solid ${LINE_COLORS[i] ?? LINE_COLORS[2]}` }}
@@ -386,7 +386,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           <Card title={m.moves}>
             {lastPly && lastClass && (
               <p
-                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-zinc-950"
+                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-neutral-900"
                 style={{ backgroundColor: CLASS_COLOR[lastClass.classification] }}
                 data-testid="move-class"
                 title={l.classHelp[lastClass.classification]}

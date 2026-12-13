@@ -301,7 +301,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
             {t.youPlayed}
             <span style={{ color: CLASS_COLOR[w.classification] }}>{moveLabel}</span>
           </span>
-          <span className="rounded px-1.5 py-0.5 text-xs font-semibold text-zinc-950" style={{ backgroundColor: CLASS_COLOR[w.classification] }}>
+          <span className="rounded px-1.5 py-0.5 text-xs font-semibold text-neutral-900" style={{ backgroundColor: CLASS_COLOR[w.classification] }}>
             {l.classLabel[w.classification]}
           </span>
         </div>
