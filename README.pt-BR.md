@@ -10,24 +10,25 @@ A interface está disponível em português do Brasil e em inglês. Use a chave 
 
 ## Funcionalidades
 
-- **Início**: painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
-- **Aberturas** (`/aberturas`): 10 cursos com 77 linhas.
+- **Início** (`/`): painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
+  - **Seus dados**: exporte um backup de tudo o que o app salvou (arquivo JSON), restaure-o neste ou em outro navegador, ou exporte todas as suas partidas (Revisão e Jogar) em um único arquivo `.pgn`.
+- **Aberturas** (`/openings`): 10 cursos com 77 linhas.
   - Com Brancas: Italiana, Espanhola, Gambito da Dama, Sistema Londres e um repertório 1.e4 contra todas as defesas.
   - Com Pretas: Siciliana Najdorf, Caro-Kann, Francesa, 1...e5 e Índia do Rei.
   - **Estudar**: percorre a árvore de lances com comentários; em cada ramificação do oponente você escolhe qual variante seguir.
   - **Treinar**: você joga o seu lado e o app joga o oponente. Antes de começar, você escolhe como o oponente vai responder: uma variante específica, algumas marcadas na árvore ou aleatório.
   - Lance fora do repertório: a peça volta, o app mostra o lance certo com a explicação e o Stockfish compara os dois.
   - Revisão espaçada por linha (Leitner) e fila "Para revisar hoje". Busca por nome ou código ECO.
-- **Táticas** (`/taticas`): 722 problemas do banco público do Lichess (CC0), de 800 a 2200 de rating, em 23 temas.
+- **Táticas** (`/tactics`): 722 problemas do banco público do Lichess (CC0), de 800 a 2200 de rating, em 23 temas.
   - Os temas aparecem no idioma escolhido: garfo, cravada, espeto, ataque descoberto, mates em 1, 2 e 3, e outros.
   - Filtros por tema e por dificuldade (automática, fácil, média ou difícil).
   - Botões de dica e de ver solução. Um rating próprio sobe e desce conforme os acertos, com sequência de acertos e aproveitamento por tema.
-- **Jogar** (`/jogar`): partidas contra o Stockfish em 8 níveis, de iniciante ao máximo.
+- **Jogar** (`/play`): partidas contra o Stockfish em 8 níveis, de iniciante ao máximo.
   - Você escolhe a cor (brancas, pretas ou aleatória).
   - Dá para voltar lance e desistir.
   - O app detecta xeque-mate, afogamento e empates.
   - Toda partida terminada é salva e pode ser revisada.
-- **Análise** (`/analise`): tabuleiro livre com o Stockfish.
+- **Análise** (`/analysis`): tabuleiro livre com o Stockfish.
   - Barra de avaliação e as 3 melhores linhas (MultiPV), com setas e notação SAN.
   - Mostra a profundidade da busca.
   - Lista de lances com navegação pelas setas ← → do teclado.
@@ -35,11 +36,13 @@ A interface está disponível em português do Brasil e em inglês. Use a chave 
   - Aceita os parâmetros `?fen=` e `?pgn=` na URL.
   - Cada lance que você joga recebe a mesma classificação da revisão (ícone na lista de lances e no tabuleiro) assim que o Stockfish analisa as duas posições até a profundidade 12. Lances teóricos e forçados aparecem na hora.
   - **Classificar lances** faz uma passada rápida (profundidade 12) por uma partida carregada, com progresso e cancelamento. **Revisar partida completa** salva a linha em Minhas partidas e abre a revisão.
-- **Revisão** (`/revisao`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
+- **Revisão** (`/review`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
   - Cada lance recebe uma classificação no estilo do chess.com: Teórico, Brilhante (sacrifício correto), Ótimo (o único lance bom), Melhor, Excelente, Bom, Imprecisão, Erro, Perdeu (não aproveitou a chance), Blunder ou Forçado. Os limites estão documentados em `src/features/review/moveClass.ts`.
   - Ícones na lista de lances, no tabuleiro e no gráfico de avaliação, tabela-resumo por lado e legenda, além de precisão por lado, melhor linha e explicação. Revisões salvas por versões antigas ganham as novas classificações sem reanálise.
-  - **Onde estou errando**: erros por fase do jogo, abertura, peça e padrão, evolução da precisão e as piores posições.
+  - **Onde estou errando**: erros por fase do jogo, abertura, peça e padrão, evolução da precisão e as piores posições. Cada abertura leva ao curso correspondente, e os padrões recorrentes (peça pendurada, tática perdida, mate perdido ou permitido) levam a problemas de tática desse tema (`/tactics?theme=hangingPiece`).
   - **Treinar meus erros**: seus erros viram exercícios de "encontre o melhor lance", com revisão espaçada.
+
+As páginas dos cursos ficam em `/openings/<curso>` (por exemplo `/openings/italian/study` e `/openings/italian/train`), e uma partida revisada em `/review/game/<id>`. Links de versões antigas, com caminhos em português (`/aberturas/italiana/treinar`, `/taticas`, `/revisao/partida/…`), continuam funcionando: eles redirecionam para as URLs atuais.
 
 ## Como rodar
 

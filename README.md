@@ -11,7 +11,8 @@ The interface is available in English and Brazilian Portuguese. Use the **PT | E
 ## Features
 
 - **Home** (`/`): your progress in openings, tactics and game reviews, plus your recent games.
-- **Openings** (`/aberturas`): 10 courses with 77 lines, each 8 to 16 plies deep.
+  - **Your data**: export a backup of everything the app saved (a JSON file), restore it in this or another browser, or export all your games (Review and Play) as one `.pgn` file.
+- **Openings** (`/openings`): 10 courses with 77 lines, each 8 to 16 plies deep.
   - As White: Italian, Ruy Lopez, Queen's Gambit, London System and a 1.e4 repertoire against every defense.
   - As Black: Sicilian Najdorf, Caro-Kann, French, 1...e5 and King's Indian.
   - **Study** walks through the move tree with comments on plans, ideas and traps. At each opponent branch you pick which named variation to follow.
@@ -19,30 +20,32 @@ The interface is available in English and Brazilian Portuguese. Use the **PT | E
   - When you leave the repertoire, the app says so, puts the piece back and shows the correct move with its explanation. Stockfish compares your move with the book move.
   - Each completed line goes into a spaced-repetition schedule (Leitner, reviews after 1, 3, 7, 14 and 30 days), and a "due today" queue collects the lines to review.
   - Search by name or ECO code.
-- **Tactics** (`/taticas`): 722 puzzles from the public Lichess database (CC0), rated 800 to 2200, across 23 themes such as fork, pin, skewer, discovered attack, and mate in 1, 2 and 3.
+- **Tactics** (`/tactics`): 722 puzzles from the public Lichess database (CC0), rated 800 to 2200, across 23 themes such as fork, pin, skewer, discovered attack, and mate in 1, 2 and 3.
   - Filter by theme and by difficulty (automatic, easy, medium or hard).
   - Hint and show-solution buttons.
   - Your own puzzle rating goes up and down with your results, and the app tracks your streak and your accuracy per theme.
-- **Play** (`/jogar`): games against Stockfish at 8 levels, from beginner to full strength.
+- **Play** (`/play`): games against Stockfish at 8 levels, from beginner to full strength.
   - Choose your color (white, black or random).
   - Take back moves or resign.
   - Detects checkmate, stalemate and draws.
   - Finished games are saved, and one click opens the review.
-- **Analysis** (`/analise`): a free board with live Stockfish analysis.
+- **Analysis** (`/analysis`): a free board with live Stockfish analysis.
   - Eval bar and the top 3 lines (MultiPV), with arrows and the lines in SAN.
   - Shows the search depth.
   - Move list you can step through with the ← → keys. Press F to flip the board.
   - Load a FEN or PGN, or pass `?fen=` or `?pgn=` in the URL.
   - Each move you play gets the same classification as the game review (icon in the move list and on the board) once Stockfish has searched both positions to depth 12. Book and forced moves show up right away.
   - **Classify moves** runs a quick depth-12 pass over a loaded game, with progress and cancel. **Full game review** saves the line to My games and opens its review.
-- **Review** (`/revisao`): find out what you get wrong, and in which positions.
+- **Review** (`/review`): find out what you get wrong, and in which positions.
   - Import games by pasting PGN, opening a `.pgn` file, or entering a Lichess or Chess.com username. The app detects which color you played.
   - Stockfish analyzes every move and classifies it chess.com style: Book, Brilliant (a sound sacrifice), Great (the only good move), Best, Excellent, Good, Inaccuracy, Mistake, Miss (failed to punish), Blunder or Forced. Best through Blunder use Lichess-style thresholds on the drop in winning chances; the thresholds of the other classes are documented in `src/features/review/moveClass.ts`. Accuracy per side uses the Lichess formula.
   - Each class has an icon in the move list, on the board and on the eval graph, plus a per-side summary table and a legend. Classes are derived from the cached evaluations, so older reviews get them without re-analysis.
   - The game view shows arrows for the move you played and the best move, an eval bar, a clickable eval graph, the best line for each mistake and a short explanation (hung a piece, missed a mate, allowed a mate, threw away the advantage, and so on).
-  - **Where am I going wrong** breaks your mistakes down by game phase, opening, piece moved and recurring pattern. It also shows your accuracy trend and your worst positions, with links to the move in the game and to the analysis board.
+  - **Where am I going wrong** breaks your mistakes down by game phase, opening, piece moved and recurring pattern. It also shows your accuracy trend and your worst positions, with links to the move in the game and to the analysis board. Each opening links to the matching course, and recurring patterns (hanging pieces, missed tactics, missed or allowed mates) link to tactics puzzles on that theme (`/tactics?theme=hangingPiece`).
   - **Train my mistakes** turns your own mistakes and blunders into "find the best move" puzzles, with spaced repetition.
   - Reviews are cached, so reopening a game is instant.
+
+Course pages live at `/openings/<course>` (for example `/openings/italian/study` and `/openings/italian/train`), and a reviewed game at `/review/game/<id>`. Links from older versions with Portuguese paths (`/aberturas/italiana/treinar`, `/taticas`, `/revisao/partida/…`) still work: they redirect to the current URLs.
 
 ## Getting started
 
