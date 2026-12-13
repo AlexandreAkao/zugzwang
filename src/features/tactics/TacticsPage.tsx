@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
@@ -8,10 +8,11 @@ import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.t
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
 import { tacticsMessages } from './messages.ts';
-import { FILTER_THEMES, themeLabel } from './themes.ts';
+import { FILTER_THEMES, THEME_PARAM, themeLabel } from './themes.ts';
 import {
   DIFFICULTIES,
   applyUci,
+  initialFilters,
   isCorrectMove,
   loadStats,
   pickPuzzle,
@@ -72,12 +73,11 @@ function solutionText(p: Puzzle): string {
   return formatSanLine(start, pvToSan(start, p.moves.slice(1)).map((san) => displaySan(san)));
 }
 
-const DEFAULT_FILTERS: PuzzleFilters = { theme: 'all', difficulty: 'auto' };
-
 export default function TacticsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [init] = useState(() => {
     const stats = loadStats();
-    const filters = { ...DEFAULT_FILTERS, ...loadJSON<Partial<PuzzleFilters>>(FILTERS_KEY, {}) };
+    const filters = initialFilters(loadJSON<Partial<PuzzleFilters>>(FILTERS_KEY, {}), searchParams.get(THEME_PARAM));
     return { stats, filters, run: newRun(pickPuzzle(PUZZLES, filters, stats)) };
   });
   const [stats, setStats] = useState<TacticsStats>(init.stats);
@@ -160,6 +160,17 @@ export default function TacticsPage() {
     setFilters(f);
     saveJSON(FILTERS_KEY, f);
     nextPuzzle(f);
+    // The saved filters take over from a theme that came in through the URL.
+    if (searchParams.has(THEME_PARAM)) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete(THEME_PARAM);
+          return next;
+        },
+        { replace: true },
+      );
+    }
   }
 
   const themeCounts = useMemo(() => {

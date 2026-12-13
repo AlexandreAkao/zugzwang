@@ -4,6 +4,7 @@ import { Board, type BoardArrow } from '../../components/Board.tsx';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
+import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
 import { isMistakeMove } from './analyze.ts';
@@ -16,6 +17,7 @@ import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
 import { MOVE_CLASSES, type GameReview, type MoveClass, type MoveReview, type ReviewSettings } from './types.ts';
+import { themeForMistake } from './training.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
 import { fig, figLine, fixed, formatDate, percent, playerName } from './format.ts';
 import { ClassIcon, ClassLegend, LinkButton, ResultBadge } from './ui.tsx';
@@ -247,6 +249,7 @@ function GameReview({ game }: { game: StoredGame }) {
             showBefore={showBefore}
             onToggleBefore={() => setShowBefore((v) => !v)}
             analyzing={runner.status === 'running'}
+            playerColor={game.playerColor}
           />
           <MoveList parsed={parsed} review={review} ply={ply} onSelect={setPly} />
         </div>
@@ -402,6 +405,8 @@ function MovePanel(props: {
   showBefore: boolean;
   onToggleBefore: () => void;
   analyzing: boolean;
+  /** Side the user played (null: unknown); the "train this theme" link shows on the user's own mistakes. */
+  playerColor: StoredGame['playerColor'];
 }) {
   const t = useMessages(GAME);
   const c = useMessages(COMMON);
@@ -431,6 +436,7 @@ function MovePanel(props: {
   const label = `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${fig(move.san)}`;
   const color = CLASS_COLOR[move.classification];
   const bad = isMistakeMove(move);
+  const theme = bad && (props.playerColor === null || props.playerColor === move.color) ? themeForMistake(move) : null;
   return (
     <Card
       title={t.move}
@@ -494,6 +500,7 @@ function MovePanel(props: {
           </Button>
         )}
         <LinkButton to={`/analise?fen=${encodeURIComponent(move.fenBefore)}`}>{c.analyzeOnBoard}</LinkButton>
+        {theme && <LinkButton to={tacticsThemeUrl(theme)}>{t.trainTheme(themeLabel(theme, locale))}</LinkButton>}
       </div>
     </Card>
   );
