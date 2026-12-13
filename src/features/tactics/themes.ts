@@ -99,8 +99,8 @@ export function themeLabel(theme: string, locale?: Locale): string {
   return label ? tx(label, locale) : theme;
 }
 
-/** URL search parameter that preselects the theme filter: `/taticas?tema=fork`. */
-export const THEME_PARAM = 'tema';
+/** URL search parameter that preselects the theme filter: `/taticas?theme=fork`. */
+export const THEME_PARAM = 'theme';
 
 /** Is `theme` one of the themes offered in the trainer filter? */
 export function isFilterTheme(theme: string): boolean {
@@ -108,7 +108,7 @@ export function isFilterTheme(theme: string): boolean {
 }
 
 /**
- * Theme filter requested by the `?tema=` URL parameter: the theme itself when
+ * Theme filter requested by the `?theme=` URL parameter: the theme itself when
  * it is offered in the filter, `'all'` for any other value, and `null` when
  * the parameter is absent (keep the saved filter).
  */

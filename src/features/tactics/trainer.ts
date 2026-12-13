@@ -47,7 +47,7 @@ export const DEFAULT_FILTERS: PuzzleFilters = { theme: 'all', difficulty: 'auto'
 
 /**
  * Filters to start with: the saved ones, with the theme replaced by the
- * `?tema=` URL parameter when present (an unknown theme falls back to 'all').
+ * `?theme=` URL parameter when present (an unknown theme falls back to 'all').
  * A theme coming from the URL is not saved until the user changes a filter.
  */
 export function initialFilters(saved: Partial<PuzzleFilters> | null, themeParam: string | null): PuzzleFilters {
