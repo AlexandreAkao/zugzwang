@@ -1,5 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { ConfirmHost } from '../../components/ui/index.ts';
 import { setLocale } from '../../i18n/index.ts';
 import { parseBackup } from '../../lib/backup.ts';
 import { saveGame } from '../../lib/games.ts';
@@ -17,6 +19,15 @@ function file(text: string) {
 
 function choose(text: string) {
   fireEvent.change(screen.getByTestId('backup-file'), { target: { files: [file(text)] } });
+}
+
+function renderSection(props: ComponentProps<typeof DataSection>) {
+  return render(
+    <>
+      <DataSection {...props} />
+      <ConfirmHost />
+    </>,
+  );
 }
 
 beforeEach(() => {
@@ -54,35 +65,35 @@ describe('DataSection', () => {
 
   it('imports a backup after confirmation, then reloads', async () => {
     const onImported = vi.fn();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    render(<DataSection gameCount={1} onImported={onImported} />);
+    renderSection({ gameCount: 1, onImported });
     choose(JSON.stringify({ app: 'zugzwang', version: 1, exportedAt: '2026-12-12T15:30:00.000Z', data: { 'zugzwang:games': '[]' } }));
+    const dialog = await screen.findByRole('dialog', { name: 'Importar backup' });
+    expect(dialog).toHaveTextContent(/Substituir todos os dados do Zugzwang .*\(0 partidas\)\?/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Substituir' }));
     await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0][0]).toMatch(/^Substituir todos os dados do Zugzwang .* \(0 partidas\)\?/);
     expect(localStorage.getItem('zugzwang:games')).toBe('[]');
   });
 
   it('keeps the data when the user cancels', async () => {
     const onImported = vi.fn();
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    render(<DataSection gameCount={1} onImported={onImported} />);
+    renderSection({ gameCount: 1, onImported });
     const before = localStorage.getItem('zugzwang:games');
     choose(JSON.stringify({ app: 'zugzwang', version: 1, exportedAt: '', data: {} }));
-    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onImported).not.toHaveBeenCalled();
     expect(localStorage.getItem('zugzwang:games')).toBe(before);
   });
 
-  it('explains why a file is rejected, in the current language', async () => {
-    const confirm = vi.spyOn(window, 'confirm');
-    render(<DataSection gameCount={1} onImported={() => {}} />);
+  it('explains why a file is rejected, in the current language, without asking', async () => {
+    renderSection({ gameCount: 1, onImported: () => {} });
     choose('{"app":"something-else","version":1,"data":{}}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Este arquivo não é um backup do Zugzwang.');
 
     act(() => setLocale('en'));
     choose('definitely not json');
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('This file is not a valid backup: its content is not JSON.'));
-    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: 'Import backup' })).toBeInTheDocument();
   });
 });

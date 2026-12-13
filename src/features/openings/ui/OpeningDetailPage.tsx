@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { paths } from '../../../lib/paths.ts';
 import { Board } from '../../../components/Board.tsx';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
+import { requestConfirm } from '../../../components/ui/index.ts';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
@@ -34,8 +35,14 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
   const variations = getVariationTree(opening);
   const linesById = new Map(getLines(opening).map((l) => [l.id, l]));
 
-  function reset() {
-    if (window.confirm(m.confirmReset(name))) resetLines([...linesById.keys()]);
+  async function reset() {
+    const ok = await requestConfirm({
+      title: m.resetProgress,
+      description: m.confirmReset(name),
+      confirmLabel: m.resetProgress,
+      tone: 'danger',
+    });
+    if (ok) resetLines([...linesById.keys()]);
   }
 
   return (

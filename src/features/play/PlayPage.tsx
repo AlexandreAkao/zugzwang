@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Board, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { requestConfirm } from '../../components/ui/index.ts';
 import { getEngine } from '../../engine/index.ts';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -169,6 +170,8 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const locale = useLocale();
   const m = useMessages(playMessages);
   const [engineError, setEngineError] = useState<string | null>(null);
+  /** A confirmation is open. Unlike the browser's native prompt it doesn't block, so the bot is held until it's answered. */
+  const [confirming, setConfirming] = useState(false);
   const chess = useMemo(() => replay(game.moves), [game.moves]);
   const fen = chess.fen();
   const level = getLevel(game.levelId);
@@ -219,7 +222,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   // Bot's move.
   const movesKey = game.moves.join(' ');
   useEffect(() => {
-    if (!botTurn) return;
+    if (!botTurn || confirming) return;
     let cancelled = false;
     const engine = getEngine();
     const startedAt = Date.now();
@@ -247,7 +250,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     };
     // commit/game are captured for this exact position (movesKey).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botTurn, movesKey]);
+  }, [botTurn, movesKey, confirming]);
 
   function onMove(move: BoardMove): boolean {
     if (finished || !playerTurn) return false;
@@ -260,13 +263,25 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     onChange({ ...game, moves: game.moves.slice(0, game.moves.length - undo) });
   }
 
-  function resign() {
-    if (finished || !window.confirm(m.confirmResign)) return;
+  async function ask(options: Parameters<typeof requestConfirm>[0]): Promise<boolean> {
+    setConfirming(true);
+    const ok = await requestConfirm(options);
+    setConfirming(false);
+    return ok;
+  }
+
+  async function resign() {
+    if (finished) return;
+    const ok = await ask({ title: m.resign, description: m.confirmResign, confirmLabel: m.resign, tone: 'danger' });
+    if (!ok) return;
     finish(game, resignOutcome(game.playerColor), true);
   }
 
-  function newGame() {
-    if (!finished && game.moves.length > 0 && !window.confirm(m.confirmAbandon)) return;
+  async function newGame() {
+    if (!finished && game.moves.length > 0) {
+      const ok = await ask({ title: m.newGame, description: m.confirmAbandon, confirmLabel: m.newGame, tone: 'danger' });
+      if (!ok) return;
+    }
     onNewGame();
   }
 

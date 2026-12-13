@@ -1,5 +1,5 @@
 /**
- * Confirmation store: `requestConfirm` replaces `window.confirm`, and `ConfirmHost` renders the
+ * Confirmation store: `requestConfirm` replaces the browser's native prompt, and `ConfirmHost` renders the
  * pending request. One request at a time; a replaced or dismissed one resolves `false`.
  */
 import { useSyncExternalStore } from 'react';

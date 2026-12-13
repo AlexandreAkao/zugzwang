@@ -70,6 +70,7 @@ export const homeMessages = defineMessages({
       confirmImport: (games: number, date: string) =>
         `Substituir todos os dados do Zugzwang neste navegador pelo backup${date ? ` de ${date}` : ''} ` +
         `(${games} ${games === 1 ? 'partida' : 'partidas'})? Os dados atuais serão apagados.`,
+      confirmReplace: 'Substituir',
       importing: 'Importando…',
       errors: {
         invalid_json: 'Este arquivo não é um backup válido: o conteúdo não é JSON.',
@@ -149,6 +150,7 @@ export const homeMessages = defineMessages({
       confirmImport: (games, date) =>
         `Replace all Zugzwang data in this browser with the backup${date ? ` from ${date}` : ''} ` +
         `(${games} ${games === 1 ? 'game' : 'games'})? Your current data will be erased.`,
+      confirmReplace: 'Replace',
       importing: 'Importing…',
       errors: {
         invalid_json: 'This file is not a valid backup: its content is not JSON.',

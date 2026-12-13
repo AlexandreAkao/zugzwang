@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, PageHeader } from '../../components/ui.tsx';
+import { requestConfirm } from '../../components/ui/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
@@ -183,8 +184,14 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
           className="ml-1"
           aria-label={t.deleteGame}
           title={t.deleteGame}
-          onClick={() => {
-            if (!window.confirm(t.confirmDelete)) return;
+          onClick={async () => {
+            const ok = await requestConfirm({
+              title: t.deleteGame,
+              description: t.confirmDelete,
+              confirmLabel: t.deleteGame,
+              tone: 'danger',
+            });
+            if (!ok) return;
             deleteReview(game.id);
             deleteGame(game.id);
             onChange();

@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Button, Card } from '../../components/ui.tsx';
+import { requestConfirm } from '../../components/ui/index.ts';
 import { formatDate, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { backupFileName, createBackup, gamesPgnFileName, importBackup, serializeBackup } from '../../lib/backup.ts';
@@ -58,11 +59,16 @@ export function DataSection({ gameCount, onImported = reloadPage }: { gameCount:
       setStatus({ tone: 'error', text: m.errors.read });
       return;
     }
-    const outcome = importBackup(text, (summary) => {
+    const outcome = await importBackup(text, (summary) => {
       const date = summary.exportedAt
         ? formatDate(summary.exportedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }, locale)
         : '';
-      return window.confirm(m.confirmImport(summary.games, date));
+      return requestConfirm({
+        title: m.importBackup,
+        description: m.confirmImport(summary.games, date),
+        confirmLabel: m.confirmReplace,
+        tone: 'danger',
+      });
     });
     setBusy(false);
     if (outcome.status === 'imported') onImported();

@@ -119,7 +119,7 @@ describe('runMigrations', () => {
     expect(getRaw('openings:selection:italiana')).toEqual({ mode: 'random' });
   });
 
-  it('upgrades an old backup after it is imported (the reload runs the migration)', () => {
+  it('upgrades an old backup after it is imported (the reload runs the migration)', async () => {
     seedOldData();
     const oldBackup = serializeBackup(createBackup(localStorage));
     // A browser that already runs the new version, with its own data.
@@ -127,7 +127,7 @@ describe('runMigrations', () => {
     setRaw(DATA_VERSION_KEY, DATA_VERSION);
     setRaw('openings:progress', { 'sicilian:e4 c5': P(1, '2026-12-14') });
 
-    expect(importBackup(oldBackup, () => true, localStorage).status).toBe('imported');
+    expect((await importBackup(oldBackup, () => true, localStorage)).status).toBe('imported');
     // The old file has no data version, so the migration runs again on reload.
     expect(getRaw(DATA_VERSION_KEY)).toBeNull();
     expect(runMigrations(localStorage)).toEqual([1]);

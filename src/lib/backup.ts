@@ -172,18 +172,19 @@ export type ImportOutcome =
 
 /**
  * Full import flow: validate `text`, ask `confirm` (with a summary of the
- * backup) before overwriting anything, then restore. Nothing is written when
+ * backup) before overwriting anything, then restore. `confirm` may answer
+ * asynchronously (e.g. from a dialog) and is awaited. Nothing is written when
  * the file is rejected or the user cancels.
  */
-export function importBackup(
+export async function importBackup(
   text: string,
-  confirm: (summary: BackupSummary) => boolean,
+  confirm: (summary: BackupSummary) => boolean | Promise<boolean>,
   storage: BackupStorage = defaultStorage(),
-): ImportOutcome {
+): Promise<ImportOutcome> {
   const parsed = parseBackup(text);
   if (!parsed.ok) return { status: 'error', error: parsed.error };
   const summary = summarizeBackup(parsed.backup);
-  if (!confirm(summary)) return { status: 'cancelled' };
+  if (!(await confirm(summary))) return { status: 'cancelled' };
   try {
     restoreBackup(parsed.backup, storage);
   } catch {
