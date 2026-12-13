@@ -1,0 +1,35 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { Card } from '../Card.tsx';
+import { PageHeader } from '../PageHeader.tsx';
+
+afterEach(cleanup);
+
+describe('Card', () => {
+  it('renders title, description, actions and children', () => {
+    render(
+      <Card title="Treino" description="Hoje" actions={<button>Ação</button>}>
+        corpo
+      </Card>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Treino' })).toBeInTheDocument();
+    expect(screen.getByText('Hoje')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ação' })).toBeInTheDocument();
+    expect(screen.getByText('corpo')).toBeInTheDocument();
+  });
+  it('inset variant has no border', () => {
+    const { container } = render(<Card variant="inset">x</Card>);
+    expect(container.firstElementChild!.className).not.toMatch(/\bborder\b/);
+    expect(container.firstElementChild!.className).toContain('bg-surface-2');
+  });
+  it('PageHeader renders the back link when backTo is given', () => {
+    render(
+      <MemoryRouter>
+        <PageHeader title="Caro-Kann" backTo="/openings" backLabel="Todas as aberturas" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: 'Todas as aberturas' })).toHaveAttribute('href', '/openings');
+    expect(screen.getByRole('heading', { level: 1, name: 'Caro-Kann' })).toBeInTheDocument();
+  });
+});
