@@ -23,7 +23,7 @@ describe('theme URL parameter', () => {
   });
 
   it('builds the trainer link', () => {
-    expect(tacticsThemeUrl('hangingPiece')).toBe('/taticas?theme=hangingPiece');
+    expect(tacticsThemeUrl('hangingPiece')).toBe('/tactics?theme=hangingPiece');
   });
 });
 

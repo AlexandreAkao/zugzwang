@@ -1,4 +1,5 @@
 import { tx, type Locale, type LocalizedText } from '../../i18n/index.ts';
+import { QUERY, paths } from '../../lib/paths.ts';
 
 /** pt-BR and English names for Lichess puzzle themes (English follows Lichess). */
 export const THEME_LABELS: Record<string, LocalizedText> = {
@@ -99,8 +100,8 @@ export function themeLabel(theme: string, locale?: Locale): string {
   return label ? tx(label, locale) : theme;
 }
 
-/** URL search parameter that preselects the theme filter: `/taticas?theme=fork`. */
-export const THEME_PARAM = 'theme';
+/** URL search parameter that preselects the theme filter: `/tactics?theme=fork`. */
+export const THEME_PARAM = QUERY.theme;
 
 /** Is `theme` one of the themes offered in the trainer filter? */
 export function isFilterTheme(theme: string): boolean {
@@ -120,5 +121,5 @@ export function themeFromParam(value: string | null | undefined): string | null 
 
 /** Link to the tactics trainer with `theme` preselected. */
 export function tacticsThemeUrl(theme: string): string {
-  return `/taticas?${THEME_PARAM}=${encodeURIComponent(theme)}`;
+  return paths.tactics(theme);
 }

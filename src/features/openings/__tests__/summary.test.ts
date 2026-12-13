@@ -50,8 +50,8 @@ describe('getOpeningsSummary', () => {
     recordLineResult(a.id, 0);
     resetLines([a.id]);
     expect(loadProgress()[a.id]).toBeUndefined();
-    expect(loadSelection('espanhola')).toBeNull();
-    saveSelection('espanhola', { mode: 'variation', key: 'e4 e5 Nf3 Nc6 Bb5 a6' });
-    expect(loadSelection('espanhola')).toEqual({ mode: 'variation', key: 'e4 e5 Nf3 Nc6 Bb5 a6' });
+    expect(loadSelection('ruy-lopez')).toBeNull();
+    saveSelection('ruy-lopez', { mode: 'variation', key: 'e4 e5 Nf3 Nc6 Bb5 a6' });
+    expect(loadSelection('ruy-lopez')).toEqual({ mode: 'variation', key: 'e4 e5 Nf3 Nc6 Bb5 a6' });
   });
 });

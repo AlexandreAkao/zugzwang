@@ -4,6 +4,7 @@ import { Button, Card, PageHeader } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { formatDate, percent, playerName } from './format.ts';
 import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
@@ -50,7 +51,7 @@ export default function GamesView() {
         title={t.title}
         subtitle={t.subtitle}
         actions={
-          <LinkButton to="/revisao/importar" variant="primary" className="h-10 px-4">
+          <LinkButton to={paths.reviewImport()} variant="primary" className="h-10 px-4">
             {c.importGames}
           </LinkButton>
         }
@@ -61,12 +62,12 @@ export default function GamesView() {
           <p className="text-zinc-300">{t.empty}</p>
           <p className="mt-1 text-sm text-zinc-400">
             {t.emptyBefore}
-            <Link to="/jogar" className="text-accent-400 hover:underline">
+            <Link to={paths.play()} className="text-accent-400 hover:underline">
               {t.emptyLink}
             </Link>
             {t.emptyAfter}
           </p>
-          <LinkButton to="/revisao/importar" variant="primary" className="mt-4 h-10 px-4">
+          <LinkButton to={paths.reviewImport()} variant="primary" className="mt-4 h-10 px-4">
             {c.importGames}
           </LinkButton>
         </Card>
@@ -173,7 +174,7 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
         )}
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-right">
-        <LinkButton to={`/revisao/partida/${game.id}`} variant={entry ? 'secondary' : 'primary'}>
+        <LinkButton to={paths.reviewGame(game.id)} variant={entry ? 'secondary' : 'primary'}>
           {entry ? t.viewReview : c.review}
         </LinkButton>
         <Button

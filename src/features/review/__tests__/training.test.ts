@@ -21,46 +21,46 @@ const course = (opening: string | null, color: 'white' | 'black' | null, eco?: s
 describe('courseForGame', () => {
   it('matches the course about the opening family, for the side the user played', () => {
     expect(course('Caro-Kann Defense: Advance Variation', 'black')).toBe('caro-kann');
-    expect(course('Sicilian Defense: Najdorf Variation', 'black')).toBe('siciliana');
-    expect(course('French Defense: Winawer Variation', 'black')).toBe('francesa');
-    expect(course("King's Indian Defense: Classical Variation", 'black')).toBe('india-do-rei');
-    expect(course('Italian Game: Giuoco Pianissimo', 'white')).toBe('italiana');
-    expect(course('Ruy Lopez: Berlin Defense', 'white')).toBe('espanhola');
-    expect(course('Spanish Game: Closed', 'white')).toBe('espanhola');
-    expect(course('London System', 'white')).toBe('londres');
+    expect(course('Sicilian Defense: Najdorf Variation', 'black')).toBe('sicilian');
+    expect(course('French Defense: Winawer Variation', 'black')).toBe('french');
+    expect(course("King's Indian Defense: Classical Variation", 'black')).toBe('kings-indian');
+    expect(course('Italian Game: Giuoco Pianissimo', 'white')).toBe('italian');
+    expect(course('Ruy Lopez: Berlin Defense', 'white')).toBe('ruy-lopez');
+    expect(course('Spanish Game: Closed', 'white')).toBe('ruy-lopez');
+    expect(course('London System', 'white')).toBe('london');
   });
 
   it('understands pt-BR family names (games detected from their first moves)', () => {
-    expect(course('Defesa Francesa', 'black')).toBe('francesa');
-    expect(course('Abertura Italiana', 'white')).toBe('italiana');
-    expect(course('Sistema Londres', 'white')).toBe('londres');
+    expect(course('Defesa Francesa', 'black')).toBe('french');
+    expect(course('Abertura Italiana', 'white')).toBe('italian');
+    expect(course('Sistema Londres', 'white')).toBe('london');
   });
 
   it('uses a course that faces the opening from the other side', () => {
     // As White against the Sicilian or the Caro-Kann: the 1.e4 repertoire.
-    expect(course('Sicilian Defense: Najdorf Variation', 'white')).toBe('repertorio-e4');
-    expect(course('Caro-Kann Defense', 'white')).toBe('repertorio-e4');
+    expect(course('Sicilian Defense: Najdorf Variation', 'white')).toBe('e4-repertoire');
+    expect(course('Caro-Kann Defense', 'white')).toBe('e4-repertoire');
     // As Black against the Italian or the Ruy Lopez: the 1...e5 course.
-    expect(course('Italian Game: Two Knights Defense', 'black')).toBe('jogo-aberto');
-    expect(course('Ruy Lopez: Morphy Defense', 'black')).toBe('jogo-aberto');
+    expect(course('Italian Game: Two Knights Defense', 'black')).toBe('open-games');
+    expect(course('Ruy Lopez: Morphy Defense', 'black')).toBe('open-games');
     // Lines of a course reaching another family: the Italian course covers the Two Knights and the Petrov.
-    expect(course('Two Knights Defense', 'white')).toBe('italiana');
-    expect(course("Petrov's Defense: Classical Attack", 'white')).toBe('italiana');
-    expect(course("Queen's Gambit Declined: Orthodox Defense", 'white')).toBe('gambito-da-dama');
-    expect(course('Slav Defense', 'white')).toBe('gambito-da-dama');
+    expect(course('Two Knights Defense', 'white')).toBe('italian');
+    expect(course("Petrov's Defense: Classical Attack", 'white')).toBe('italian');
+    expect(course("Queen's Gambit Declined: Orthodox Defense", 'white')).toBe('queens-gambit');
+    expect(course('Slav Defense', 'white')).toBe('queens-gambit');
   });
 
   it('finds a course named in the variation', () => {
-    expect(course("Queen's Pawn Game: London System", 'white')).toBe('londres');
+    expect(course("Queen's Pawn Game: London System", 'white')).toBe('london');
     // The King's Indian course has a line against the London.
-    expect(course("Queen's Pawn Game: London System", 'black')).toBe('india-do-rei');
+    expect(course("Queen's Pawn Game: London System", 'black')).toBe('kings-indian');
   });
 
   it('falls back to the ECO code, narrowest course range first', () => {
     expect(course(null, 'black', 'B12')).toBe('caro-kann');
-    expect(course(null, 'white', 'C55')).toBe('italiana');
-    expect(course('Some Unknown Opening', 'white', 'c20')).toBe('repertorio-e4');
-    expect(course(null, 'black', 'E62')).toBe('india-do-rei');
+    expect(course(null, 'white', 'C55')).toBe('italian');
+    expect(course('Some Unknown Opening', 'white', 'c20')).toBe('e4-repertoire');
+    expect(course(null, 'black', 'E62')).toBe('kings-indian');
   });
 
   it('returns null when no course fits', () => {
@@ -73,13 +73,13 @@ describe('courseForGame', () => {
 
   it('considers both sides when the color is unknown', () => {
     expect(course('Caro-Kann Defense', null)).toBe('caro-kann');
-    expect(course('Italian Game', null)).toBe('italiana');
+    expect(course('Italian Game', null)).toBe('italian');
   });
 
   it('derives what each course covers from its own lines', () => {
     const byId = new Map(OPENINGS.map((o) => [o.id, o]));
-    expect([...courseCoverage(byId.get('jogo-aberto')!).keys()]).toEqual(expect.arrayContaining(['Italian Game', 'Ruy Lopez', 'Scotch Game']));
-    expect([...courseCoverage(byId.get('repertorio-e4')!).keys()]).toEqual(expect.arrayContaining(['Sicilian Defense', 'French Defense']));
+    expect([...courseCoverage(byId.get('open-games')!).keys()]).toEqual(expect.arrayContaining(['Italian Game', 'Ruy Lopez', 'Scotch Game']));
+    expect([...courseCoverage(byId.get('e4-repertoire')!).keys()]).toEqual(expect.arrayContaining(['Sicilian Defense', 'French Defense']));
   });
 });
 
@@ -137,7 +137,7 @@ describe('coursesByOpening', () => {
     ];
     const index = Object.fromEntries(['a', 'b', 'c', 'd', 'e', 'g'].map((id) => [id, entry(id)]));
     const map = coursesByOpening(games, index);
-    expect(map.get('Sicilian Defense')?.id).toBe('siciliana');
+    expect(map.get('Sicilian Defense')?.id).toBe('sicilian');
     expect(map.get(UNKNOWN_OPENING_KEY)?.id).toBe('caro-kann');
     expect(map.has('Dutch Defense')).toBe(false);
     expect(map.has('French Defense')).toBe(false);

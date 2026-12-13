@@ -29,7 +29,7 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/aberturas/*" element={<OpeningsPage />} />
+        <Route path="/openings/*" element={<OpeningsPage />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -43,7 +43,7 @@ function expectNoPortuguese() {
 describe('openings UI in English', () => {
   it('shows the catalog in English and searches "Caro-Kann Advance"', () => {
     setLocale('en');
-    renderAt('/aberturas');
+    renderAt('/openings');
     expect(screen.getByRole('heading', { name: 'Openings and Defenses' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Openings with White' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Defenses with Black' })).toBeInTheDocument();
@@ -60,7 +60,7 @@ describe('openings UI in English', () => {
 
   it('shows a course detail in English', () => {
     setLocale('en');
-    renderAt('/aberturas/caro-kann');
+    renderAt('/openings/caro-kann');
     expect(screen.getByRole('heading', { name: 'Caro-Kann Defense' })).toBeInTheDocument();
     expect(screen.getByText('Key ideas')).toBeInTheDocument();
     expect(screen.getByText('How White can attack')).toBeInTheDocument();
@@ -71,7 +71,7 @@ describe('openings UI in English', () => {
 
   it('studies a line in English', () => {
     setLocale('en');
-    renderAt('/aberturas/caro-kann/estudar');
+    renderAt('/openings/caro-kann/study');
     expect(screen.getByRole('heading', { name: 'Study: Caro-Kann Defense' })).toBeInTheDocument();
     expect(screen.getByText('Starting position. Step forward to begin.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
@@ -82,7 +82,7 @@ describe('openings UI in English', () => {
 
   it('trains a specific opponent variation and rejects a wrong move with "Out of book"', async () => {
     setLocale('en');
-    renderAt(`/aberturas/caro-kann/treinar?variacao=${encodeURIComponent('e4 c6 d4 d5 e5')}`);
+    renderAt(`/openings/caro-kann/train?variation=${encodeURIComponent('e4 c6 d4 d5 e5')}`);
     expect(screen.getByText('How will White play?')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: "Opponent's variation" })).toHaveValue('e4 c6 d4 d5 e5');
     expect(screen.getByText('2 lines selected')).toBeInTheDocument();
@@ -104,7 +104,7 @@ describe('openings UI in English', () => {
   });
 
   it('switches an open page between languages without reloading', () => {
-    renderAt('/aberturas');
+    renderAt('/openings');
     expect(screen.getByRole('heading', { name: 'Aberturas e Defesas' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Defesa Caro-Kann' })).toBeInTheDocument();
     expect(screen.getByText('Caro-Kann Defense · B10–B19')).toBeInTheDocument();

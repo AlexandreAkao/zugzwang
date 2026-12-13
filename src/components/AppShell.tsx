@@ -1,16 +1,17 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useMessages } from '../i18n/index.ts';
+import { paths } from '../lib/paths.ts';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 import { shellMessages } from './messages.ts';
 
 const NAV = [
   { to: '/', key: 'home', end: true },
-  { to: '/aberturas', key: 'openings', end: false },
-  { to: '/taticas', key: 'tactics', end: false },
-  { to: '/jogar', key: 'play', end: false },
-  { to: '/analise', key: 'analysis', end: false },
-  { to: '/revisao', key: 'review', end: false },
+  { to: paths.openings(), key: 'openings', end: false },
+  { to: paths.tactics(), key: 'tactics', end: false },
+  { to: paths.play(), key: 'play', end: false },
+  { to: paths.analysis(), key: 'analysis', end: false },
+  { to: paths.review(), key: 'review', end: false },
 ] as const;
 
 export function AppShell() {

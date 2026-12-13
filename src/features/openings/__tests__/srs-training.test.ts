@@ -162,7 +162,7 @@ describe('trainer state', () => {
 
 describe('stats', () => {
   it('counts learned and due lines per opening and across openings', () => {
-    const opening = getOpening('londres')!;
+    const opening = getOpening('london')!;
     const [l1, l2, l3] = getLines(opening);
     const today = '2026-12-12';
     const progress: ProgressMap = {

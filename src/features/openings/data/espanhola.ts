@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const espanhola: Opening = {
-  id: 'espanhola',
+  id: 'ruy-lopez',
   name: t('Abertura Espanhola (Ruy López)', 'Ruy Lopez (Spanish Game)'),
   eco: 'C60–C99',
   side: 'white',

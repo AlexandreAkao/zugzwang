@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { Button, Card } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
+import { QUERY, paths } from '../../../lib/paths.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
 import { flattenVariations, getLines, getVariationTree, type VariationNode } from '../model/lines.ts';
@@ -21,24 +22,25 @@ export default function TrainPage() {
   const [params] = useSearchParams();
   const opening = getOpening(openingId);
   if (!opening) return <NotFound />;
-  const key = `${opening.id}|${params.get('variacao') ?? ''}|${params.get('linha') ?? ''}`;
-  return <Train key={key} opening={opening} variacao={params.get('variacao')} linha={params.get('linha')} />;
+  const variation = params.get(QUERY.variation);
+  const line = params.get(QUERY.line);
+  return <Train key={`${opening.id}|${variation ?? ''}|${line ?? ''}`} opening={opening} variation={variation} line={line} />;
 }
 
-function initialSelection(opening: Opening, variacao: string | null, linha: string | null): TrainingSelection {
+function initialSelection(opening: Opening, variation: string | null, line: string | null): TrainingSelection {
   const variations = flattenVariations(getVariationTree(opening));
-  if (variacao && variations.some(({ node }) => node.key === variacao)) return { mode: 'variation', key: variacao };
-  if (linha && getLines(opening).some((l) => l.id === linha)) return { mode: 'custom', lineIds: [linha] };
+  if (variation && variations.some(({ node }) => node.key === variation)) return { mode: 'variation', key: variation };
+  if (line && getLines(opening).some((l) => l.id === line)) return { mode: 'custom', lineIds: [line] };
   const saved = loadSelection(opening.id);
   if (saved && resolveSelection(opening, saved).length > 0) return saved;
   return { mode: 'random' };
 }
 
-function Train({ opening, variacao, linha }: { opening: Opening; variacao: string | null; linha: string | null }) {
+function Train({ opening, variation, line }: { opening: Opening; variation: string | null; line: string | null }) {
   const variations = useMemo(() => getVariationTree(opening), [opening]);
   const flat = useMemo(() => flattenVariations(variations), [variations]);
   const allLines = getLines(opening);
-  const initial = useMemo(() => initialSelection(opening, variacao, linha), [opening, variacao, linha]);
+  const initial = useMemo(() => initialSelection(opening, variation, line), [opening, variation, line]);
 
   const [mode, setMode] = useState<Mode>(initial.mode);
   const [variationKey, setVariationKey] = useState(initial.mode === 'variation' ? initial.key : flat[0]?.node.key ?? '');
@@ -63,7 +65,7 @@ function Train({ opening, variacao, linha }: { opening: Opening; variacao: strin
 
   return (
     <div>
-      <BackLink to={`/aberturas/${opening.id}`}>{name}</BackLink>
+      <BackLink to={paths.opening(opening.id)}>{name}</BackLink>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{m.title(name)}</h1>
         <SideBadge side={opening.side} />

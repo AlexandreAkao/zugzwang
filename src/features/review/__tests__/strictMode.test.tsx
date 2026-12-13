@@ -33,9 +33,9 @@ describe('game review under React StrictMode', () => {
     const game = saveGame({ pgn: PGN, white: 'Eu', black: 'Oponente', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: null });
     render(
       <StrictMode>
-        <MemoryRouter initialEntries={[`/revisao/partida/${game.id}`]}>
+        <MemoryRouter initialEntries={[`/review/game/${game.id}`]}>
           <Routes>
-            <Route path="/revisao/*" element={<ReviewPage />} />
+            <Route path="/review/*" element={<ReviewPage />} />
           </Routes>
         </MemoryRouter>
       </StrictMode>,

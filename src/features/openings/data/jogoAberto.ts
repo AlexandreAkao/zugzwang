@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const jogoAberto: Opening = {
-  id: 'jogo-aberto',
+  id: 'open-games',
   name: t('Defesa com 1...e5 (Jogo Aberto)', 'Open Games (1...e5)'),
   eco: 'C20–C99',
   side: 'black',

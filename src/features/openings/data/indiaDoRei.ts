@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const indiaDoRei: Opening = {
-  id: 'india-do-rei',
+  id: 'kings-indian',
   name: t('Defesa Índia do Rei', "King's Indian Defense"),
   eco: 'E60–E99',
   side: 'black',

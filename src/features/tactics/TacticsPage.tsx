@@ -4,6 +4,7 @@ import { Board, type BoardArrow, type BoardMove } from '../../components/Board.t
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
+import { paths } from '../../lib/paths.ts';
 import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
@@ -230,7 +231,7 @@ export default function TacticsPage() {
                   </>
                 )}
                 <Link
-                  to={`/analise?fen=${encodeURIComponent(run.fen)}`}
+                  to={paths.analysis({ fen: run.fen })}
                   className="inline-flex h-8 items-center rounded-lg px-3 text-sm text-accent-400 hover:bg-zinc-800"
                 >
                   {m.analyze}

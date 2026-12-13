@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const repertorioE4: Opening = {
-  id: 'repertorio-e4',
+  id: 'e4-repertoire',
   name: t('Repertório 1.e4 (contra tudo)', '1.e4 Repertoire (against everything)'),
   eco: 'B00–C99',
   side: 'white',

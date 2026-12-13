@@ -4,6 +4,7 @@ import { Board, type BoardArrow, type BoardMove } from '../../../components/Boar
 import { Button, Card } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
+import { QUERY, paths } from '../../../lib/paths.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
 import { childrenAt, getLines, isUserPly, joinNames, lineId, moverAt, nodeAt, startFenOf } from '../model/lines.ts';
@@ -21,7 +22,7 @@ export default function StudyPage() {
   const [params] = useSearchParams();
   const opening = getOpening(openingId);
   if (!opening) return <NotFound />;
-  const preset = getLines(opening).find((l) => l.id === params.get('linha'));
+  const preset = getLines(opening).find((l) => l.id === params.get(QUERY.line));
   return <Study key={`${opening.id}|${preset?.id ?? ''}`} opening={opening} initialPath={preset?.sans ?? []} />;
 }
 
@@ -109,7 +110,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
 
   return (
     <div>
-      <BackLink to={`/aberturas/${opening.id}`}>{name}</BackLink>
+      <BackLink to={paths.opening(opening.id)}>{name}</BackLink>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-semibold tracking-tight">{m.title(name)}</h1>
         <SideBadge side={opening.side} />
@@ -171,7 +172,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                 <p>{m.reachedEnd}</p>
                 <div className="flex flex-wrap gap-2">
                   {leafId && (
-                    <Link to={`/aberturas/${opening.id}/treinar?linha=${encodeURIComponent(leafId)}`}>
+                    <Link to={paths.openingTrain(opening.id, { line: leafId })}>
                       <Button variant="primary" size="sm">{common.trainThisLine}</Button>
                     </Link>
                   )}

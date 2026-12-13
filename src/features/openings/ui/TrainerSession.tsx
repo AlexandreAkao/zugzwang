@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { paths } from '../../../lib/paths.ts';
 import { Board, type BoardArrow, type BoardMove } from '../../../components/Board.tsx';
 import { Button, Card, Spinner } from '../../../components/ui.tsx';
 import { formatScore, getEngine, type Score } from '../../../engine/index.ts';
@@ -254,7 +255,7 @@ function LineRun({
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="primary" onClick={onNext}>{m.nextLine}</Button>
               <Button onClick={onRepeat}>{m.repeat}</Button>
-              <Link to={`/aberturas/${opening.id}/estudar?linha=${encodeURIComponent(line.id)}`}>
+              <Link to={paths.openingStudy(opening.id, line.id)}>
                 <Button variant="ghost">{m.studyLine}</Button>
               </Link>
               <Button variant="ghost" onClick={onExit}>{exitLabel}</Button>

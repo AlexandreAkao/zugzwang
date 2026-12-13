@@ -4,7 +4,7 @@ import { flattenVariations, getVariationTree } from '../model/lines.ts';
 import { dLabel, dMoves, dSan, dText, dVariationLabel } from '../ui/notation.ts';
 
 describe('figurine display helpers', () => {
-  const italiana = getOpening('italiana')!;
+  const italiana = getOpening('italian')!;
 
   it('formats SAN, labels and move sequences with figurines', () => {
     expect(dSan('Nf3')).toBe('♘f3');

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { paths } from '../../../lib/paths.ts';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
@@ -49,7 +50,7 @@ export default function CatalogPage() {
             {m.pending(overall.due)}
           </p>
           {overall.due > 0 ? (
-            <Link to="revisar">
+            <Link to={paths.openingsReview()}>
               <Button variant="primary" size="sm">{m.reviewNow}</Button>
             </Link>
           ) : (
@@ -129,7 +130,7 @@ function OpeningCard({ opening, progress, today }: { opening: Opening; progress:
   const variations = flattenVariations(getVariationTree(opening)).length;
   return (
     <Link
-      to={opening.id}
+      to={paths.opening(opening.id)}
       className="group flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 transition-colors hover:border-accent-500/60 hover:bg-zinc-900"
     >
       <div className="mb-2 flex items-start justify-between gap-2">

@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const gambitoDama: Opening = {
-  id: 'gambito-da-dama',
+  id: 'queens-gambit',
   name: t('Gambito da Dama', "Queen's Gambit"),
   eco: 'D06–D69',
   side: 'white',
