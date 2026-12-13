@@ -207,6 +207,14 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     onFinish({ ...outcome, gameId: saved.id, pgn, resigned });
   }
 
+  // Each match is a new game for the engine (Match remounts per game, keyed by
+  // startedAt). Declared before the bot effect so it is queued first.
+  useEffect(() => {
+    getEngine()
+      .newGame()
+      .catch(() => undefined); // a broken engine surfaces through bestMove
+  }, []);
+
   // Bot's move.
   const movesKey = game.moves.join(' ');
   useEffect(() => {
@@ -216,9 +224,11 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     const startedAt = Date.now();
     const position = replay(game.moves);
     const randomPick = Math.random() < level.randomness;
+    // The whole game goes to the engine so the bot sees repetitions (a BotGame starts from the initial position).
+    const history = { start: 'startpos', moves: game.moves };
     const request: Promise<string | null> = randomPick
       ? Promise.resolve(randomMove(position))
-      : engine.bestMove(position.fen(), level.options);
+      : engine.bestMove(position.fen(), { ...level.options, history });
     request
       .then(async (uci) => {
         const elapsed = Date.now() - startedAt;

@@ -1,5 +1,5 @@
 import { Chess } from 'chess.js';
-import type { AnalysisResult, AnalyzeOptions, ChessEngine, Score } from '../../../engine/types';
+import type { AnalysisResult, AnalyzeOptions, ChessEngine, PositionHistory, Score } from '../../../engine/types';
 
 export interface FakeEval {
   score: Score;
@@ -16,12 +16,16 @@ function firstLegal(fen: string): string | null {
 
 /**
  * Deterministic fake engine: looks up `table[fen]`, otherwise returns cp 0 and
- * the first legal move. Records every analyzed FEN in `calls`.
+ * the first legal move. Records every analyzed FEN in `calls`, the history sent
+ * with it in `histories` and the number of `newGame()` calls in `newGames`.
  */
 export function fakeEngine(table: Record<string, FakeEval> = {}, opts: { delayMs?: number } = {}) {
   const calls: string[] = [];
-  const engine: ChessEngine & { calls: string[]; disposed: boolean } = {
+  const histories: (PositionHistory | undefined)[] = [];
+  const engine: ChessEngine & { calls: string[]; histories: (PositionHistory | undefined)[]; newGames: number; disposed: boolean } = {
     calls,
+    histories,
+    newGames: 0,
     disposed: false,
     async ready() {},
     async analyze(fen: string, o: AnalyzeOptions = {}): Promise<AnalysisResult> {
@@ -37,6 +41,7 @@ export function fakeEngine(table: Record<string, FakeEval> = {}, opts: { delayMs
         throw e;
       }
       calls.push(fen);
+      histories.push(o.history);
       const hit = table[fen];
       const depth = o.depth ?? 10;
       if (hit) {
@@ -48,6 +53,9 @@ export function fakeEngine(table: Record<string, FakeEval> = {}, opts: { delayMs
     },
     async bestMove(fen: string) {
       return firstLegal(fen);
+    },
+    async newGame() {
+      engine.newGames++;
     },
     stop() {},
     dispose() {

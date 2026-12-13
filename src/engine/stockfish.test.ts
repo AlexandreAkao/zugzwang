@@ -144,6 +144,31 @@ describe('StockfishEngine', () => {
     expect(res.lines[0].score).toEqual({ type: 'mate', value: -1 });
   });
 
+  it('sends the game history as position … moves …', async () => {
+    const { worker, engine } = setup();
+    worker.script = { info: ['info depth 1 score cp 10 pv g1f3'], best: 'g1f3' };
+    const afterE4E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+    await engine.analyze(afterE4E5, { depth: 1, history: { start: 'startpos', moves: ['e2e4', 'e7e5'] } });
+    await engine.bestMove(afterE4E5, { movetimeMs: 100, history: { start: 'startpos', moves: ['e2e4', 'e7e5'] } });
+    await engine.analyze(afterE4E5, { depth: 1 });
+    expect(worker.sent.filter((c) => c.startsWith('position'))).toEqual([
+      'position startpos moves e2e4 e7e5',
+      'position startpos moves e2e4 e7e5',
+      `position fen ${afterE4E5}`,
+    ]);
+  });
+
+  it('starts a new game with ucinewgame + isready, queued before the next search', async () => {
+    const { worker, engine } = setup();
+    worker.script = { info: [], best: 'e2e4' };
+    const reset = engine.newGame();
+    const move = engine.bestMove('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+    await Promise.all([reset, move]);
+    const tail = worker.sent.slice(worker.sent.indexOf('ucinewgame'));
+    expect(tail[1]).toBe('isready');
+    expect(tail.indexOf('ucinewgame')).toBeLessThan(tail.findIndex((c) => c.startsWith('position')));
+  });
+
   it('rejects pending work on dispose', async () => {
     const { worker, engine } = setup();
     await engine.ready();

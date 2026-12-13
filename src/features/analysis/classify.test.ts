@@ -60,6 +60,24 @@ describe('analysis board classification', () => {
     expect(res.score).toEqual({ type: 'cp', value: 9 });
   });
 
+  it('treats a threefold repetition in the line as a draw and gives the batch the line history', () => {
+    // White is a rook up and repeats until the start position occurs for the third time.
+    const line = parseInput('[SetUp "1"]\n[FEN "6k1/5p1p/6p1/8/8/8/5PPP/3R2K1 b - - 0 1"]\n\n1... Kg7 2. Kf1 Kg8 3. Kg1 Kg7 4. Kf1 Kg8 5. Kg1')!;
+    expect(line.plies).toHaveLength(8);
+    let cache: EvalCache = {};
+    for (const fen of [line.startFen, ...line.plies.map((p) => p.fen)]) {
+      cache = rememberEval(cache, evalOf(fen, { type: 'cp', value: 500 }, fen.split(' ')[1] === 'w' ? ['d1d7'] : ['g8g7']));
+    }
+    const classes = classifyLine(line, cache, null);
+    expect(classes[7]?.classification).toBe('blunder');
+    expect(classes[3]?.classification).not.toBe('blunder'); // second occurrence: not a draw yet
+
+    const targets = positionsToAnalyze(line, {});
+    expect(targets.map((t) => t.fen)).toEqual([line.startFen, ...line.plies.slice(0, 3).map((p) => p.fen)]);
+    expect(targets[0].history).toBeUndefined();
+    expect(targets[2].history).toEqual({ start: line.startFen, moves: ['g8g7', 'g1f1'] });
+  });
+
   it('lists the positions the batch still needs (skipping deep, duplicate and terminal ones)', () => {
     const line = play(['f3', 'e5', 'g4', 'Qh4#']);
     const all = positionsToAnalyze(line, {});
