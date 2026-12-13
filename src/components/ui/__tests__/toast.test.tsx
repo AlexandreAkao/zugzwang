@@ -18,7 +18,9 @@ describe('toast + ToastHost', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     act(() => toast('FEN copiado'));
     expect(screen.getByRole('status')).toHaveTextContent('FEN copiado');
+    act(() => vi.advanceTimersByTime(1000));
     act(() => toast('PGN copiado', 'info'));
+    expect(vi.getTimerCount()).toBe(1);
     expect(screen.getByRole('status')).toHaveTextContent('PGN copiado');
     expect(screen.queryByText('FEN copiado')).toBeNull();
     act(() => vi.advanceTimersByTime(3999));
@@ -37,6 +39,7 @@ describe('toast + ToastHost', () => {
   it('unmounting clears the timer', () => {
     const { unmount } = render(<ToastHost />);
     act(() => toast('x'));
+    expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
