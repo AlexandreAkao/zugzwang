@@ -1,0 +1,77 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Vitest runs from the project root; under jsdom import.meta.url is not a file: URL.
+const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8');
+
+const TOKENS = ['page','surface','surface-2','line','line-strong','fg','fg-muted','fg-subtle','accent','accent-hover','accent-fg','accent-text','success','danger','warning','info','board-light','board-dark'];
+
+// Text between `selector {` and its matching closing brace.
+function block(source: string, selector: string): string {
+  const start = source.indexOf(`${selector} {`);
+  if (start === -1) throw new Error(`selector not found: ${selector}`);
+  const open = source.indexOf('{', start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) return source.slice(open + 1, i);
+    }
+  }
+  throw new Error(`unclosed block: ${selector}`);
+}
+
+// The #rrggbb value of --zz-<name> inside a block.
+function hex(source: string, name: string): string {
+  const match = source.match(new RegExp(`--zz-${name}:\\s*(#[0-9a-f]{6})`));
+  if (!match) throw new Error(`token not found: --zz-${name}`);
+  return match[1];
+}
+
+// WCAG 2.1 relative luminance of a #rrggbb color.
+function luminance(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(color.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// WCAG 2.1 contrast ratio between two #rrggbb colors.
+function contrast(a: string, b: string): number {
+  const [l1, l2] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+}
+
+describe('design tokens', () => {
+  it('defines every token for both themes', () => {
+    for (const name of TOKENS) {
+      expect(block(css, ':root')).toMatch(new RegExp(`--zz-${name}:\\s*#[0-9a-f]{6}`));
+      expect(block(css, '[data-theme="light"]')).toMatch(new RegExp(`--zz-${name}:\\s*#[0-9a-f]{6}`));
+    }
+  });
+
+  it('exposes the tokens to Tailwind through @theme inline', () => {
+    const theme = block(css, '@theme inline');
+    for (const name of TOKENS.filter((n) => !n.startsWith('board-'))) expect(theme).toContain(`--color-${name}: var(--zz-${name})`);
+    for (const name of ['accent','success','danger','warning','info']) expect(theme).toContain(`--color-${name}-soft: var(--zz-${name}-soft)`);
+  });
+
+  it.each([':root', '[data-theme="light"]'])('keeps 4.5:1 for small text in %s', (selector) => {
+    const b = block(css, selector);
+    expect(contrast(hex(b,'fg'), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex(b,'fg'), hex(b,'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex(b,'fg-muted'), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex(b,'fg-muted'), hex(b,'surface'))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(hex(b,'accent-fg'), hex(b,'accent'))).toBeGreaterThanOrEqual(4.5);
+    for (const name of ['accent-text','success','danger','warning','info']) expect(contrast(hex(b,name), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the bridge aliases for the old classes, marked for removal', () => {
+    expect(css).toContain('/* bridge: remove in phase 5 */');
+    expect(block(css, '@theme inline')).toContain('--color-zinc-900: var(--zz-surface)');
+  });
+});

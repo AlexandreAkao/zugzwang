@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
 
 /*
  * Chess figurines (♔♕♖♗♘♙♚♛♜♝♞♟) for move notation. Only this Unicode range uses
@@ -11,18 +12,137 @@
   size-adjust: 125%;
 }
 
-@theme {
-  --color-accent-300: #6ee7b7;
-  --color-accent-400: #34d399;
-  --color-accent-500: #10b981;
-  --color-accent-600: #059669;
-  --font-sans: "Chess Figurines", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "Chess Figurines", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-}
-
+/* Semantic tokens. Dark is the default; the light theme overrides them under [data-theme="light"]. */
 :root {
   color-scheme: dark;
+  --zz-page: #141517;
+  --zz-surface: #1b1d21;
+  --zz-surface-2: #25282d;
+  --zz-line: #2e3238;
+  --zz-line-strong: #3b4047;
+  --zz-fg: #ece8e1;
+  --zz-fg-muted: #9a948b;
+  --zz-fg-subtle: #6f6a62;
+  --zz-accent: #e08a3c;
+  --zz-accent-hover: #eb9a52;
+  --zz-accent-fg: #1f1206;
+  --zz-accent-text: #e08a3c;
+  --zz-accent-soft: color-mix(in srgb, var(--zz-accent) 14%, transparent);
+  --zz-success: #5cc48a;
+  --zz-success-soft: color-mix(in srgb, var(--zz-success) 14%, transparent);
+  --zz-danger: #e5564f;
+  --zz-danger-soft: color-mix(in srgb, var(--zz-danger) 14%, transparent);
+  --zz-warning: #e0b04a;
+  --zz-warning-soft: color-mix(in srgb, var(--zz-warning) 14%, transparent);
+  --zz-info: #6aa6e8;
+  --zz-info-soft: color-mix(in srgb, var(--zz-info) 14%, transparent);
+  --zz-board-light: #dcd3c4;
+  --zz-board-dark: #8a7d70;
 }
+
+[data-theme="light"] {
+  color-scheme: light;
+  --zz-page: #f3efe8;
+  --zz-surface: #ffffff;
+  --zz-surface-2: #ece7df;
+  --zz-line: #ddd6cb;
+  --zz-line-strong: #c9c1b4;
+  --zz-fg: #1b1a18;
+  --zz-fg-muted: #6b655d;
+  --zz-fg-subtle: #8a847b;
+  --zz-accent: #c8702a;
+  --zz-accent-hover: #b4621f;
+  --zz-accent-fg: #1f1206;
+  --zz-accent-text: #9c4f12;
+  --zz-accent-soft: color-mix(in srgb, var(--zz-accent) 14%, transparent);
+  --zz-success: #257446;
+  --zz-success-soft: color-mix(in srgb, var(--zz-success) 14%, transparent);
+  --zz-danger: #c23b34;
+  --zz-danger-soft: color-mix(in srgb, var(--zz-danger) 14%, transparent);
+  --zz-warning: #8a5a0b;
+  --zz-warning-soft: color-mix(in srgb, var(--zz-warning) 14%, transparent);
+  --zz-info: #2f6fa8;
+  --zz-info-soft: color-mix(in srgb, var(--zz-info) 14%, transparent);
+  --zz-board-light: #e9e1d2;
+  --zz-board-dark: #9a8b79;
+}
+
+/* Tailwind utilities for the tokens. Board colors have no utility; they are read as var(--zz-board-*). */
+@theme inline {
+  --color-page: var(--zz-page);
+  --color-surface: var(--zz-surface);
+  --color-surface-2: var(--zz-surface-2);
+  --color-line: var(--zz-line);
+  --color-line-strong: var(--zz-line-strong);
+  --color-fg: var(--zz-fg);
+  --color-fg-muted: var(--zz-fg-muted);
+  --color-fg-subtle: var(--zz-fg-subtle);
+  --color-accent: var(--zz-accent);
+  --color-accent-hover: var(--zz-accent-hover);
+  --color-accent-fg: var(--zz-accent-fg);
+  --color-accent-text: var(--zz-accent-text);
+  --color-accent-soft: var(--zz-accent-soft);
+  --color-success: var(--zz-success);
+  --color-success-soft: var(--zz-success-soft);
+  --color-danger: var(--zz-danger);
+  --color-danger-soft: var(--zz-danger-soft);
+  --color-warning: var(--zz-warning);
+  --color-warning-soft: var(--zz-warning-soft);
+  --color-info: var(--zz-info);
+  --color-info-soft: var(--zz-info-soft);
+
+  --font-sans: "Chess Figurines", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Chess Figurines", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --text-reading: 0.9375rem;
+  --text-reading--line-height: 1.6;
+  --text-label: 0.6875rem;
+  --text-label--line-height: 1rem;
+
+  --radius-control: 6px;
+  --radius-card: 10px;
+
+  /* bridge: remove in phase 5 */
+  --color-zinc-950: var(--zz-page);
+  --color-zinc-900: var(--zz-surface);
+  --color-zinc-800: var(--zz-surface-2);
+  --color-zinc-700: var(--zz-line-strong);
+  --color-zinc-600: var(--zz-fg-subtle);
+  --color-zinc-500: var(--zz-fg-subtle);
+  --color-zinc-400: var(--zz-fg-muted);
+  --color-zinc-300: var(--zz-fg-muted);
+  --color-zinc-200: var(--zz-fg);
+  --color-zinc-100: var(--zz-fg);
+  --color-zinc-50: var(--zz-fg);
+  --color-accent-300: var(--zz-accent-hover);
+  --color-accent-400: var(--zz-accent);
+  --color-accent-500: var(--zz-accent);
+  --color-accent-600: var(--zz-accent-hover);
+  --color-emerald-200: var(--zz-success);
+  --color-emerald-300: var(--zz-success);
+  --color-emerald-500: var(--zz-success);
+  --color-emerald-800: var(--zz-success-soft);
+  --color-emerald-900: var(--zz-success-soft);
+  --color-emerald-950: var(--zz-success-soft);
+  --color-red-200: var(--zz-danger);
+  --color-red-300: var(--zz-danger);
+  --color-red-400: var(--zz-danger);
+  --color-red-500: var(--zz-danger);
+  --color-red-600: var(--zz-danger);
+  --color-red-900: var(--zz-danger-soft);
+  --color-red-950: var(--zz-danger-soft);
+  --color-amber-200: var(--zz-warning);
+  --color-amber-300: var(--zz-warning);
+  --color-amber-500: var(--zz-warning);
+  --color-amber-900: var(--zz-warning-soft);
+  --color-amber-950: var(--zz-warning-soft);
+  --color-yellow-500: var(--zz-warning);
+  --color-sky-300: var(--zz-info);
+  --color-sky-400: var(--zz-info);
+  --color-sky-500: var(--zz-info);
+}
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
 html,
 body,
@@ -31,9 +151,25 @@ body,
 }
 
 body {
-  @apply bg-zinc-950 text-zinc-100 antialiased;
+  @apply bg-page text-fg antialiased;
+  font-size: 0.875rem;
+  line-height: 1.5;
 }
 
 ::selection {
-  @apply bg-accent-500/40;
+  background: var(--zz-accent-soft);
+}
+
+:focus-visible {
+  outline: 2px solid var(--zz-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
