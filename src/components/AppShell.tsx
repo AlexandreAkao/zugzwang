@@ -25,7 +25,7 @@ export function AppShell() {
       <header className="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4 sm:gap-6">
           <NavLink to="/" aria-label={m.homeLink} className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent-500 text-lg text-zinc-950">♞</span>
+            <img src="/favicon.svg?v=2" alt="" width="32" height="32" />
             <span className="hidden sm:inline">Zugzwang</span>
           </NavLink>
           <nav className="-mx-2 flex min-w-0 flex-1 gap-1 overflow-x-auto" aria-label={m.navLabel}>

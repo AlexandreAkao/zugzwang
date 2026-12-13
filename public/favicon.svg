@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#10b981"/><text x="32" y="46" font-size="40" text-anchor="middle" fill="#0b0d10" font-family="serif">♞</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#10b981"/>
+  <g fill="#0b0d10">
+    <path d="M20 6q6 1 10 5c16 2 23 17 23 37H15c1-9 14-12 15-23q-4 6-10 8l-5 5q-2 2-5-1l-2-4q-1-2 1-5l11-14z"/>
+    <rect x="10" y="52" width="46" height="6" rx="2"/>
+  </g>
+  <g fill="#10b981">
+    <circle cx="22" cy="21" r="2.5"/>
+    <path d="M32 16q16 6 17 28h-4q0-18-13-28"/>
+  </g>
+</svg>
