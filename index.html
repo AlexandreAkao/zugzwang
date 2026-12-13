@@ -1,11 +1,22 @@
 <!doctype html>
 <!-- lang and the meta description are updated at runtime to the chosen locale (src/i18n, AppShell). -->
-<html lang="pt-BR" class="dark">
+<html lang="pt-BR" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function () {
+        try {
+          var saved = JSON.parse(localStorage.getItem('zugzwang:settings:theme') || '"system"');
+          var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0b0d10" />
+    <meta name="theme-color" content="#141517" />
     <meta name="description" content="Zugzwang — aprenda aberturas e defesas de xadrez e revise suas partidas com o Stockfish, direto no navegador." />
     <title>Zugzwang</title>
   </head>
