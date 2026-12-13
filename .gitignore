@@ -13,3 +13,6 @@ public/engine/
 .compozy/
 .vercel
 .env*
+
+# Brainstorm mockups and SDD scratch (superpowers plugin)
+.superpowers/
