@@ -1,8 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale } from '../i18n/index.ts';
 import { AppShell } from './AppShell.tsx';
+import { activeNavItem } from './nav.ts';
+import { requestConfirm } from './ui/index.ts';
+
+afterEach(cleanup);
 
 function renderShell() {
   return render(
@@ -12,29 +16,90 @@ function renderShell() {
   );
 }
 
-describe('AppShell language switcher', () => {
-  it('shows pt-BR by default and switches to English and back', () => {
+describe('AppShell', () => {
+  it('shows the six sections in pt-BR, five of them in the bottom tabs, and switches to English and back', () => {
     renderShell();
-    const group = screen.getByRole('group', { name: 'Idioma' });
-    expect(group).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Aberturas' })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    for (const label of ['Hoje', 'Aberturas', 'Táticas', 'Jogar', 'Análise', 'Partidas']) expect(within(nav).getByRole('link', { name: label })).toBeInTheDocument();
+    const tabs = screen.getByRole('navigation', { name: 'Seções' });
+    expect(within(tabs).getAllByRole('link')).toHaveLength(5);
+    expect(within(tabs).queryByRole('link', { name: 'Análise' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Português' })).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(getLocale()).toBe('en');
     expect(localStorage.getItem('zugzwang:settings:locale')).toBe('"en"');
     expect(document.documentElement.lang).toBe('en');
-    expect(screen.getByRole('group', { name: 'Language' })).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument();
-    for (const label of ['Home', 'Openings', 'Tactics', 'Play', 'Analysis', 'Review']) {
-      expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
-    }
-    expect(screen.getByText(/your data stays in this browser/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    const navEn = screen.getByRole('navigation', { name: 'Main navigation' });
+    for (const label of ['Today', 'Openings', 'Tactics', 'Play', 'Analysis', 'Games']) expect(within(navEn).getByRole('link', { name: label })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Português' }));
-    expect(getLocale()).toBe('pt-BR');
-    expect(screen.getByRole('link', { name: 'Táticas' })).toBeInTheDocument();
-    expect(screen.getByText(/seus dados ficam apenas neste navegador/)).toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Táticas' })).toBeInTheDocument();
+  });
+
+  it('cycles the theme from the sidebar and persists it', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Tema: Sistema' }));
+    expect(document.documentElement.dataset.theme).toBe('light');
+    expect(localStorage.getItem('zugzwang:settings:theme')).toBe('"light"');
+    fireEvent.click(screen.getByRole('button', { name: 'Tema: Claro' }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    fireEvent.click(screen.getByRole('button', { name: 'Tema: Escuro' }));
+    expect(screen.getByRole('button', { name: 'Tema: Sistema' })).toBeInTheDocument();
+  });
+
+  it('opens "Seus dados" with the local-data and engine notices', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Seus dados' }));
+    const dialog = screen.getByRole('dialog', { name: 'Seus dados' });
+    expect(within(dialog).getByText('Seus dados ficam apenas neste navegador.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Stockfish/)).toBeInTheDocument();
+    expect(document.querySelector('footer')).toBeNull();
+  });
+
+  it('the "Mais" sheet offers Análise, theme and language', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    const sheet = screen.getByRole('dialog', { name: 'Mais opções' });
+    expect(within(sheet).getByRole('link', { name: 'Análise' })).toHaveAttribute('href', '/analysis');
+    expect(within(sheet).getByRole('radiogroup', { name: 'Tema' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('group', { name: 'Idioma' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Seus dados' })).toBeInTheDocument();
+  });
+
+  it('closes the "Mais" sheet when it hands over to a page or to "Seus dados"', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Mais opções' })).getByRole('link', { name: 'Análise' }));
+    expect(screen.queryByRole('dialog', { name: 'Mais opções' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Mais opções' })).getByRole('button', { name: 'Seus dados' }));
+    expect(screen.queryByRole('dialog', { name: 'Mais opções' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Seus dados' })).toBeInTheDocument();
+  });
+
+  it('cancels a pending confirmation when the route changes', async () => {
+    renderShell();
+    let answer!: Promise<boolean>;
+    act(() => {
+      answer = requestConfirm({ title: 'Apagar tudo?', description: 'Não dá para desfazer.' });
+    });
+    expect(screen.getByRole('dialog', { name: 'Apagar tudo?' })).toBeInTheDocument();
+
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Aberturas' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Apagar tudo?' })).toBeNull();
+    await expect(answer).resolves.toBe(false);
+  });
+});
+
+describe('activeNavItem', () => {
+  it('maps a path to its section, only across a "/" boundary', () => {
+    expect(activeNavItem('/')?.key).toBe('home');
+    expect(activeNavItem('/openings/italian/train')?.key).toBe('openings');
+    expect(activeNavItem('/review/game/abc')?.key).toBe('review');
+    expect(activeNavItem('/openingsx')).toBeNull();
+    expect(activeNavItem('/nope')).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
     <div
       role="group"
       aria-label={m.language}
-      className={cn('flex shrink-0 items-center rounded-lg border border-zinc-800 bg-zinc-900/70 p-0.5 text-xs font-semibold', className)}
+      className={cn('flex shrink-0 items-center rounded-lg border border-line bg-surface-2 p-0.5 text-xs font-semibold', className)}
     >
       {LOCALES.map((l) => {
         const active = l === locale;
@@ -28,7 +28,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
             onClick={() => setLocale(l)}
             className={cn(
               'rounded-md px-2 py-1 transition-colors',
-              active ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100',
+              active ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
             )}
           >
             {SHORT[l]}
