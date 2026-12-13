@@ -3,6 +3,7 @@ import type { Score } from '../engine/types.ts';
 import { winPercent } from '../engine/winPercent.ts';
 import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { EVAL_BAR } from './boardTheme.ts';
 import { evalBarMessages } from './messages.ts';
 
 export interface EvalBarProps {
@@ -24,7 +25,8 @@ export function EvalBar({ score, orientation = 'white', className }: EvalBarProp
 
   return (
     <div
-      className={cn('relative w-6 shrink-0 overflow-hidden rounded-md bg-zinc-700 ring-1 ring-zinc-800', className)}
+      className={cn('relative w-6 shrink-0 overflow-hidden rounded-md ring-1 ring-line', className)}
+      style={{ backgroundColor: EVAL_BAR.black }}
       role="meter"
       aria-label={m.label}
       aria-valuemin={0}
@@ -34,17 +36,17 @@ export function EvalBar({ score, orientation = 'white', className }: EvalBarProp
       title={score ? formatScore(score) : undefined}
     >
       <div
-        className="absolute inset-x-0 bg-zinc-100 transition-[height] duration-500 ease-out"
-        style={{ height: `${pct}%`, ...(whiteAtBottom ? { bottom: 0 } : { top: 0 }) }}
+        className="absolute inset-x-0 transition-[height] duration-500 ease-out"
+        style={{ height: `${pct}%`, backgroundColor: EVAL_BAR.white, ...(whiteAtBottom ? { bottom: 0 } : { top: 0 }) }}
       />
-      <div className="absolute inset-x-0 top-1/2 h-px bg-red-500/40" />
+      <div className="absolute inset-x-0 top-1/2 h-px bg-danger/40" />
       {label && (
         <span
           className={cn(
             'absolute inset-x-0 text-center text-[10px] font-bold leading-none',
             labelAtBottom ? 'bottom-1' : 'top-1',
-            whiteAhead ? 'text-zinc-800' : 'text-zinc-100',
           )}
+          style={{ color: whiteAhead ? EVAL_BAR.black : EVAL_BAR.white }}
         >
           {label}
         </span>

@@ -3,6 +3,8 @@ import { Chess, type Move } from 'chess.js';
 import { Chessboard, defaultPieces, type Arrow, type PieceDropHandlerArgs, type PieceHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
 import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { REDUCED_MOTION_QUERY, useMediaQuery } from '../lib/useMediaQuery.ts';
+import { BOARD_ARROW, boardOptionsTheme, SQUARE_STYLES } from './boardTheme.ts';
 import { boardMessages } from './messages.ts';
 
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
@@ -43,22 +45,9 @@ export interface BoardProps {
   className?: string;
 }
 
-export const DEFAULT_ARROW_COLOR = 'rgba(16, 185, 129, 0.8)';
-
-const LIGHT_SQUARE = '#dee3e6';
-const DARK_SQUARE = '#8ca2ad';
-const LAST_MOVE_STYLE: CSSProperties = { backgroundColor: 'rgba(155, 199, 0, 0.41)' };
-const SELECTED_STYLE: CSSProperties = { backgroundColor: 'rgba(20, 85, 30, 0.5)' };
-// Gradients use backgroundImage (never the `background` shorthand) so they merge with backgroundColor styles.
-const CHECK_STYLE: CSSProperties = {
-  backgroundImage: 'radial-gradient(ellipse at center, rgba(255,0,0,1) 0%, rgba(231,0,0,1) 25%, rgba(169,0,0,0) 89%, rgba(158,0,0,0) 100%)',
-};
-const TARGET_EMPTY_STYLE: CSSProperties = {
-  backgroundImage: 'radial-gradient(circle, rgba(20,85,30,0.5) 22%, transparent 23%)',
-};
-const TARGET_CAPTURE_STYLE: CSSProperties = {
-  backgroundImage: 'radial-gradient(circle, transparent 58%, rgba(20,85,30,0.45) 59%)',
-};
+// A constant string, so fast refresh is unaffected; the rule only recognises literal initialisers.
+// eslint-disable-next-line react-refresh/only-export-components
+export const DEFAULT_ARROW_COLOR = BOARD_ARROW.accent;
 
 interface PendingPromotion {
   from: string;
@@ -102,6 +91,7 @@ export function Board({
 }: BoardProps) {
   const id = useId();
   const m = useMessages(boardMessages);
+  const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const canInteract = (interactive ?? Boolean(onMove)) && Boolean(onMove);
   const position = useMemo(() => parsePosition(fen), [fen]);
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null);
@@ -160,14 +150,14 @@ export function Board({
   const mergedStyles = useMemo(() => {
     const styles: Record<string, CSSProperties> = {};
     if (lastMove) {
-      styles[lastMove.from] = { ...LAST_MOVE_STYLE };
-      styles[lastMove.to] = { ...LAST_MOVE_STYLE };
+      styles[lastMove.from] = { ...SQUARE_STYLES.lastMove };
+      styles[lastMove.to] = { ...SQUARE_STYLES.lastMove };
     }
-    if (position.checkSquare) styles[position.checkSquare] = { ...styles[position.checkSquare], ...CHECK_STYLE };
+    if (position.checkSquare) styles[position.checkSquare] = { ...styles[position.checkSquare], ...SQUARE_STYLES.check };
     if (selected) {
-      styles[selected] = { ...styles[selected], ...SELECTED_STYLE };
+      styles[selected] = { ...styles[selected], ...SQUARE_STYLES.selected };
       for (const m of targets) {
-        styles[m.to] = { ...styles[m.to], ...(m.captured ? TARGET_CAPTURE_STYLE : TARGET_EMPTY_STYLE) };
+        styles[m.to] = { ...styles[m.to], ...(m.captured ? SQUARE_STYLES.targetCapture : SQUARE_STYLES.targetEmpty) };
       }
     }
     if (squareStyles) {
@@ -194,22 +184,19 @@ export function Board({
           onSquareClick: handleSquareClick,
           arrows: boardArrows,
           squareStyles: mergedStyles,
-          lightSquareStyle: { backgroundColor: LIGHT_SQUARE },
-          darkSquareStyle: { backgroundColor: DARK_SQUARE },
-          boardStyle: { borderRadius: '6px', overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,0.45)' },
-          animationDurationInMs: 180,
+          ...boardOptionsTheme(reducedMotion),
         }}
       />
       {squareBadge && <BadgeOverlay badge={squareBadge} orientation={orientation} />}
       {pendingPromotion && (
         <div
-          className="absolute inset-0 z-20 grid place-items-center rounded-md bg-zinc-950/70"
+          className="absolute inset-0 z-20 grid place-items-center rounded-md bg-page/70"
           onClick={() => setPromotion(null)}
           role="dialog"
           aria-label={m.promotionDialog}
         >
-          <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <p className="mb-2 text-center text-sm text-zinc-300">{m.promoteTo}</p>
+          <div className="rounded-card border border-line bg-surface p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <p className="mb-2 text-center text-sm text-fg-muted">{m.promoteTo}</p>
             <div className="flex gap-2">
               {(['q', 'r', 'b', 'n'] as const).map((p) => {
                 const key = `${pendingPromotion.color}${p.toUpperCase()}`;
@@ -219,7 +206,7 @@ export function Board({
                     key={p}
                     type="button"
                     onClick={() => choosePromotion(p)}
-                    className="h-16 w-16 rounded-lg bg-zinc-800 p-1 hover:bg-zinc-700"
+                    className="h-16 w-16 rounded-control bg-surface-2 p-1 hover:bg-line-strong"
                     aria-label={m.pieces[p]}
                     title={m.pieces[p]}
                   >
