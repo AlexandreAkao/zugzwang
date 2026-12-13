@@ -2,6 +2,8 @@ export * from './Badge.tsx';
 export * from './Button.tsx';
 export * from './Card.tsx';
 export * from './Checkbox.tsx';
+export * from './EmptyState.tsx';
+export * from './FeedbackBox.tsx';
 export * from './IconButton.tsx';
 export * from './PageHeader.tsx';
 export * from './ProgressBar.tsx';

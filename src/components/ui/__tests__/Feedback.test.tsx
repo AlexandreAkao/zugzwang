@@ -1,0 +1,75 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { EmptyState, FeedbackBox } from '../index.ts';
+import { InfoIcon } from '../icons.ts';
+
+afterEach(cleanup);
+
+describe('Feedback', () => {
+  it('FeedbackBox forwards role and renders the title', () => {
+    render(
+      <FeedbackBox tone="danger" role="alert" title="Fora do repertório">
+        1...e5 não é o lance.
+      </FeedbackBox>,
+    );
+    const box = screen.getByRole('alert');
+    expect(box).toHaveTextContent('Fora do repertório');
+    expect(box).toHaveTextContent('1...e5 não é o lance.');
+    expect(box.className).toContain('bg-danger-soft');
+    expect(box.className).toContain('border-danger');
+  });
+
+  it('FeedbackBox defaults to role="status" and renders its actions', () => {
+    render(
+      <FeedbackBox tone="info" actions={<button>Repetir</button>}>
+        Análise pronta.
+      </FeedbackBox>,
+    );
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bg-info-soft');
+    expect(screen.getByRole('button', { name: 'Repetir' })).toBeInTheDocument();
+  });
+
+  it('FeedbackBox neutral tone uses surface tokens and the lg size', () => {
+    render(
+      <FeedbackBox tone="neutral" size="lg" role="status">
+        Nota.
+      </FeedbackBox>,
+    );
+    const box = screen.getByRole('status');
+    expect(box.className).toContain('bg-surface-2');
+    expect(box.className).toContain('border-line-strong');
+    expect(box.className).toContain('p-4');
+  });
+
+  it('FeedbackBox keeps the icon decorative', () => {
+    const { container } = render(
+      <FeedbackBox tone="warning" icon={InfoIcon} title="Atenção" role="status">
+        Verifique o lance.
+      </FeedbackBox>,
+    );
+    const svg = container.querySelector('svg');
+    expect(svg).not.toBeNull();
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('EmptyState renders title, description and actions', () => {
+    render(
+      <EmptyState
+        title="Nenhuma partida"
+        description="Importe do Lichess."
+        action={<button>Importar</button>}
+      />,
+    );
+    expect(screen.getByRole('heading', { level: 3, name: 'Nenhuma partida' })).toBeInTheDocument();
+    expect(screen.getByText('Importe do Lichess.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Importar' })).toBeInTheDocument();
+  });
+
+  it('EmptyState renders without an action or description wrapper', () => {
+    const { container } = render(<EmptyState title="Vazio" />);
+    expect(screen.getByRole('heading', { level: 3, name: 'Vazio' })).toBeInTheDocument();
+    expect(container.querySelector('.flex-wrap')).toBeNull();
+    expect(container.querySelector('.text-fg-muted')).toBeNull();
+  });
+});
