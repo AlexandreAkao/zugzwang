@@ -4,7 +4,8 @@ import type { Opening } from '../model/types.ts';
 export const londres: Opening = {
   id: 'londres',
   name: t('Sistema Londres', 'London System'),
-  eco: 'D02 / A46 / A48',
+  // 2.Bf4 before Nf3: D00 (1...d5) and A45 (1...Nf6); the lines transpose into the Nf3 London codes.
+  eco: 'D00 / A45 / D02 / A46 / A48',
   side: 'white',
   description: t(
     'Um sistema de desenvolvimento fácil de aprender: d4, Bf4, e3, c3, Nf3, Nbd2 e Bd3, quase independentemente do que as pretas fizerem. Sólido, com planos de ataque claros no roque preto.',
@@ -113,8 +114,8 @@ export const londres: Opening = {
                 ],
                 [
                   'Qxf5',
-                  'Ganha o bispo de graça. Se 7...Qxb2 8.Qxd5, as brancas ficam com uma peça a mais.',
-                  'Wins the bishop for free. If 7...Qxb2 8.Qxd5, White is a piece up.',
+                  'Ganha o bispo. Se 7...Qxb2, 8.Qxd5! Qxa1 9.Qb5: as pretas ficam com a qualidade a mais, mas a dama em a1 está fora de jogo e as brancas ficam claramente melhores.',
+                  'Wins the bishop. If 7...Qxb2, 8.Qxd5! Qxa1 9.Qb5: Black is the exchange up, but the queen on a1 is out of play and White is clearly better.',
                 ],
               ]),
             ],

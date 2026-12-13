@@ -205,20 +205,24 @@ export const italiana: Opening = {
               'Prepares O-O-O. With kings on opposite wings, whoever attacks first gets the upper hand.',
             ],
           ]),
-          v(t('3...Nf6? (imprecisão)', '3...Nf6? (inaccuracy)'), 30, [
-            ['Nf6', 'Parece natural, mas permite um golpe.', 'Looks natural, but it allows a tactic.'],
-            ['dxe5', 'Abre o jogo contra o rei preto.', "Opens the game against Black's king."],
+          v(t('3...Nf6 (4.dxe5, tentativa prática)', '3...Nf6 (4.dxe5, a practical try)'), 30, [
+            ['Nf6', 'Tão bom quanto 3...exd4: desenvolve e ataca e4.', 'As good as 3...exd4: it develops and hits e4.'],
+            [
+              'dxe5',
+              'Tentativa prática: abre o centro com o rei preto ainda em e8, e as pretas precisam de lances precisos.',
+              "A practical try: it opens the center with Black's king still on e8, and Black needs accurate moves.",
+            ],
             [
               'Nxe4',
-              'Se 4...dxe5 5.Qxd8+ Kxd8 6.Nxe5, as brancas ganham um peão.',
-              'If 4...dxe5 5.Qxd8+ Kxd8 6.Nxe5, White wins a pawn.',
+              'O único lance bom. O erro seria 4...dxe5? 5.Qxd8+ Kxd8 6.Nxe5, e as brancas ganham um peão.',
+              'The only good move. The mistake would be 4...dxe5? 5.Qxd8+ Kxd8 6.Nxe5, and White wins a pawn.',
             ],
             ['Qd5', 'Ataca o cavalo de e4 e domina o centro.', 'Attacks the e4-knight and dominates the center.'],
             ['Nc5', 'Salva o cavalo.', 'Saves the knight.'],
             [
               'Bg5',
-              'Desenvolve com ganho de tempo atacando a dama; as pretas têm sérios problemas (ameaça exd6).',
-              'Develops with tempo by hitting the queen; Black is in serious trouble (exd6 is threatened).',
+              'Desenvolve com ganho de tempo atacando a dama. As pretas se defendem com 6...Qd7 ou 6...Be6!; depois de 7.Qxc5 dxc5 8.Bxd8 Kxd8, as brancas ficam só um pouco melhores no final.',
+              'Develops with tempo by hitting the queen. Black holds with 6...Qd7 or 6...Be6!; after 7.Qxc5 dxc5 8.Bxd8 Kxd8, White is only slightly better in the endgame.',
             ],
           ]),
         ],
