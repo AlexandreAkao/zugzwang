@@ -2,14 +2,15 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PrevIcon } from './icons.ts';
 
-export interface PageHeaderProps {
+type BackLink =
+  | { backTo: string; backLabel: string }
+  | { backTo?: undefined; backLabel?: undefined };
+
+export type PageHeaderProps = {
   title: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
-  /** In-app path for the back link. */
-  backTo?: string;
-  backLabel?: string;
-}
+} & BackLink;
 
 export function PageHeader({ title, subtitle, actions, backTo, backLabel }: PageHeaderProps) {
   return (

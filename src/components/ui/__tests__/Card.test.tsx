@@ -32,4 +32,17 @@ describe('Card', () => {
     expect(screen.getByRole('link', { name: 'Todas as aberturas' })).toHaveAttribute('href', '/openings');
     expect(screen.getByRole('heading', { level: 1, name: 'Caro-Kann' })).toBeInTheDocument();
   });
+  it('PageHeader renders no link when backTo is absent', () => {
+    render(<PageHeader title="X" />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'X' })).toBeInTheDocument();
+  });
+  it('PageHeader rejects backTo without backLabel at compile time', () => {
+    // Never called: this only has to type-check. Without a label the link has no accessible name.
+    const neverRendered = () => (
+      // @ts-expect-error backTo requires backLabel
+      <PageHeader title="X" backTo="/openings" />
+    );
+    expect(typeof neverRendered).toBe('function');
+  });
 });
