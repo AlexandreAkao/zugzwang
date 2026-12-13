@@ -9,6 +9,12 @@ installMatchMedia();
 // store registers its media-query listener at import time.
 const { setThemeSetting, THEME_STORAGE_KEY } = await import('../lib/theme.ts');
 
+// jsdom has HTMLDialogElement but neither showModal nor close.
+if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
+}
+
 // Existing assertions are written in pt-BR; tests that need English set it explicitly.
 beforeEach(() => {
   setLocale('pt-BR');

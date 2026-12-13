@@ -1,0 +1,129 @@
+import { useEffect, useId, useRef } from 'react';
+import type { CSSProperties, MouseEvent, ReactNode, SyntheticEvent } from 'react';
+import { useMessages } from '../../i18n/index.ts';
+import { cn } from '../../lib/cn.ts';
+import { IconButton } from './IconButton.tsx';
+import { CloseIcon } from './icons.ts';
+import { uiMessages } from './messages.ts';
+
+export interface DialogProps {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: ReactNode;
+  size?: 'sm' | 'md' | 'lg';
+  variant?: 'center' | 'sheet';
+  footer?: ReactNode;
+  className?: string;
+  children?: ReactNode;
+}
+
+const WIDTHS = { sm: '400px', md: '520px', lg: '720px' };
+
+const VARIANTS = {
+  center: 'w-[min(92vw,var(--dialog-w))]',
+  sheet: 'mb-0 mt-auto w-full max-w-none rounded-b-none rounded-t-card pb-[env(safe-area-inset-bottom)]',
+};
+
+function focusIfConnected(element: Element | null): void {
+  if (element instanceof HTMLElement && element.isConnected) element.focus();
+}
+
+/**
+ * Modal on the native `<dialog>`. To focus something other than the first focusable element,
+ * mark it with `data-autofocus`: React's `autoFocus` runs before the dialog is shown.
+ */
+export function Dialog({
+  open,
+  onClose,
+  title,
+  description,
+  size = 'md',
+  variant = 'center',
+  footer,
+  className,
+  children,
+}: DialogProps) {
+  const t = useMessages(uiMessages);
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
+  const openerRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (open && !el.open) {
+      openerRef.current = document.activeElement;
+      el.showModal();
+      el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    } else if (!open && el.open) {
+      el.close();
+      focusIfConnected(openerRef.current);
+    }
+  }, [open]);
+
+  // Unmounting while open never reaches the branch above. `isConnected` tells a real unmount
+  // from StrictMode's simulated one.
+  useEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el && !el.isConnected) focusIfConnected(openerRef.current);
+    };
+  }, []);
+
+  // The browser closed it. A `close` we caused ourselves finds `open` false, and one that
+  // arrives late (browsers queue it) finds the dialog already shown again.
+  function handleClose(e: SyntheticEvent<HTMLDialogElement>) {
+    if (e.target === e.currentTarget && open && !e.currentTarget.open) onClose();
+  }
+
+  // Escape. The target check skips `cancel` bubbling up from content, e.g. a file input.
+  function handleCancel(e: SyntheticEvent<HTMLDialogElement>) {
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    onClose();
+  }
+
+  function handleBackdropClick(e: MouseEvent<HTMLDialogElement>) {
+    if (e.target === e.currentTarget) onClose();
+  }
+
+  return (
+    <dialog
+      ref={ref}
+      onClose={handleClose}
+      onCancel={handleCancel}
+      onClick={handleBackdropClick}
+      aria-labelledby={open ? titleId : undefined}
+      aria-describedby={open && description ? descriptionId : undefined}
+      style={{ '--dialog-w': WIDTHS[size] } as CSSProperties}
+      className={cn(
+        'm-auto rounded-card border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/60',
+        VARIANTS[variant],
+        className,
+      )}
+    >
+      {open && (
+        <>
+          <div className="flex items-start justify-between gap-4 px-5 pt-4">
+            <div>
+              <h2 id={titleId} className="text-lg font-semibold">
+                {title}
+              </h2>
+              {description && (
+                <div id={descriptionId} className="mt-1 text-sm text-fg-muted">
+                  {description}
+                </div>
+              )}
+            </div>
+            <IconButton icon={CloseIcon} label={t.close} size="sm" className="shrink-0" onClick={onClose} />
+          </div>
+          <div className="px-5 py-4">{children}</div>
+          {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
+        </>
+      )}
+    </dialog>
+  );
+}
