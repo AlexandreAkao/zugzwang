@@ -6,7 +6,6 @@ export interface FeedbackBoxProps {
   tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral';
   title?: ReactNode;
   icon?: LucideIcon;
-  /** ARIA role for the box. Defaults to `alert` for danger, `status` otherwise. */
   role?: 'alert' | 'status';
   actions?: ReactNode;
   size?: 'md' | 'lg';
@@ -44,7 +43,7 @@ export function FeedbackBox({
   const iconSize = isLarge ? 20 : 16;
   return (
     <div
-      role={role ?? (tone === 'danger' ? 'alert' : 'status')}
+      role={role}
       className={cn(
         'rounded-control border-l-[3px]',
         ROOT_TONE[tone],

@@ -19,14 +19,14 @@ describe('Feedback', () => {
     expect(box.className).toContain('border-danger');
   });
 
-  it('FeedbackBox defaults to role="status" and renders its actions', () => {
-    render(
+  it('FeedbackBox without role renders no role attribute and still renders its actions', () => {
+    const { container } = render(
       <FeedbackBox tone="info" actions={<button>Repetir</button>}>
         Análise pronta.
       </FeedbackBox>,
     );
-    const box = screen.getByRole('status');
-    expect(box.className).toContain('bg-info-soft');
+    expect(container.firstElementChild).not.toHaveAttribute('role');
+    expect(container.firstElementChild?.className).toContain('bg-info-soft');
     expect(screen.getByRole('button', { name: 'Repetir' })).toBeInTheDocument();
   });
 
