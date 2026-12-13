@@ -55,11 +55,11 @@ describe('format helpers', () => {
     expect(ecoMatches('D02 / A46 / A48', 'A47')).toBe(false);
     expect(ecoMatches('B00–C99', 'C42')).toBe(true);
     expect(ecoMatches('C50–C59', 'najdorf')).toBe(false);
-    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B12')).map((o) => o.id)).toEqual(['repertorio-e4', 'caro-kann']);
-    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B90')).map((o) => o.id)).toEqual(['repertorio-e4', 'siciliana']);
+    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B12')).map((o) => o.id)).toEqual(['e4-repertoire', 'caro-kann']);
+    expect(OPENINGS.filter((o) => ecoMatches(o.eco, 'B90')).map((o) => o.id)).toEqual(['e4-repertoire', 'sicilian']);
     // The London plays 2.Bf4 early (D00, A45) and transposes into the Nf3 London codes.
     for (const code of ['D00', 'A45', 'D02', 'A46', 'A48']) {
-      expect(OPENINGS.filter((o) => ecoMatches(o.eco, code)).map((o) => o.id), code).toEqual(['londres']);
+      expect(OPENINGS.filter((o) => ecoMatches(o.eco, code)).map((o) => o.id), code).toEqual(['london']);
     }
   });
 

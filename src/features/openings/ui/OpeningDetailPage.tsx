@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { paths } from '../../../lib/paths.ts';
 import { Board } from '../../../components/Board.tsx';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
@@ -39,7 +40,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
 
   return (
     <div>
-      <BackLink to="/aberturas">{common.allOpenings}</BackLink>
+      <BackLink to={paths.openings()}>{common.allOpenings}</BackLink>
       <PageHeader
         title={name}
         subtitle={
@@ -49,10 +50,10 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
         }
         actions={
           <>
-            <Link to="estudar">
+            <Link to={paths.openingStudy(opening.id)}>
               <Button>{common.study}</Button>
             </Link>
-            <Link to="treinar">
+            <Link to={paths.openingTrain(opening.id)}>
               <Button variant="primary">{common.train}</Button>
             </Link>
           </>
@@ -146,10 +147,10 @@ function VariationList({
             </div>
             {isLeaf && <p className="mt-1 font-mono text-xs text-zinc-500">{dMoves(opening, lines[0].sans)}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Link to={`estudar?linha=${encodeURIComponent(lines[0]?.id ?? '')}`} className="text-xs text-zinc-300 hover:text-white">
+              <Link to={paths.openingStudy(opening.id, lines[0]?.id)} className="text-xs text-zinc-300 hover:text-white">
                 {common.study}
               </Link>
-              <Link to={`treinar?variacao=${encodeURIComponent(node.key)}`} className="text-xs text-accent-400 hover:underline">
+              <Link to={paths.openingTrain(opening.id, { variation: node.key })} className="text-xs text-accent-400 hover:underline">
                 {isLeaf ? m.trainLine : m.trainVariation}
               </Link>
             </div>

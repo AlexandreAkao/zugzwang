@@ -7,6 +7,7 @@ import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, START_FEN, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage.ts';
 import {
   buildPgn,
@@ -311,10 +312,10 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
               </h2>
               <p className="mt-1 text-sm text-zinc-400">{finishedReason}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => navigate(`/revisao/partida/${finished.gameId}`)}>
+                <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId))}>
                   {m.reviewGame}
                 </Button>
-                <Button onClick={() => navigate(`/analise?pgn=${encodeURIComponent(finished.pgn)}`)}>{m.openInAnalysis}</Button>
+                <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
                 <Button variant="ghost" onClick={onNewGame}>
                   {m.newGame}
                 </Button>
@@ -355,7 +356,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
 
           <p className="text-xs text-zinc-500">
             {m.tipBefore}{' '}
-            <Link to="/revisao" className="text-accent-400 hover:underline">
+            <Link to={paths.review()} className="text-accent-400 hover:underline">
               {m.tipLink}
             </Link>
             .

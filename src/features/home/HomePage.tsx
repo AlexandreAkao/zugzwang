@@ -4,6 +4,7 @@ import { Card } from '../../components/ui.tsx';
 import { formatDate, useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displayPlayerName, listGames, type GameSource, type StoredGame } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { getOpeningsSummary } from '../openings/summary.ts';
 import { displayOpening } from '../review/openings.ts';
 import { getReviewSummary } from '../review/summary.ts';
@@ -19,11 +20,11 @@ const SOURCE_LABELS: Record<GameSource, string> = {
 };
 
 const QUICK_LINKS = [
-  { to: '/aberturas', key: 'openings', icon: '📖' },
-  { to: '/taticas', key: 'tactics', icon: '⚔️' },
-  { to: '/jogar', key: 'play', icon: '♟' },
-  { to: '/revisao', key: 'review', icon: '🔍' },
-  { to: '/analise', key: 'analysis', icon: '🧠' },
+  { to: paths.openings(), key: 'openings', icon: '📖' },
+  { to: paths.tactics(), key: 'tactics', icon: '⚔️' },
+  { to: paths.play(), key: 'play', icon: '♟' },
+  { to: paths.review(), key: 'review', icon: '🔍' },
+  { to: paths.analysis(), key: 'analysis', icon: '🧠' },
 ] as const;
 
 function safe<T>(fn: () => T, fallback: T): T {
@@ -78,7 +79,7 @@ export default function HomePage() {
         <Card
           title={m.openings.title}
           actions={
-            <Link to="/aberturas" className="text-sm text-accent-400 hover:underline">
+            <Link to={paths.openings()} className="text-sm text-accent-400 hover:underline">
               {m.openings.action}
             </Link>
           }
@@ -101,7 +102,7 @@ export default function HomePage() {
         <Card
           title={m.tactics.title}
           actions={
-            <Link to="/taticas" className="text-sm text-accent-400 hover:underline">
+            <Link to={paths.tactics()} className="text-sm text-accent-400 hover:underline">
               {m.tactics.action}
             </Link>
           }
@@ -121,7 +122,7 @@ export default function HomePage() {
         <Card
           title={m.review.title}
           actions={
-            <Link to="/revisao" className="text-sm text-accent-400 hover:underline">
+            <Link to={paths.review()} className="text-sm text-accent-400 hover:underline">
               {m.review.action}
             </Link>
           }
@@ -150,7 +151,7 @@ export default function HomePage() {
         title={m.recent.title}
         actions={
           games.length > recent.length ? (
-            <Link to="/revisao" className="text-sm text-accent-400 hover:underline">
+            <Link to={paths.review()} className="text-sm text-accent-400 hover:underline">
               {m.recent.viewAll(games.length)}
             </Link>
           ) : undefined
@@ -203,7 +204,7 @@ function GameRow({ game }: { game: StoredGame }) {
   const badge = resultBadge(game, m);
   return (
     <li>
-      <Link to={`/revisao/partida/${game.id}`} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-zinc-800/60">
+      <Link to={paths.reviewGame(game.id)} className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-2.5 hover:bg-zinc-800/60">
         <span className={cn('w-20 shrink-0 rounded px-2 py-0.5 text-center text-xs font-medium', badge.className)}>{badge.text}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm text-zinc-100">
@@ -231,11 +232,11 @@ function EmptyGames() {
     <div className="py-6 text-center">
       <p className="text-sm text-zinc-400">{m.empty}</p>
       <div className="mt-3 flex justify-center gap-3 text-sm">
-        <Link to="/jogar" className="text-accent-400 hover:underline">
+        <Link to={paths.play()} className="text-accent-400 hover:underline">
           {m.playBot}
         </Link>
         <span className="text-zinc-700">·</span>
-        <Link to="/revisao" className="text-accent-400 hover:underline">
+        <Link to={paths.review()} className="text-accent-400 hover:underline">
           {m.import}
         </Link>
       </div>

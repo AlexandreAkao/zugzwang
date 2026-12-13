@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { paths } from '../../../lib/paths.ts';
 import { Button, Card, PageHeader } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { OPENINGS, getOpening } from '../data/index.ts';
@@ -23,7 +24,7 @@ export default function ReviewQueuePage() {
   if (queue && queue.length > 0) {
     return (
       <div>
-        <BackLink to="/aberturas">{common.allOpenings}</BackLink>
+        <BackLink to={paths.openings()}>{common.allOpenings}</BackLink>
         <PageHeader title={m.sessionTitle} subtitle={m.inQueue(queue.length)} />
         <TrainerSession
           initialLine={queue[0]}
@@ -43,7 +44,7 @@ export default function ReviewQueuePage() {
 
   return (
     <div>
-      <BackLink to="/aberturas">{common.allOpenings}</BackLink>
+      <BackLink to={paths.openings()}>{common.allOpenings}</BackLink>
       <PageHeader
         title={m.title}
         subtitle={m.subtitle}
@@ -58,7 +59,7 @@ export default function ReviewQueuePage() {
       {groups.length === 0 ? (
         <Card>
           <p className="text-sm text-zinc-300">{m.nothingDue}</p>
-          <Link to="/aberturas" className="mt-2 inline-block text-sm text-accent-400 hover:underline">
+          <Link to={paths.openings()} className="mt-2 inline-block text-sm text-accent-400 hover:underline">
             {m.pickOpening}
           </Link>
         </Card>

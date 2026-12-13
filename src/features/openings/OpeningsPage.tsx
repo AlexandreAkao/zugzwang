@@ -6,15 +6,15 @@ import ReviewQueuePage from './ui/ReviewQueuePage.tsx';
 import StudyPage from './ui/StudyPage.tsx';
 import TrainPage from './ui/TrainPage.tsx';
 
-/** Mounted at /aberturas/*. */
+/** Mounted at /openings/*. */
 export default function OpeningsPage() {
   return (
     <Routes>
       <Route index element={<CatalogPage />} />
-      <Route path="revisar" element={<ReviewQueuePage />} />
+      <Route path="review" element={<ReviewQueuePage />} />
       <Route path=":openingId" element={<OpeningDetailPage />} />
-      <Route path=":openingId/estudar" element={<StudyPage />} />
-      <Route path=":openingId/treinar" element={<TrainPage />} />
+      <Route path=":openingId/study" element={<StudyPage />} />
+      <Route path=":openingId/train" element={<TrainPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   );

@@ -211,10 +211,11 @@ export interface ReviewIndexEntry {
   /** Inaccuracies, mistakes, misses and blunders of both colors. */
   mistakes: MistakeRecord[];
   /**
-   * Classifier generation the entry was built with (see `CLASSIFIER_VERSION`):
-   * missing = six lichess buckets only, 1 = chess.com classes without the
-   * opening book, 2 = with the book. Older entries are rebuilt from the cached
-   * evaluations (no re-analysis).
+   * Classifier generation the entry was built with (see `CLASSIFIER_VERSION` in
+   * `analyze.ts`): missing = six lichess buckets only, 1 = chess.com classes
+   * without the opening book, 2 = with the book, 3 and 4 = the same (without /
+   * with the book) once threefold repetition became a terminal draw. Older
+   * entries are rebuilt from the cached evaluations (no re-analysis).
    */
   classifier?: number;
 }

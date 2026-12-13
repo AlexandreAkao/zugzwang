@@ -7,6 +7,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
+import { QUERY, paths } from '../../lib/paths.ts';
 import { isMistakeMove } from './analyze.ts';
 import { formatScore, positionWhiteWin, sameMove } from './classify.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
@@ -56,7 +57,7 @@ export default function GameReviewView() {
     return (
       <Card>
         <p className="text-zinc-300">{t.notFound}</p>
-        <Link to="/revisao" className="mt-3 inline-block text-sm text-accent-400 hover:underline">
+        <Link to={paths.review()} className="mt-3 inline-block text-sm text-accent-400 hover:underline">
           {t.backToGames}
         </Link>
       </Card>
@@ -81,7 +82,7 @@ function GameReview({ game }: { game: StoredGame }) {
   const [searchParams] = useSearchParams();
   const total = parsed ? parsed.plies.length : 0;
   const [ply, setPly] = useState(() => {
-    const q = Number(searchParams.get('lance'));
+    const q = Number(searchParams.get(QUERY.ply));
     return Number.isFinite(q) && q >= 0 ? Math.min(q, total) : 0;
   });
   const [flipped, setFlipped] = useState(false);
@@ -183,8 +184,8 @@ function GameReview({ game }: { game: StoredGame }) {
         }
         actions={
           <>
-            <LinkButton to={`/analise?pgn=${encodeURIComponent(game.pgn)}`}>{t.openInAnalysis}</LinkButton>
-            <LinkButton to="/revisao">{t.gamesBack}</LinkButton>
+            <LinkButton to={paths.analysis({ pgn: game.pgn })}>{t.openInAnalysis}</LinkButton>
+            <LinkButton to={paths.review()}>{t.gamesBack}</LinkButton>
           </>
         }
       />
@@ -499,7 +500,7 @@ function MovePanel(props: {
             {props.showBefore ? t.showAfter : t.showBefore}
           </Button>
         )}
-        <LinkButton to={`/analise?fen=${encodeURIComponent(move.fenBefore)}`}>{c.analyzeOnBoard}</LinkButton>
+        <LinkButton to={paths.analysis({ fen: move.fenBefore })}>{c.analyzeOnBoard}</LinkButton>
         {theme && <LinkButton to={tacticsThemeUrl(theme)}>{t.trainTheme(themeLabel(theme, locale))}</LinkButton>}
       </div>
     </Card>

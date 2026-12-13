@@ -4,7 +4,9 @@ import { reviewLine, toISODate, type LineProgress, type ProgressMap } from './mo
 import type { TrainingSelection } from './model/training.ts';
 
 export const PROGRESS_KEY = 'openings:progress';
-const selectionKey = (openingId: string) => `openings:selection:${openingId}`;
+/** Storage key prefix of the per-course training selection (`openings:selection:<courseId>`). */
+export const SELECTION_KEY_PREFIX = 'openings:selection:';
+const selectionKey = (openingId: string) => `${SELECTION_KEY_PREFIX}${openingId}`;
 const CHANGE_EVENT = 'zugzwang:openings-progress';
 
 export function todayISO(now: Date = new Date()): string {

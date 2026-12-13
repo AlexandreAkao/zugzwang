@@ -2,7 +2,7 @@ import { defineMessages } from '../../i18n/index.ts';
 import type { PieceKind } from './types';
 
 /**
- * Strings of the /revisao feature (pt-BR original + en). Domain labels
+ * Strings of the /review feature (pt-BR original + en). Domain labels
  * (classifications, phases, motifs, pieces, colors) live in `labels.ts`.
  */
 

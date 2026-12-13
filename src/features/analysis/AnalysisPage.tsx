@@ -9,6 +9,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
+import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
 import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
@@ -37,7 +38,7 @@ const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
 const LINE_COLORS = ['rgba(16, 185, 129, 0.85)', 'rgba(56, 189, 248, 0.7)', 'rgba(250, 204, 21, 0.6)'];
 
 function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean } {
-  const raw = params.get('pgn') ?? params.get('fen');
+  const raw = params.get(QUERY.pgn) ?? params.get(QUERY.fen);
   if (!raw) return { line: newLine(), error: false };
   const parsed = parseInput(raw);
   return parsed ? { line: parsed, error: false } : { line: newLine(), error: true };
@@ -45,7 +46,7 @@ function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean 
 
 export default function AnalysisPage() {
   const [params] = useSearchParams();
-  const key = `${params.get('fen') ?? ''}|${params.get('pgn') ?? ''}`;
+  const key = `${params.get(QUERY.fen) ?? ''}|${params.get(QUERY.pgn) ?? ''}`;
   // Remount when the URL position changes so state re-initializes from it.
   return <AnalysisBoard key={key} params={params} />;
 }
@@ -237,7 +238,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         playedAt: cand.playedAt,
         opening: cand.opening,
       });
-      navigate(`/revisao/partida/${game.id}`);
+      navigate(paths.reviewGame(game.id));
     } catch {
       setMessage({ text: (t) => t.invalidInput, tone: 'error' });
     }

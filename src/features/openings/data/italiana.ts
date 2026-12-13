@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const italiana: Opening = {
-  id: 'italiana',
+  id: 'italian',
   name: t('Abertura Italiana', 'Italian Game'),
   eco: 'C50–C59',
   side: 'white',

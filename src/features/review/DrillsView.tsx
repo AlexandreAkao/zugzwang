@@ -5,6 +5,7 @@ import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { formatScore } from './classify.ts';
 import {
   BOX_INTERVAL_DAYS,
@@ -85,10 +86,10 @@ export default function DrillsView() {
           <p className="text-zinc-300">{t.none}</p>
           <p className="mt-1 text-sm text-zinc-400">{t.noneHelp}</p>
           <div className="mt-4 flex gap-2">
-            <LinkButton to="/revisao" variant="primary">
+            <LinkButton to={paths.review()} variant="primary">
               {c.myGames}
             </LinkButton>
-            <LinkButton to="/revisao/importar" variant="secondary">
+            <LinkButton to={paths.reviewImport()} variant="secondary">
               {c.importGames}
             </LinkButton>
           </div>
@@ -336,8 +337,8 @@ function PuzzleCard({
             )}
           </div>
           <div className="mt-3 flex flex-wrap gap-1 border-t border-zinc-800 pt-3">
-            <LinkButton to={`/revisao/partida/${puzzle.gameId}?lance=${puzzle.ply}`}>{c.viewInGame}</LinkButton>
-            <LinkButton to={`/analise?fen=${encodeURIComponent(puzzle.fen)}`}>{c.analyzeOnBoard}</LinkButton>
+            <LinkButton to={paths.reviewGame(puzzle.gameId, puzzle.ply)}>{c.viewInGame}</LinkButton>
+            <LinkButton to={paths.analysis({ fen: puzzle.fen })}>{c.analyzeOnBoard}</LinkButton>
           </div>
         </Card>
       </div>

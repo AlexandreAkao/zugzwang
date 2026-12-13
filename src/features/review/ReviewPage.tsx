@@ -1,6 +1,7 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
+import { paths } from '../../lib/paths.ts';
 import DrillsView from './DrillsView.tsx';
 import GameReviewView from './GameReviewView.tsx';
 import GamesView from './GamesView.tsx';
@@ -8,14 +9,14 @@ import ImportView from './ImportView.tsx';
 import InsightsView from './InsightsView.tsx';
 import { PAGE } from './messages.ts';
 
-/** Mounted at /revisao/* — game import, Stockfish game review, insights and drills. */
+/** Mounted at /review/* — game import, Stockfish game review, insights and drills. */
 export default function ReviewPage() {
   const t = useMessages(PAGE);
   const tabs = [
-    { to: '/revisao', label: t.tabGames, end: true },
-    { to: '/revisao/importar', label: t.tabImport, end: false },
-    { to: '/revisao/erros', label: t.tabInsights, end: false },
-    { to: '/revisao/treinar', label: t.tabDrills, end: false },
+    { to: paths.review(), label: t.tabGames, end: true },
+    { to: paths.reviewImport(), label: t.tabImport, end: false },
+    { to: paths.reviewMistakes(), label: t.tabInsights, end: false },
+    { to: paths.reviewTrain(), label: t.tabDrills, end: false },
   ];
   return (
     <div>
@@ -38,11 +39,11 @@ export default function ReviewPage() {
       </nav>
       <Routes>
         <Route index element={<GamesView />} />
-        <Route path="importar" element={<ImportView />} />
-        <Route path="partida/:id" element={<GameReviewView />} />
-        <Route path="erros" element={<InsightsView />} />
-        <Route path="treinar" element={<DrillsView />} />
-        <Route path="*" element={<Navigate to="/revisao" replace />} />
+        <Route path="import" element={<ImportView />} />
+        <Route path="game/:id" element={<GameReviewView />} />
+        <Route path="mistakes" element={<InsightsView />} />
+        <Route path="train" element={<DrillsView />} />
+        <Route path="*" element={<Navigate to={paths.review()} replace />} />
       </Routes>
     </div>
   );

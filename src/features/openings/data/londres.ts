@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const londres: Opening = {
-  id: 'londres',
+  id: 'london',
   name: t('Sistema Londres', 'London System'),
   // 2.Bf4 before Nf3: D00 (1...d5) and A45 (1...Nf6); the lines transpose into the Nf3 London codes.
   eco: 'D00 / A45 / D02 / A46 / A48',

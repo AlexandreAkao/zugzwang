@@ -2,7 +2,7 @@ import { line, t, v } from '../model/build.ts';
 import type { Opening } from '../model/types.ts';
 
 export const siciliana: Opening = {
-  id: 'siciliana',
+  id: 'sicilian',
   name: t('Defesa Siciliana (Najdorf)', 'Sicilian Defense (Najdorf)'),
   eco: 'B20–B99',
   side: 'black',

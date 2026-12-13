@@ -4,6 +4,7 @@ import { Board } from '../../components/Board.tsx';
 import { Card, PageHeader } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import type { Opening } from '../openings/model/types.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { formatScore } from './classify.ts';
@@ -54,7 +55,7 @@ export default function InsightsView() {
         subtitle={t.subtitle}
         actions={
           stats.due > 0 ? (
-            <LinkButton to="/revisao/treinar" variant="primary" className="h-10 px-4">
+            <LinkButton to={paths.reviewTrain()} variant="primary" className="h-10 px-4">
               {t.train(stats.due)}
             </LinkButton>
           ) : undefined
@@ -64,7 +65,7 @@ export default function InsightsView() {
       {ins.gamesWithoutColor > 0 && (
         <p className="mb-4 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
           {t.withoutColor(ins.gamesWithoutColor)}{' '}
-          <Link to="/revisao" className="underline">
+          <Link to={paths.review()} className="underline">
             {t.setInGames}
           </Link>
           .
@@ -76,10 +77,10 @@ export default function InsightsView() {
           <p className="text-zinc-300">{t.none}</p>
           <p className="mt-1 text-sm text-zinc-400">{t.noneHelp}</p>
           <div className="mt-4 flex gap-2">
-            <LinkButton to="/revisao/importar" variant="primary">
+            <LinkButton to={paths.reviewImport()} variant="primary">
               {c.importGames}
             </LinkButton>
-            <LinkButton to="/revisao" variant="secondary">
+            <LinkButton to={paths.review()} variant="secondary">
               {c.myGames}
             </LinkButton>
           </div>
@@ -116,7 +117,7 @@ function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Op
           <div className="text-xs uppercase tracking-wide text-red-300">{t.topWeakness}</div>
           <div className="mt-1 text-xl font-semibold text-zinc-100">{ins.topWeakness}</div>
           {weaknessCourse && (
-            <LinkButton to={`/aberturas/${weaknessCourse.id}`} variant="secondary" className="mt-3">
+            <LinkButton to={paths.opening(weaknessCourse.id)} variant="secondary" className="mt-3">
               {t.studyCourse(tx(weaknessCourse.name, locale))}
             </LinkButton>
           )}
@@ -212,7 +213,7 @@ function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Op
                         {o.name}
                         {course && (
                           <div>
-                            <TrainLink to={`/aberturas/${course.id}`} title={t.courseTitle}>
+                            <TrainLink to={paths.opening(course.id)} title={t.courseTitle}>
                               {t.course(tx(course.name, locale))}
                             </TrainLink>
                           </div>
@@ -317,10 +318,10 @@ function WorstCard({ w }: { w: WorstPosition }) {
           {w.playedAt ? ` · ${formatDate(w.playedAt, locale)}` : ''}
         </p>
         <div className="mt-2 flex flex-wrap gap-1">
-          <LinkButton to={`/revisao/partida/${w.gameId}?lance=${w.ply}`} variant="secondary">
+          <LinkButton to={paths.reviewGame(w.gameId, w.ply)} variant="secondary">
             {c.viewInGame}
           </LinkButton>
-          <LinkButton to={`/analise?fen=${encodeURIComponent(w.fenBefore)}`}>{t.analyze}</LinkButton>
+          <LinkButton to={paths.analysis({ fen: w.fenBefore })}>{t.analyze}</LinkButton>
           {theme && <LinkButton to={tacticsThemeUrl(theme)}>{t.trainTheme(themeLabel(theme, locale))}</LinkButton>}
         </div>
       </div>
@@ -363,7 +364,7 @@ function TrendChart({ points }: { points: TrendPoint[] }) {
         <path d={path} fill="none" stroke="#52525b" strokeWidth={1.5} />
         <path d={avgPath} fill="none" stroke="#10b981" strokeWidth={2.5} />
         {points.map((p, i) => (
-          <Link key={p.gameId} to={`/revisao/partida/${p.gameId}`}>
+          <Link key={p.gameId} to={paths.reviewGame(p.gameId)}>
             <circle cx={x(i)} cy={y(p.accuracy)} r={6} fill={color(p.result)}>
               <title>{`${formatDate(p.date, locale)} vs ${playerName(p.opponent, locale)}: ${percent(p.accuracy, 1, locale)}`}</title>
             </circle>

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { paths } from '../../../lib/paths.ts';
 import { useLocale, useMessages, type LocalizedText } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
 import { openingsMessages } from '../messages.ts';
@@ -57,7 +58,7 @@ export function StatusBadge({ status }: { status: LineStatus }) {
 export function AnalyzeLink({ fen, className }: { fen: string; className?: string }) {
   const m = useMessages(openingsMessages).common;
   return (
-    <Link to={`/analise?fen=${encodeURIComponent(fen)}`} className={cn('text-sm text-accent-400 hover:underline', className)}>
+    <Link to={paths.analysis({ fen })} className={cn('text-sm text-accent-400 hover:underline', className)}>
       {m.analyze}
     </Link>
   );

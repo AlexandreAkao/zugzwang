@@ -9,8 +9,10 @@ function storage(): Storage | null {
   }
 }
 
-export function loadJSON<T>(key: string, fallback: T): T {
-  const s = storage();
+/** The parts of `Storage` the helpers use (injectable, e.g. for migrations and tests). */
+export type KeyValueStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function loadJSON<T>(key: string, fallback: T, s: KeyValueStore | null = storage()): T {
   if (!s) return fallback;
   try {
     const raw = s.getItem(STORAGE_PREFIX + key);
@@ -21,8 +23,7 @@ export function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveJSON<T>(key: string, value: T): void {
-  const s = storage();
+export function saveJSON<T>(key: string, value: T, s: KeyValueStore | null = storage()): void {
   if (!s) return;
   try {
     s.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
