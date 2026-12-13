@@ -1,6 +1,6 @@
 import { getGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
-import { buildGameReview, CLASSIFIER_VERSION, hashPgn, toIndexEntry } from './analyze';
+import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
 import { DEFAULT_SETTINGS, type GameReview, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
@@ -139,7 +139,7 @@ export function syncIndexEntry(review: GameReview): void {
 
 /** Entry built by an older classifier than the one available now (see `ReviewIndexEntry.classifier`). */
 export function isStaleEntry(entry: ReviewIndexEntry, withBook: boolean = !!getLoadedBook()): boolean {
-  return (entry.classifier ?? 0) < (withBook ? CLASSIFIER_VERSION : 1);
+  return (entry.classifier ?? 0) < (withBook ? CLASSIFIER_VERSION : CLASSIFIER_VERSION_NO_BOOK);
 }
 
 /**

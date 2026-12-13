@@ -26,6 +26,13 @@ describe('play game helpers', () => {
     expect(verdict('1/2-1/2', 'black')).toBe('draw');
   });
 
+  it('ends the game on a threefold repetition (the replayed game keeps its history)', () => {
+    const shuffle = ['g1f3', 'g8f6', 'f3g1', 'f6g8'];
+    expect(outcomeOf(replay([...shuffle, 'g1f3', 'g8f6', 'f3g1']), 'en')).toBeNull();
+    // The start position comes up for the third time.
+    expect(outcomeOf(replay([...shuffle, ...shuffle]), 'en')).toEqual({ result: '1/2-1/2', reason: 'Threefold repetition' });
+  });
+
   it('writes English names, headers and reasons in English', () => {
     const game: BotGame = { ...base, playerColor: 'black', moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'] };
     const outcome = outcomeOf(replay(game.moves), 'en')!;

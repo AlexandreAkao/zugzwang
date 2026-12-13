@@ -4,7 +4,7 @@ import type { ChessEngine } from './types.ts';
 export type * from './types.ts';
 export { winPercent } from './winPercent.ts';
 export { formatScore } from './format.ts';
-export { normalizeScore, parseInfoLine, parseBestMove, sideToMove } from './uci.ts';
+export { normalizeScore, parseInfoLine, parseBestMove, positionCommand, sideToMove } from './uci.ts';
 
 let shared: StockfishEngine | null = null;
 

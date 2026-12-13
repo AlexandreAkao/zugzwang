@@ -85,6 +85,9 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       return null;
     }
   }, [fen, locale]);
+  // Moves of the line up to the cursor: the engine gets them so it sees repetitions.
+  const lineStart = line.startFen;
+  const movesToHere = useMemo(() => line.plies.slice(0, line.index).map((p) => p.uci).join(' '), [line.plies, line.index]);
 
   // Live engine analysis of the current position.
   useEffect(() => {
@@ -99,6 +102,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         depth: ANALYSIS_DEPTH,
         multiPv: MULTI_PV,
         signal: ctrl.signal,
+        history: movesToHere ? { start: lineStart, moves: movesToHere.split(' ') } : undefined,
         onUpdate: (partial) => {
           setAnalysis(partial);
           remember(partial);
@@ -113,7 +117,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         if (err.name !== 'AbortError') setEngineError(err.message || '');
       });
     return () => ctrl.abort();
-  }, [fen, engineOn]);
+  }, [fen, engineOn, lineStart, movesToHere]);
 
   // Keyboard navigation.
   useEffect(() => {
@@ -174,8 +178,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   /** "Classificar lances": quick batch analysis of every position of the line with a dedicated engine. */
   function classifyAll() {
     stopBatch();
-    const fens = positionsToAnalyze(line, evals);
-    if (fens.length === 0) {
+    const targets = positionsToAnalyze(line, evals);
+    if (targets.length === 0) {
       setMessage({ text: (t) => t.classifyDone, tone: 'ok' });
       return;
     }
@@ -183,10 +187,11 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     const engine = createEngine();
     const run = { ctrl, engine };
     batchRun.current = run;
-    setBatch({ done: 0, total: fens.length });
+    setBatch({ done: 0, total: targets.length });
     setMessage(null);
-    analyzePositions(fens, engine, BATCH_SETTINGS, {
+    analyzePositions(targets.map((t) => t.fen), engine, BATCH_SETTINGS, {
       signal: ctrl.signal,
+      histories: targets.map((t) => t.history),
       onProgress: (p) => {
         if (batchRun.current !== run) return;
         setBatch({ done: p.done, total: p.total });

@@ -1,10 +1,10 @@
-import type { AnalysisResult } from '../../engine/types';
-import { terminalOf } from '../review/analyze';
+import type { AnalysisResult, PositionHistory } from '../../engine/types';
+import { terminalOf, terminalPosition, terminalsAlong } from '../review/analyze';
 import { startsInBook, type OpeningBook } from '../review/book';
 import { fenTurn } from '../review/classify';
 import { classifyPly, classifyWithoutEngine } from '../review/moveClass';
-import type { MoveClass, PositionEval, ReviewSettings } from '../review/types';
-import type { MoveLine } from './line';
+import type { MoveClass, PositionEval, ReviewSettings, TerminalKind } from '../review/types';
+import type { MoveLine, Ply } from './line';
 
 /**
  * Live move classification on the analysis board. Every engine result (live
@@ -60,24 +60,31 @@ function terminalEval(fen: string): PositionEval | null {
   const key = evalKey(fen);
   if (terminalMemo.has(key)) return terminalMemo.get(key) ?? null;
   const terminal = terminalOf(fen);
-  const pos: PositionEval | null = terminal
-    ? {
-        fen,
-        terminal,
-        depth: 0,
-        bestMove: null,
-        lines: [],
-        score: terminal === 'checkmate' ? { type: 'mate', value: fenTurn(fen) === 'white' ? -1 : 1 } : { type: 'cp', value: 0 },
-      }
-    : null;
+  const pos = terminal ? terminalPosition(fen, terminal) : null;
   if (terminalMemo.size > 5000) terminalMemo.clear();
   terminalMemo.set(key, pos);
   return pos;
 }
 
-/** Usable evaluation of a position: terminal, or cached at ≥ MIN_CLASSIFY_DEPTH. */
-export function evalAt(fen: string, cache: EvalCache): PositionEval | null {
-  const t = terminalEval(fen);
+const lineTerminalMemo = new WeakMap<readonly Ply[], (TerminalKind | undefined)[]>();
+
+/** Terminal flag of every position of a line (`[start, after ply 1, …]`), threefold repetition included. */
+function lineTerminals(line: Pick<MoveLine, 'startFen' | 'plies'>): (TerminalKind | undefined)[] {
+  let out = lineTerminalMemo.get(line.plies);
+  if (!out) {
+    out = terminalsAlong(line.startFen, line.plies.map((p) => p.uci));
+    lineTerminalMemo.set(line.plies, out);
+  }
+  return out;
+}
+
+/**
+ * Usable evaluation of a position: terminal, or cached at ≥ MIN_CLASSIFY_DEPTH.
+ * `lineTerminal` is the flag the position has in its line (a threefold
+ * repetition is invisible in the FEN alone).
+ */
+export function evalAt(fen: string, cache: EvalCache, lineTerminal?: TerminalKind): PositionEval | null {
+  const t = terminalEval(fen) ?? (lineTerminal ? terminalPosition(fen, lineTerminal) : null);
   if (t) return t;
   const e = cache[evalKey(fen)];
   return e && e.depth >= MIN_CLASSIFY_DEPTH ? { ...e, fen } : null;
@@ -103,12 +110,13 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
   const out: (LineMoveClass | null)[] = [];
   let chain = startsInBook(line.startFen, book);
   let prevLoss: number | null = null;
+  const terminals = lineTerminals(line);
   for (let i = 0; i < line.plies.length; i++) {
     const ply = line.plies[i];
     const fenBefore = i === 0 ? line.startFen : line.plies[i - 1].fen;
     const inBook = chain && !!book?.has(ply.fen);
-    const before = evalAt(fenBefore, cache);
-    const after = evalAt(ply.fen, cache);
+    const before = evalAt(fenBefore, cache, terminals[i]);
+    const after = evalAt(ply.fen, cache, terminals[i + 1]);
     let result: LineMoveClass | null;
     if (before && after && !before.terminal) {
       const key: string = `${evalKey(fenBefore)}|${ply.uci}|${signature(before)}|${signature(after)}|${inBook ? 1 : 0}|${prevLoss?.toFixed(1) ?? '-'}`;
@@ -130,18 +138,27 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
   return out;
 }
 
+export interface BatchTarget {
+  fen: string;
+  /** Moves of the line up to this position, for the engine (undefined at the start position). */
+  history?: PositionHistory;
+}
+
 /** Positions of `line` the batch still has to analyze (deduplicated, terminal and already-deep ones skipped). */
-export function positionsToAnalyze(line: MoveLine, cache: EvalCache, depth = BATCH_SETTINGS.depth): string[] {
+export function positionsToAnalyze(line: MoveLine, cache: EvalCache, depth = BATCH_SETTINGS.depth): BatchTarget[] {
   const seen = new Set<string>();
-  const out: string[] = [];
-  for (const fen of [line.startFen, ...line.plies.map((p) => p.fen)]) {
+  const out: BatchTarget[] = [];
+  const terminals = lineTerminals(line);
+  const fens = [line.startFen, ...line.plies.map((p) => p.fen)];
+  for (let i = 0; i < fens.length; i++) {
+    const fen = fens[i];
     const key = evalKey(fen);
     if (seen.has(key)) continue;
     seen.add(key);
-    if (terminalEval(fen)) continue;
+    if (terminals[i] || terminalEval(fen)) continue;
     const e = cache[key];
     if (e && e.depth >= depth && e.lines.length >= BATCH_SETTINGS.multiPv) continue;
-    out.push(fen);
+    out.push(i === 0 ? { fen } : { fen, history: { start: line.startFen, moves: line.plies.slice(0, i).map((p) => p.uci) } });
   }
   return out;
 }

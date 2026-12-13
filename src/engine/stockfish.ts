@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js';
-import type { AnalysisResult, AnalyzeOptions, ChessEngine, EngineLine, PlayOptions } from './types.ts';
-import { parseBestMove, parseInfoLine, sideToMove } from './uci.ts';
+import type { AnalysisResult, AnalyzeOptions, ChessEngine, EngineLine, PlayOptions, PositionHistory } from './types.ts';
+import { parseBestMove, parseInfoLine, positionCommand, sideToMove } from './uci.ts';
 import { defineMessages, msg } from '../i18n/index.ts';
 
 const ENGINE_MESSAGES = defineMessages({
@@ -111,7 +111,7 @@ export class StockfishEngine implements ChessEngine {
         running = true;
         const expected = Math.min(multiPv, countLegalMoves(fen) ?? multiPv);
         let lastEmit = 0;
-        const outcome = await this.search(fen, go, (lines, depth, latest) => {
+        const outcome = await this.search(fen, opts.history, go, (lines, depth, latest) => {
           if (settled || !onUpdate) return;
           const now = Date.now();
           if (latest.multipv >= expected || now - lastEmit >= UPDATE_INTERVAL_MS) {
@@ -134,8 +134,16 @@ export class StockfishEngine implements ChessEngine {
       this.setStrength(opts);
       this.setMultiPv(1);
       const movetime = Math.max(50, Math.round(opts.movetimeMs ?? DEFAULT_PLAY_MOVETIME));
-      const outcome = await this.search(fen, `go movetime ${movetime}`);
+      const outcome = await this.search(fen, opts.history, `go movetime ${movetime}`);
       return outcome.bestMove;
+    });
+  }
+
+  newGame(): Promise<void> {
+    return this.enqueue(async () => {
+      await this.ready();
+      this.post('ucinewgame');
+      await this.sync();
     });
   }
 
@@ -206,6 +214,25 @@ export class StockfishEngine implements ChessEngine {
     });
   }
 
+  /** `isready` round trip; rejected by dispose or a worker error so the queue never hangs. */
+  private sync(): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const listener = (line: string) => {
+        if (line.trim() !== 'readyok') return;
+        this.listeners.delete(listener);
+        this.failCurrent = null;
+        resolve();
+      };
+      this.failCurrent = (err) => {
+        this.listeners.delete(listener);
+        this.failCurrent = null;
+        reject(err);
+      };
+      this.listeners.add(listener);
+      this.post('isready');
+    });
+  }
+
   /** Applies play-strength options (null = full strength for analysis). Only sends changes. */
   private setStrength(opts: PlayOptions | null): void {
     const skill = opts?.skillLevel === undefined ? 20 : Math.max(0, Math.min(20, Math.round(opts.skillLevel)));
@@ -230,6 +257,7 @@ export class StockfishEngine implements ChessEngine {
 
   private search(
     fen: string,
+    history: PositionHistory | undefined,
     goCommand: string,
     onInfo?: (lines: EngineLine[], depth: number, latest: EngineLine) => void,
   ): Promise<SearchOutcome> {
@@ -268,7 +296,7 @@ export class StockfishEngine implements ChessEngine {
       };
       this.listeners.add(listener);
       this.searching = true;
-      this.post(`position fen ${fen}`);
+      this.post(positionCommand(fen, history));
       this.post(goCommand);
     });
   }

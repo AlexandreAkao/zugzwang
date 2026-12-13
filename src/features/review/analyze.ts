@@ -1,5 +1,6 @@
 import { Chess } from 'chess.js';
-import type { ChessEngine, EngineLine } from '../../engine/types';
+import type { ChessEngine, EngineLine, PositionHistory } from '../../engine/types';
+import { uciToMove } from '../../lib/chess.ts';
 import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, reconcileGame, sameMove } from './classify';
 import { msg } from '../../i18n/index.ts';
 import { getLoadedBook, startsInBook, type OpeningBook } from './book';
@@ -33,16 +34,62 @@ export function hashPgn(pgn: string): string {
   return (h >>> 0).toString(36);
 }
 
-/** Checkmate / draw detection straight from a FEN (no engine needed). */
+/** Checkmate or draw (stalemate, insufficient material, 50-move rule, threefold repetition if `chess` has the history). */
+function chessTerminal(chess: Chess): TerminalKind | undefined {
+  if (chess.isCheckmate()) return 'checkmate';
+  if (chess.isStalemate() || chess.isInsufficientMaterial() || chess.isDraw()) return 'draw';
+  return undefined;
+}
+
+/**
+ * Checkmate / draw detection straight from a FEN (no engine needed). A FEN has
+ * no history, so threefold repetition is invisible here: see `terminalsAlong`.
+ */
 export function terminalOf(fen: string): TerminalKind | undefined {
   try {
-    const chess = new Chess(fen);
-    if (chess.isCheckmate()) return 'checkmate';
-    if (chess.isStalemate() || chess.isInsufficientMaterial() || chess.isDraw()) return 'draw';
+    return chessTerminal(new Chess(fen));
   } catch {
     /* invalid FEN: let the engine decide */
   }
   return undefined;
+}
+
+/**
+ * Terminal flag of every position of a game (`[start, after move 1, …]`). The
+ * moves are replayed, so the position reached for the third time is a draw.
+ * Stops at the first illegal move: the result then has fewer than
+ * `moves.length + 1` entries and the caller falls back to `terminalOf`.
+ */
+export function terminalsAlong(startFen: string, moves: readonly string[]): (TerminalKind | undefined)[] {
+  const out: (TerminalKind | undefined)[] = [];
+  let chess: Chess;
+  try {
+    chess = new Chess(startFen);
+  } catch {
+    return out;
+  }
+  out.push(chessTerminal(chess));
+  for (const uci of moves) {
+    try {
+      chess.move(uciToMove(uci));
+    } catch {
+      break;
+    }
+    out.push(chessTerminal(chess));
+  }
+  return out;
+}
+
+/** Evaluation of a terminal position, without the engine: checkmate = mate ±1 (the sign shows the winner), draw = 0. */
+export function terminalPosition(fen: string, terminal: TerminalKind): PositionEval {
+  return {
+    fen,
+    terminal,
+    depth: 0,
+    bestMove: null,
+    lines: [],
+    score: terminal === 'checkmate' ? { type: 'mate', value: fenTurn(fen) === 'white' ? -1 : 1 } : { type: 'cp', value: 0 },
+  };
 }
 
 function abortError(): Error {
@@ -58,6 +105,19 @@ export interface AnalyzeProgress {
   position: PositionEval;
 }
 
+export interface AnalyzePositionsOptions {
+  signal?: AbortSignal;
+  onProgress?: (p: AnalyzeProgress) => void;
+  /**
+   * Moves of the game when `fens` are its consecutive positions (`moves[i]` leads
+   * from `fens[i]` to `fens[i + 1]`). Every search then gets the history and a
+   * threefold repetition is a terminal draw. Ignored when the lengths disagree.
+   */
+  moves?: readonly string[];
+  /** History per position (aligned with `fens`) when they are not consecutive; ignored when `moves` applies. */
+  histories?: readonly (PositionHistory | undefined)[];
+}
+
 /**
  * Analyze every position of a game with `engine`, sequentially.
  * Terminal positions are scored without the engine. Rejects with an Error named
@@ -67,34 +127,28 @@ export async function analyzePositions(
   fens: string[],
   engine: ChessEngine,
   settings: ReviewSettings,
-  opts: { signal?: AbortSignal; onProgress?: (p: AnalyzeProgress) => void } = {},
+  opts: AnalyzePositionsOptions = {},
 ): Promise<PositionEval[]> {
   const { signal, onProgress } = opts;
+  const moves = opts.moves && opts.moves.length === fens.length - 1 ? opts.moves : null;
+  const terminals = moves ? terminalsAlong(fens[0], moves) : [];
   await engine.ready();
   const out: PositionEval[] = [];
   for (let i = 0; i < fens.length; i++) {
     if (signal?.aborted) throw abortError();
     const fen = fens[i];
-    const terminal = terminalOf(fen);
+    const terminal = i < terminals.length ? terminals[i] : terminalOf(fen);
     let pos: PositionEval;
     if (terminal) {
-      pos = {
-        fen,
-        terminal,
-        depth: 0,
-        bestMove: null,
-        lines: [],
-        // Same convention as the engine: checkmate = mate ±1, the sign shows the winner.
-        score: terminal === 'checkmate'
-          ? { type: 'mate', value: fenTurn(fen) === 'white' ? -1 : 1 }
-          : { type: 'cp', value: 0 },
-      };
+      pos = terminalPosition(fen, terminal);
     } else {
+      const history = moves ? (i > 0 ? { start: fens[0], moves: moves.slice(0, i) } : undefined) : opts.histories?.[i];
       const res = await engine.analyze(fen, {
         depth: settings.movetimeMs ? undefined : settings.depth,
         movetimeMs: settings.movetimeMs ?? undefined,
         multiPv: Math.max(1, settings.multiPv),
         signal,
+        history,
       });
       const lines: EngineLine[] = [...res.lines]
         .sort((a, b) => a.multipv - b.multipv)
@@ -116,9 +170,13 @@ export async function analyzePositions(
 
 /**
  * Classifier generation written into index entries (`ReviewIndexEntry.classifier`):
- * 1 = chess.com classes without the opening book, 2 = with it.
+ * 1 = chess.com classes without the opening book, 2 = with it; 3 and 4 = the
+ * same once threefold repetition became a terminal draw. Entries below the
+ * current generation are rebuilt from the cached evaluations (no re-analysis).
  */
-export const CLASSIFIER_VERSION = 2;
+export const CLASSIFIER_VERSION = 4;
+/** Generation of entries built without the opening book (see `CLASSIFIER_VERSION`). */
+export const CLASSIFIER_VERSION_NO_BOOK = 3;
 
 export interface BuildOptions {
   /** Opening book for Book moves; defaults to the book if it has been loaded (`loadBook`). */
@@ -143,13 +201,20 @@ export function buildGameReview(
   if (positions.length !== game.fens.length) {
     throw new Error(msg(ERRORS).analysisMismatch(positions.length, game.fens.length));
   }
+  // Terminal flags come from the game itself, so analyses cached before threefold
+  // repetition was detected get the draw without re-analysis.
+  const terminals = terminalsAlong(game.startFen, game.plies.map((p) => p.uci));
+  const evaluated = positions.map((p, i) => {
+    const t = terminals[i];
+    return t && p.terminal !== t ? terminalPosition(p.fen, t) : p;
+  });
   const startPly =
     (game.startMoveNumber - 1) * 2 + (fenTurn(game.startFen) === 'black' ? 1 : 0);
   const phases = detectPhases(game.fens, startPly);
   const counts = { white: emptyClassCounts(), black: emptyClassCounts() };
   const phaseMoves = { white: emptyPhaseCounts(), black: emptyPhaseCounts() };
 
-  const recon = reconcileGame(positions, game.plies);
+  const recon = reconcileGame(evaluated, game.plies);
   const moveAccs: number[] = [];
   let inBookSoFar = startsInBook(game.startFen, book);
   let prevLoss: number | null = null;
@@ -161,7 +226,7 @@ export function buildGameReview(
     const bestPv = eff.bestPv.length ? eff.bestPv : bestMove ? [bestMove] : [];
     const bestLineSan = uciLineToSan(p.fenBefore, bestPv, STORED_PV_LENGTH);
     const bestSan = bestMove ? (uciLineToSan(p.fenBefore, [bestMove], 1)[0] ?? null) : null;
-    const replyPv = recon.moves[i + 1]?.bestPv ?? positions[i + 1].lines[0]?.pv ?? [];
+    const replyPv = recon.moves[i + 1]?.bestPv ?? evaluated[i + 1].lines[0]?.pv ?? [];
     const replyLineSan = uciLineToSan(p.fenAfter, replyPv, 8);
     const goodMoves = eff.goodMoves.filter((m) => j.classification === 'best' || !sameMove(m, p.uci));
     moveAccs.push(j.accuracy);
@@ -173,7 +238,7 @@ export function buildGameReview(
       fenAfter: p.fenAfter,
       uci: p.uci,
       inBook: inBookSoFar && !!book?.has(p.fenAfter),
-      lines: positions[i].lines,
+      lines: evaluated[i].lines,
       replyPv,
       prevOpponentLoss: prevLoss,
     });
@@ -251,7 +316,7 @@ export function buildGameReview(
     analyzedAt,
     settings,
     startFen: game.startFen,
-    positions,
+    positions: evaluated,
     evals: recon.values.map((v) => ({ score: v.score, terminal: v.terminal, fen: v.fen })),
     whiteWins,
     moves,
@@ -304,7 +369,7 @@ export function toIndexEntry(review: GameReview): ReviewIndexEntry {
     counts: review.counts,
     phaseMoves: review.phaseMoves,
     mistakes: review.moves.filter(isMistakeMove).map(toMistakeRecord),
-    classifier: review.withBook ? CLASSIFIER_VERSION : 1,
+    classifier: review.withBook ? CLASSIFIER_VERSION : CLASSIFIER_VERSION_NO_BOOK,
   };
 }
 

@@ -77,8 +77,11 @@ export function useReviewRunner(game: StoredGame | undefined): ReviewRunner {
       if (!game) return;
       stopRun();
       let fens: string[];
+      let moves: string[];
       try {
-        fens = parseGame(game.pgn).fens;
+        const parsed = parseGame(game.pgn);
+        fens = parsed.fens;
+        moves = parsed.plies.map((p) => p.uci);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
         setStatus('error');
@@ -95,6 +98,8 @@ export function useReviewRunner(game: StoredGame | undefined): ReviewRunner {
 
       analyzePositions(fens, engine, settings, {
         signal: ctrl.signal,
+        // The game history lets the engine (and the review) see repetitions.
+        moves,
         onProgress: (p) => {
           if (run.current !== current) return;
           setProgress({ done: p.done, total: p.total });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeScore, parseBestMove, parseInfoLine, sideToMove } from './uci.ts';
+import { normalizeScore, parseBestMove, parseInfoLine, positionCommand, sideToMove } from './uci.ts';
 import { formatScore } from './format.ts';
 
 describe('parseInfoLine', () => {
@@ -57,5 +57,30 @@ describe('normalizeScore / sideToMove / parseBestMove / formatScore', () => {
     expect(formatScore({ type: 'mate', value: 3 })).toBe('M3');
     expect(formatScore({ type: 'mate', value: -2 })).toBe('-M2');
     expect(formatScore(null)).toBe('…');
+  });
+});
+
+describe('positionCommand', () => {
+  const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+  const AFTER_E4_E5 = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2';
+
+  it('sends only the FEN without history (or with no moves)', () => {
+    expect(positionCommand(AFTER_E4_E5)).toBe(`position fen ${AFTER_E4_E5}`);
+    expect(positionCommand(START, { start: 'startpos', moves: [] })).toBe(`position fen ${START}`);
+  });
+
+  it('sends startpos plus the moves from the standard start', () => {
+    expect(positionCommand(AFTER_E4_E5, { start: 'startpos', moves: ['e2e4', 'e7e5'] })).toBe('position startpos moves e2e4 e7e5');
+    expect(positionCommand(AFTER_E4_E5, { start: START, moves: ['e2e4', 'e7e5'] })).toBe('position startpos moves e2e4 e7e5');
+  });
+
+  it('sends the initial FEN plus the moves from a custom start', () => {
+    const start = '6k1/5p1p/6p1/8/8/8/5PPP/3R2K1 b - - 0 1';
+    expect(positionCommand('x', { start, moves: ['g8g7', 'g1f1', 'e7e8q'] })).toBe(`position fen ${start} moves g8g7 g1f1 e7e8q`);
+  });
+
+  it('falls back to the FEN when the history is malformed', () => {
+    expect(positionCommand(AFTER_E4_E5, { start: 'startpos', moves: ['e2e4', 'quit'] })).toBe(`position fen ${AFTER_E4_E5}`);
+    expect(positionCommand(AFTER_E4_E5, { start: 'garbage', moves: ['e2e4', 'e7e5'] })).toBe(`position fen ${AFTER_E4_E5}`);
   });
 });

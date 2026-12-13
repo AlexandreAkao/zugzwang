@@ -1,4 +1,4 @@
-import type { EngineLine, Score } from './types.ts';
+import type { EngineLine, PositionHistory, Score } from './types.ts';
 
 export type Color = 'w' | 'b';
 
@@ -62,4 +62,22 @@ export function parseBestMove(line: string): string | null | undefined {
   const m = /^bestmove\s+(\S+)/.exec(line.trim());
   if (!m) return undefined;
   return m[1] === '(none)' || m[1] === '0000' ? null : m[1];
+}
+
+const START_POSITION = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const UCI_MOVE = /^[a-h][1-8][a-h][1-8][qrbn]?$/;
+
+/**
+ * UCI `position` command for `fen`. With a history it sends the initial position
+ * plus the moves (`position startpos moves e2e4 …` or `position fen <start> moves …`),
+ * so the engine knows which positions already occurred. Without moves, or when the
+ * history is malformed, it falls back to `position fen <fen>`.
+ */
+export function positionCommand(fen: string, history?: PositionHistory | null): string {
+  if (history && history.moves.length > 0 && history.moves.every((m) => UCI_MOVE.test(m))) {
+    const start = history.start.trim().split(/\s+/).join(' ');
+    if (start === 'startpos' || start === START_POSITION) return `position startpos moves ${history.moves.join(' ')}`;
+    if (start && start.split(' ').length >= 4) return `position fen ${start} moves ${history.moves.join(' ')}`;
+  }
+  return `position fen ${fen}`;
 }

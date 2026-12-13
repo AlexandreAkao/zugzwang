@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { analyzePositions, buildGameReview, hashPgn, terminalOf, toIndexEntry } from '../analyze';
+import { analyzePositions, buildGameReview, hashPgn, terminalOf, terminalsAlong, toIndexEntry } from '../analyze';
 import { explainMove } from '../explain';
-import { DEFAULT_SETTINGS } from '../types';
+import { parseGame } from '../pgn';
+import { DEFAULT_SETTINGS, ERROR_CLASSES } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
 const FENS = fensOf(SCHOLAR_SANS);
@@ -110,6 +111,83 @@ describe('review pipeline (fake engine)', () => {
     expect(terminalOf(FENS[0])).toBeUndefined();
     expect(hashPgn('a')).not.toBe(hashPgn('b'));
     expect(hashPgn(SCHOLAR_PGN)).toBe(hashPgn(SCHOLAR_PGN));
+  });
+});
+
+/**
+ * White is a rook up (+5) and repeats: the position after 5.Kg1 occurs for the
+ * third time (start, after 3.Kg1, after 5.Kg1), so the game is drawn.
+ */
+const REPETITION_PGN = `[Event "Casual"]
+[White "Ana"]
+[Black "Bia"]
+[Result "1/2-1/2"]
+[SetUp "1"]
+[FEN "6k1/5p1p/6p1/8/8/8/5PPP/3R2K1 b - - 0 1"]
+
+1... Kg7 2. Kf1 Kg8 3. Kg1 Kg7 4. Kf1 Kg8 5. Kg1 1/2-1/2`;
+
+/** Every position +5 for White; White's engine move is always 2.Rd7 (never the repetition). */
+function repetitionGame() {
+  const game = parseGame(REPETITION_PGN);
+  const moves = game.plies.map((p) => p.uci);
+  const table: Record<string, FakeEval> = {};
+  game.fens.forEach((fen, i) => {
+    const whiteToMove = fen.split(' ')[1] === 'w';
+    table[fen] = { score: { type: 'cp', value: 500 }, pv: whiteToMove ? ['d1d7'] : [moves[i] ?? 'g8g7'] };
+  });
+  return { game, moves, table };
+}
+
+describe('threefold repetition', () => {
+  it('turns the repetition that throws away a win into a blunder and the final position into a draw', async () => {
+    const { game, moves, table } = repetitionGame();
+    expect(moves).toEqual(['g8g7', 'g1f1', 'g7g8', 'f1g1', 'g8g7', 'g1f1', 'g7g8', 'f1g1']);
+    const engine = fakeEngine(table);
+    const positions = await analyzePositions(game.fens, engine, DEFAULT_SETTINGS, { moves });
+
+    // The drawn position is scored without the engine; every search got the moves so far.
+    expect(engine.calls).toHaveLength(8);
+    expect(positions[8]).toMatchObject({ terminal: 'draw', score: { type: 'cp', value: 0 }, lines: [] });
+    expect(engine.histories[0]).toBeUndefined();
+    expect(engine.histories[3]).toEqual({ start: game.fens[0], moves: moves.slice(0, 3) });
+    expect(engine.histories[7]).toEqual({ start: game.fens[0], moves: moves.slice(0, 7) });
+
+    const review = buildGameReview('rep', REPETITION_PGN, positions, DEFAULT_SETTINGS, '2024-01-01T00:00:00.000Z', { book: null });
+    const last = review.moves[7];
+    expect(last).toMatchObject({ san: 'Kg1', color: 'white', terminalAfter: 'draw', evalAfter: { type: 'cp', value: 0 } });
+    expect(['mistake', 'blunder']).toContain(last.classification);
+    expect(last.winLoss).toBeGreaterThan(30);
+    expect(last.bestSan).toBe('Rd7');
+    expect(review.evals[8].terminal).toBe('draw');
+    // The second occurrence (3.Kg1) is not a draw yet, so it is no error.
+    expect(review.evals[4].terminal).toBeUndefined();
+    expect(ERROR_CLASSES).not.toContain(review.moves[3].classification);
+    expect(toIndexEntry(review).mistakes.map((m) => m.ply)).toEqual([8]);
+  });
+
+  it('fixes analyses cached before repetitions were detected, without re-analysis', async () => {
+    const { game, table } = repetitionGame();
+    // Old pipeline: FENs only, so the engine scored the final position as +5.
+    const positions = await analyzePositions(game.fens, fakeEngine(table), DEFAULT_SETTINGS);
+    expect(positions[8].terminal).toBeUndefined();
+    expect(positions[8].score).toEqual({ type: 'cp', value: 500 });
+
+    const review = buildGameReview('rep', REPETITION_PGN, positions, DEFAULT_SETTINGS, '2024-01-01T00:00:00.000Z', { book: null });
+    expect(review.positions[8]).toMatchObject({ terminal: 'draw', lines: [], bestMove: null });
+    expect(review.evals[8].terminal).toBe('draw');
+    expect(review.moves[7].classification).toBe('blunder');
+    expect(review.moves[7].replyLineSan).toEqual([]);
+  });
+
+  it('finds terminal positions along the moves (threefold, 50-move rule, illegal move)', () => {
+    const { game, moves } = repetitionGame();
+    expect(terminalsAlong(game.fens[0], moves)).toEqual([...new Array(8).fill(undefined), 'draw']);
+    expect(terminalOf(game.fens[8])).toBeUndefined(); // the FEN alone cannot tell
+    // 50-move rule: the halfmove clock reaches 100 with a quiet move.
+    expect(terminalsAlong('8/8/4k3/8/8/4K3/4R3/8 w - - 99 80', ['e2a2'])).toEqual([undefined, 'draw']);
+    // Stops at the first illegal move.
+    expect(terminalsAlong(game.fens[0], ['g8g7', 'a1a8'])).toHaveLength(2);
   });
 });
 
