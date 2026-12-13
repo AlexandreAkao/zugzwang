@@ -32,7 +32,7 @@ export function SideBadge({ side }: { side: Side }) {
     <span
       className={cn(
         'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium',
-        side === 'white' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-950 text-zinc-100 ring-1 ring-zinc-600',
+        side === 'white' ? 'bg-neutral-100 text-neutral-900' : 'bg-neutral-900 text-neutral-100 ring-1 ring-zinc-600',
       )}
     >
       <span aria-hidden>{side === 'white' ? '♔' : '♚'}</span>

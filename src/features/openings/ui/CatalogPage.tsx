@@ -83,7 +83,7 @@ export default function CatalogPage() {
               aria-pressed={filter === value}
               className={cn(
                 'rounded-md px-3 py-1 text-sm',
-                filter === value ? 'bg-zinc-700 text-white' : 'text-zinc-400 hover:text-zinc-200',
+                filter === value ? 'bg-zinc-700 text-fg' : 'text-zinc-400 hover:text-zinc-200',
               )}
             >
               {label}
@@ -135,7 +135,7 @@ function OpeningCard({ opening, progress, today }: { opening: Opening; progress:
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div>
-          <h3 className="font-semibold text-zinc-100 group-hover:text-white">{name}</h3>
+          <h3 className="font-semibold text-zinc-100 group-hover:text-fg">{name}</h3>
           <p className="text-xs text-zinc-500">{locale === 'pt-BR' ? `${opening.name.en} · ${opening.eco}` : opening.eco}</p>
         </div>
         <SideBadge side={opening.side} />

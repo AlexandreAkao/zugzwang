@@ -24,7 +24,7 @@ export function LinkButton({
       to={to}
       className={cn(
         'inline-flex h-8 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors',
-        variant === 'ghost' && 'text-zinc-300 hover:bg-zinc-800 hover:text-white',
+        variant === 'ghost' && 'text-zinc-300 hover:bg-zinc-800 hover:text-fg',
         variant === 'secondary' && 'bg-zinc-800 text-zinc-100 hover:bg-zinc-700',
         variant === 'primary' && 'bg-accent-500 text-zinc-950 hover:bg-accent-400',
         className,

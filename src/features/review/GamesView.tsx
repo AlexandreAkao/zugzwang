@@ -89,7 +89,7 @@ export default function GamesView() {
                 onClick={() => setFilter(f)}
                 className={cn(
                   'rounded-md px-3 py-1.5 text-sm',
-                  filter === f ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100',
+                  filter === f ? 'bg-zinc-800 text-fg' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100',
                 )}
               >
                 {label}

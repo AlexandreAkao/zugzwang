@@ -154,7 +154,7 @@ function VariationList({
             </div>
             {isLeaf && <p className="mt-1 font-mono text-xs text-zinc-500">{dMoves(opening, lines[0].sans)}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
-              <Link to={paths.openingStudy(opening.id, lines[0]?.id)} className="text-xs text-zinc-300 hover:text-white">
+              <Link to={paths.openingStudy(opening.id, lines[0]?.id)} className="text-xs text-zinc-300 hover:text-fg">
                 {common.study}
               </Link>
               <Link to={paths.openingTrain(opening.id, { variation: node.key })} className="text-xs text-accent-400 hover:underline">

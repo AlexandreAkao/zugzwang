@@ -114,7 +114,7 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
                 className={cn(
                   'flex flex-col items-center gap-1 rounded-lg border px-3 py-3 text-sm transition-colors',
                   prefs.color === o.value
-                    ? 'border-accent-500 bg-accent-500/10 text-white'
+                    ? 'border-accent-500 bg-accent-500/10 text-fg'
                     : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700',
                 )}
               >

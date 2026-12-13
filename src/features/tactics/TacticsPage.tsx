@@ -287,7 +287,7 @@ export default function TacticsPage() {
                   onClick={() => changeFilters({ difficulty: d.id })}
                   className={cn(
                     'rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
-                    filters.difficulty === d.id ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-zinc-100',
+                    filters.difficulty === d.id ? 'bg-zinc-800 text-fg' : 'text-zinc-400 hover:text-zinc-100',
                   )}
                 >
                   {tx(d.label, locale)}
@@ -363,7 +363,7 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
           <p className={cn('text-lg font-semibold', tone === 'good' && 'text-accent-400', tone === 'bad' && 'text-red-400')}>{title}</p>
           {text && <p className="mt-0.5 text-sm text-zinc-400">{text}</p>}
         </div>
-        <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-zinc-100' : 'bg-zinc-900')} title={f.youPlay(color)} />
+        <span className={cn('mt-1 h-4 w-4 shrink-0 rounded-sm ring-1 ring-zinc-600', color === 'white' ? 'bg-neutral-100' : 'bg-neutral-900')} title={f.youPlay(color)} />
       </div>
       {run.phase === 'intro' && <Spinner className="mt-2 h-4 w-4" />}
       {run.phase === 'done' && (

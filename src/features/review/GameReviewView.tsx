@@ -537,7 +537,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
         onClick={() => onSelect(n)}
         className={cn(
           'flex items-center justify-between gap-1 rounded px-2 py-1 text-left font-mono text-sm hover:bg-zinc-800',
-          ply === n && 'bg-zinc-700 text-white',
+          ply === n && 'bg-zinc-700 text-fg',
         )}
       >
         <span>{fig(info.san)}</span>
