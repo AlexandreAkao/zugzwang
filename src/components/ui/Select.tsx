@@ -2,11 +2,16 @@ import { useId, type SelectHTMLAttributes } from 'react';
 import { cn } from '../../lib/cn.ts';
 import { ChevronDownIcon } from './icons.ts';
 
-export interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
-  label?: string;
+// Every Select needs an accessible name: a visible label, or an aria-label / aria-labelledby.
+type SelectName =
+  | { label: string }
+  | { label?: undefined; 'aria-label': string }
+  | { label?: undefined; 'aria-labelledby': string };
+
+export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size' | 'aria-label' | 'aria-labelledby'> & {
   controlSize?: 'sm' | 'md';
   className?: string;
-}
+} & SelectName;
 
 const SIZES = { sm: 'h-8 px-2 text-sm', md: 'h-10 px-3 text-sm' };
 
@@ -24,7 +29,7 @@ export function Select({ label, controlSize = 'md', className, id, children, ...
         <select
           id={selectId}
           className={cn(
-            'w-full appearance-none rounded-control border border-line bg-surface pr-8 text-fg focus:border-line-strong',
+            'w-full appearance-none rounded-control border border-line bg-surface pr-8 text-fg focus:border-line-strong disabled:cursor-not-allowed disabled:opacity-50',
             SIZES[controlSize],
           )}
           {...rest}

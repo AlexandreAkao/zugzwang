@@ -31,12 +31,57 @@ describe('Select', () => {
     expect(screen.getByRole('option', { name: 'Garfo' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Cravada' })).toHaveAttribute('value', 'pin');
   });
+
+  it('dims a disabled Select', () => {
+    render(
+      <Select label="Tema" disabled>
+        <option value="fork">Garfo</option>
+      </Select>,
+    );
+    const select = screen.getByRole('combobox', { name: 'Tema' }) as HTMLSelectElement;
+    expect(select).toBeDisabled();
+    expect(select.classList.contains('disabled:opacity-50')).toBe(true);
+  });
+
+  it('names the select with aria-label when no visible label is given', () => {
+    const { container } = render(
+      <Select aria-label="Depth">
+        <option value="a">A</option>
+      </Select>,
+    );
+    expect(screen.getByRole('combobox', { name: 'Depth' })).toBeInTheDocument();
+    expect(container.querySelector('label')).toBeNull();
+  });
+
+  it('requires a label, aria-label or aria-labelledby by type', () => {
+    const neverRendered = () =>
+      // @ts-expect-error a Select needs a label, aria-label or aria-labelledby
+      <Select><option value="a">A</option></Select>;
+    expect(neverRendered).toBeTypeOf('function');
+  });
 });
 
 describe('Checkbox', () => {
   it('Checkbox reflects indeterminate on the element', () => {
     render(<Checkbox label="Todas" indeterminate readOnly checked={false} />);
     expect((screen.getByRole('checkbox', { name: 'Todas' }) as HTMLInputElement).indeterminate).toBe(true);
+  });
+
+  it('keeps indeterminate after a click when the prop stays true, and still fires onChange', () => {
+    const onChange = vi.fn();
+    render(<Checkbox label="Todas" indeterminate onChange={onChange} />);
+    const el = screen.getByRole('checkbox', { name: 'Todas' }) as HTMLInputElement;
+    fireEvent.click(el);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(el.indeterminate).toBe(true);
+  });
+
+  it('clears indeterminate on rerender when the prop goes from true to false', () => {
+    const { rerender } = render(<Checkbox label="Todas" indeterminate readOnly checked={false} />);
+    const el = screen.getByRole('checkbox', { name: 'Todas' }) as HTMLInputElement;
+    expect(el.indeterminate).toBe(true);
+    rerender(<Checkbox label="Todas" indeterminate={false} readOnly checked={false} />);
+    expect(el.indeterminate).toBe(false);
   });
 });
 
