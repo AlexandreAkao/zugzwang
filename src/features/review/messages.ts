@@ -329,6 +329,7 @@ export const GAME = defineMessages({
     showBefore: 'Ver posição antes do lance',
     moves: 'Lances',
     legend: 'Legenda das classificações',
+    trainTheme: (theme: string) => `Treinar este tema: ${theme} →`,
   },
   en: {
     notFound: 'Game not found.',
@@ -387,6 +388,7 @@ export const GAME = defineMessages({
     showBefore: 'Show position before the move',
     moves: 'Moves',
     legend: 'Classification legend',
+    trainTheme: (theme: string) => `Train this theme: ${theme} →`,
   },
 });
 
@@ -442,6 +444,11 @@ export const INSIGHTS = defineMessages({
     trendNeedTwo: 'Revise pelo menos duas partidas para ver a evolução.',
     trendAria: 'Precisão por partida ao longo do tempo',
     trendHelp: 'Cada ponto é uma partida (verde = vitória, vermelho = derrota, cinza = empate). Linha verde: média das últimas 5.',
+    course: (name: string) => `Curso: ${name} →`,
+    courseTitle: 'Abrir o curso desta abertura',
+    studyCourse: (name: string) => `Estudar ${name} →`,
+    trainTheme: (theme: string) => `Treinar: ${theme} →`,
+    trainThemeTitle: 'Resolver problemas de tática com este tema',
   },
   en: {
     title: 'Where I go wrong',
@@ -492,6 +499,11 @@ export const INSIGHTS = defineMessages({
     trendNeedTwo: 'Review at least two games to see your progress.',
     trendAria: 'Accuracy per game over time',
     trendHelp: 'Each dot is a game (green = win, red = loss, gray = draw). Green line: average of the last 5.',
+    course: (name: string) => `Course: ${name} →`,
+    courseTitle: 'Open the course for this opening',
+    studyCourse: (name: string) => `Study ${name} →`,
+    trainTheme: (theme: string) => `Train: ${theme} →`,
+    trainThemeTitle: 'Solve tactics puzzles with this theme',
   },
 });
 

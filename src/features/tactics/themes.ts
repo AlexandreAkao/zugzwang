@@ -98,3 +98,27 @@ export function themeLabel(theme: string, locale?: Locale): string {
   const label = THEME_LABELS[theme];
   return label ? tx(label, locale) : theme;
 }
+
+/** URL search parameter that preselects the theme filter: `/taticas?theme=fork`. */
+export const THEME_PARAM = 'theme';
+
+/** Is `theme` one of the themes offered in the trainer filter? */
+export function isFilterTheme(theme: string): boolean {
+  return (FILTER_THEMES as readonly string[]).includes(theme);
+}
+
+/**
+ * Theme filter requested by the `?theme=` URL parameter: the theme itself when
+ * it is offered in the filter, `'all'` for any other value, and `null` when
+ * the parameter is absent (keep the saved filter).
+ */
+export function themeFromParam(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const theme = value.trim();
+  return isFilterTheme(theme) ? theme : 'all';
+}
+
+/** Link to the tactics trainer with `theme` preselected. */
+export function tacticsThemeUrl(theme: string): string {
+  return `/taticas?${THEME_PARAM}=${encodeURIComponent(theme)}`;
+}

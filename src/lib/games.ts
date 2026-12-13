@@ -79,6 +79,54 @@ export function deleteGame(id: string): void {
   writeAll(readAll().filter((g) => g.id !== id));
 }
 
+// ---------------------------------------------------------------- PGN export
+
+const STARTS_WITH_TAG = /^\[\s*[A-Za-z0-9_]+\s+"/;
+const ENDS_WITH_RESULT = /(?:^|\s)(?:1-0|0-1|1\/2-1\/2|\*)\s*$/;
+const RESULTS = ['1-0', '0-1', '1/2-1/2', '*'];
+
+function pgnTag(name: string, value: string): string {
+  return `[${name} "${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"]`;
+}
+
+/** PGN date ("2024.03.05") of a stored date (ISO or already PGN-style); "????.??.??" when unknown. */
+function pgnDate(date: string | null): string {
+  if (!date) return '????.??.??';
+  const m = /^(\d{4})[-.](\d{2})[-.](\d{2})/.exec(date);
+  return m ? `${m[1]}.${m[2]}.${m[3]}` : '????.??.??';
+}
+
+/**
+ * A stored game as a standalone PGN: games saved without tags get the Seven
+ * Tag Roster (players, result and date from the stored game), and the movetext
+ * always ends with a result so games can be concatenated safely.
+ */
+export function gameToPgn(game: StoredGame): string {
+  const result = RESULTS.includes(game.result) ? game.result : '*';
+  let pgn = normalizePgn(game.pgn);
+  if (!STARTS_WITH_TAG.test(pgn)) {
+    const tags: [string, string][] = [
+      ['Event', '?'],
+      ['Site', '?'],
+      ['Date', pgnDate(game.playedAt)],
+      ['Round', '?'],
+      ['White', game.white],
+      ['Black', game.black],
+      ['Result', result],
+    ];
+    pgn = `${tags.map(([k, v]) => pgnTag(k, v)).join('\n')}\n\n${pgn}`;
+  }
+  if (!ENDS_WITH_RESULT.test(pgn)) pgn = `${pgn} ${result}`;
+  return pgn;
+}
+
+/** Every game in one PGN file, oldest first, separated by blank lines. */
+export function exportGamesPgn(games: readonly StoredGame[]): string {
+  if (games.length === 0) return '';
+  const ordered = [...games].sort((a, b) => timeOf(a) - timeOf(b));
+  return `${ordered.map(gameToPgn).join('\n\n')}\n`;
+}
+
 /** The app's own player labels, written into saved games in the locale active at save time. */
 export const playerLabels = defineMessages({
   'pt-BR': { you: 'Você', bot: (level: number | string) => `Stockfish nível ${level}` },

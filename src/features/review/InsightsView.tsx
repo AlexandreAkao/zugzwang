@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Board } from '../../components/Board.tsx';
 import { Card, PageHeader } from '../../components/ui.tsx';
-import { useLocale, useMessages } from '../../i18n/index.ts';
+import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
+import type { Opening } from '../openings/model/types.ts';
+import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
@@ -14,6 +16,7 @@ import { MOVE_CLASSES } from './types.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { loadIndex, refreshStaleIndex } from './store.ts';
+import { coursesByOpening, themeForMistake, themeForMotif } from './training.ts';
 import { Bar, ClassIcon, LinkButton, StatTile } from './ui.tsx';
 
 export default function InsightsView() {
@@ -41,6 +44,7 @@ export default function InsightsView() {
     const stats = drillStats(puzzles, loadDrillStates());
     return { insights, stats, totalGames: raw.games.length };
   }, [raw, locale]);
+  const courses = useMemo(() => coursesByOpening(raw.games, raw.index), [raw]);
   const { insights: ins, stats } = data;
 
   return (
@@ -81,13 +85,22 @@ export default function InsightsView() {
           </div>
         </Card>
       ) : (
-        <InsightsBody ins={ins} />
+        <InsightsBody ins={ins} courses={courses} />
       )}
     </div>
   );
 }
 
-function InsightsBody({ ins }: { ins: Insights }) {
+/** Small accent link to a trainer (opening course or tactics theme). */
+function TrainLink({ to, title, children }: { to: string; title: string; children: ReactNode }) {
+  return (
+    <Link to={to} title={title} className="text-xs text-accent-400 hover:underline">
+      {children}
+    </Link>
+  );
+}
+
+function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Opening> }) {
   const t = useMessages(INSIGHTS);
   const l = useMessages(LABELS);
   const locale = useLocale();
@@ -95,12 +108,18 @@ function InsightsBody({ ins }: { ins: Insights }) {
   const maxPhase = Math.max(...ins.byPhase.map((p) => p.seriousPer100 ?? 0), 0.01);
   const maxPiece = Math.max(...ins.byPiece.map((p) => p.blunders + p.misses + p.mistakes + p.inaccuracies), 1);
   const maxMotif = Math.max(...ins.motifs.map((m) => m.count), 1);
+  const weaknessCourse = ins.weakness?.opening ? courses.get(ins.weakness.opening) : undefined;
   return (
     <div className="flex flex-col gap-5">
       {ins.topWeakness && (
         <div className="rounded-xl border border-red-900/50 bg-red-950/20 p-4">
           <div className="text-xs uppercase tracking-wide text-red-300">{t.topWeakness}</div>
           <div className="mt-1 text-xl font-semibold text-zinc-100">{ins.topWeakness}</div>
+          {weaknessCourse && (
+            <LinkButton to={`/aberturas/${weaknessCourse.id}`} variant="secondary" className="mt-3">
+              {t.studyCourse(tx(weaknessCourse.name, locale))}
+            </LinkButton>
+          )}
         </div>
       )}
 
@@ -145,15 +164,25 @@ function InsightsBody({ ins }: { ins: Insights }) {
             <p className="text-sm text-zinc-400">{t.noMotifs}</p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {ins.motifs.map((m) => (
-                <li key={m.motif}>
-                  <div className="mb-1 flex justify-between text-sm">
-                    <span className="text-zinc-200">{l.motif[m.motif]}</span>
-                    <span className="text-zinc-400">{t.motifCount(m.count, m.games)}</span>
-                  </div>
-                  <Bar value={m.count} max={maxMotif} color="#f97316" />
-                </li>
-              ))}
+              {ins.motifs.map((m) => {
+                const theme = themeForMotif(m.motif, m.mateIn);
+                return (
+                  <li key={m.motif}>
+                    <div className="mb-1 flex justify-between text-sm">
+                      <span className="text-zinc-200">{l.motif[m.motif]}</span>
+                      <span className="text-zinc-400">{t.motifCount(m.count, m.games)}</span>
+                    </div>
+                    <Bar value={m.count} max={maxMotif} color="#f97316" />
+                    {theme && (
+                      <div className="mt-1">
+                        <TrainLink to={tacticsThemeUrl(theme)} title={t.trainThemeTitle}>
+                          {t.trainTheme(themeLabel(theme, locale))}
+                        </TrainLink>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Card>
@@ -175,19 +204,31 @@ function InsightsBody({ ins }: { ins: Insights }) {
                 </tr>
               </thead>
               <tbody>
-                {ins.byOpening.map((o) => (
-                  <tr key={o.key} className="border-t border-zinc-800/70">
-                    <td className="py-1.5 pr-2 text-zinc-200">{o.name}</td>
-                    <td className="py-1.5 text-right tabular-nums">{o.games}</td>
-                    <td className="py-1.5 text-right tabular-nums text-zinc-400">
-                      {o.wins}/{o.draws}/{o.losses}
-                    </td>
-                    <td className="py-1.5 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
-                    <td className="py-1.5 text-right tabular-nums" style={{ color: o.seriousPerGame >= 1 ? CLASS_COLOR.blunder : undefined }}>
-                      {fixed(o.seriousPerGame, 1, locale)}
-                    </td>
-                  </tr>
-                ))}
+                {ins.byOpening.map((o) => {
+                  const course = courses.get(o.key);
+                  return (
+                    <tr key={o.key} className="border-t border-zinc-800/70">
+                      <td className="py-1.5 pr-2 text-zinc-200">
+                        {o.name}
+                        {course && (
+                          <div>
+                            <TrainLink to={`/aberturas/${course.id}`} title={t.courseTitle}>
+                              {t.course(tx(course.name, locale))}
+                            </TrainLink>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">{o.games}</td>
+                      <td className="py-1.5 text-right tabular-nums text-zinc-400">
+                        {o.wins}/{o.draws}/{o.losses}
+                      </td>
+                      <td className="py-1.5 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
+                      <td className="py-1.5 text-right tabular-nums" style={{ color: o.seriousPerGame >= 1 ? CLASS_COLOR.blunder : undefined }}>
+                        {fixed(o.seriousPerGame, 1, locale)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -243,6 +284,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
   const l = useMessages(LABELS);
   const locale = useLocale();
   const firstReason = recordReasons(w)[0];
+  const theme = themeForMistake(w);
   const opening = displayOpening(w.opening, locale);
   const arrows = [{ from: w.uci.slice(0, 2), to: w.uci.slice(2, 4), color: CLASS_COLOR[w.classification] }];
   if (w.bestMove && w.bestMove !== w.uci) arrows.push({ from: w.bestMove.slice(0, 2), to: w.bestMove.slice(2, 4), color: 'rgba(34,197,94,0.85)' });
@@ -279,6 +321,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
             {c.viewInGame}
           </LinkButton>
           <LinkButton to={`/analise?fen=${encodeURIComponent(w.fenBefore)}`}>{t.analyze}</LinkButton>
+          {theme && <LinkButton to={tacticsThemeUrl(theme)}>{t.trainTheme(themeLabel(theme, locale))}</LinkButton>}
         </div>
       </div>
     </div>

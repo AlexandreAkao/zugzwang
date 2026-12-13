@@ -66,6 +66,8 @@ export interface MotifStat {
   motif: Motif;
   count: number;
   games: number;
+  /** missed_mate / allowed_mate: the most frequent mate distance (ties → shorter mate); null otherwise. */
+  mateIn: number | null;
 }
 
 export interface TrendPoint {
@@ -162,7 +164,7 @@ export function computeInsights(
   ) as Record<Phase, PhaseStat>;
   const openings = new Map<string, OpeningStat & { accSum: number; accN: number }>();
   const pieces = new Map<PieceKind, PieceStat>();
-  const motifs = new Map<Motif, { count: number; games: Set<string> }>();
+  const motifs = new Map<Motif, { count: number; games: Set<string>; mates: Map<number, number> }>();
   const worst: WorstPosition[] = [];
 
   for (const ug of list) {
@@ -218,11 +220,13 @@ export function computeInsights(
       for (const motif of m.motifs) {
         let ms = motifs.get(motif);
         if (!ms) {
-          ms = { count: 0, games: new Set() };
+          ms = { count: 0, games: new Set(), mates: new Map() };
           motifs.set(motif, ms);
         }
         ms.count++;
         ms.games.add(game.id);
+        const mate = motif === 'missed_mate' ? m.missedMate : motif === 'allowed_mate' ? m.allowedMate : null;
+        if (mate !== null && mate !== 0) ms.mates.set(Math.abs(mate), (ms.mates.get(Math.abs(mate)) ?? 0) + 1);
       }
       if (isSerious(m.classification) || m.allowedMate !== null || m.missedMate !== null) {
         worst.push({
@@ -253,7 +257,7 @@ export function computeInsights(
   const byPiece = [...pieces.values()].sort((a, b) => pieceScore(b) - pieceScore(a));
 
   const motifStats: MotifStat[] = [...motifs.entries()]
-    .map(([motif, v]) => ({ motif, count: v.count, games: v.games.size }))
+    .map(([motif, v]) => ({ motif, count: v.count, games: v.games.size, mateIn: mostFrequentMate(v.mates) }))
     .sort((a, b) => b.count - a.count);
 
   const trend: TrendPoint[] = list
@@ -290,6 +294,19 @@ export function computeInsights(
   insights.weakness = findWeakness(insights, list);
   insights.topWeakness = insights.weakness ? weaknessText(insights.weakness, locale) : null;
   return insights;
+}
+
+/** Most frequent key of a mate-distance tally (ties → shorter mate); null when empty. */
+function mostFrequentMate(mates: Map<number, number>): number | null {
+  let best: number | null = null;
+  let bestN = 0;
+  for (const [n, count] of mates) {
+    if (count > bestN || (count === bestN && best !== null && n < best)) {
+      best = n;
+      bestN = count;
+    }
+  }
+  return best;
 }
 
 /** "com a Defesa Siciliana" / "with the Sicilian Defense" (`name` already in `locale`). */
