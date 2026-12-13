@@ -8,6 +8,7 @@ import { getOpeningsSummary } from '../openings/summary.ts';
 import { displayOpening } from '../review/openings.ts';
 import { getReviewSummary } from '../review/summary.ts';
 import { getTacticsSummary } from '../tactics/summary.ts';
+import { DataSection } from './DataSection.tsx';
 import { homeMessages } from './messages.ts';
 
 const SOURCE_LABELS: Record<GameSource, string> = {
@@ -165,6 +166,8 @@ export default function HomePage() {
           </ul>
         )}
       </Card>
+
+      <DataSection gameCount={games.length} />
     </div>
   );
 }

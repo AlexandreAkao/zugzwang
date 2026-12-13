@@ -1,0 +1,114 @@
+import { useRef, useState, type ChangeEvent } from 'react';
+import { Button, Card } from '../../components/ui.tsx';
+import { formatDate, useLocale, useMessages } from '../../i18n/index.ts';
+import { cn } from '../../lib/cn.ts';
+import { backupFileName, createBackup, gamesPgnFileName, importBackup, serializeBackup } from '../../lib/backup.ts';
+import { downloadText, readTextFile } from '../../lib/download.ts';
+import { exportGamesPgn, listGames } from '../../lib/games.ts';
+import { homeMessages } from './messages.ts';
+
+type Status = { tone: 'ok' | 'error'; text: string } | null;
+
+function reloadPage() {
+  window.location.reload();
+}
+
+/**
+ * "Seus dados": backup export/import of every `zugzwang:*` key and a PGN export
+ * of all saved games. After an import the page reloads so every store rereads storage.
+ */
+export function DataSection({ gameCount, onImported = reloadPage }: { gameCount: number; onImported?: () => void }) {
+  const m = useMessages(homeMessages).data;
+  const locale = useLocale();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [status, setStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+
+  function exportBackup() {
+    try {
+      downloadText(backupFileName(), serializeBackup(createBackup()), 'application/json');
+      setStatus({ tone: 'ok', text: m.exported });
+    } catch {
+      setStatus({ tone: 'error', text: m.errors.export });
+    }
+  }
+
+  function exportGames() {
+    try {
+      const games = listGames();
+      downloadText(gamesPgnFileName(), exportGamesPgn(games), 'application/x-chess-pgn');
+      setStatus({ tone: 'ok', text: m.exportedGames(games.length) });
+    } catch {
+      setStatus({ tone: 'error', text: m.errors.export });
+    }
+  }
+
+  async function onFile(e: ChangeEvent<HTMLInputElement>) {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    input.value = ''; // so choosing the same file again fires another change
+    if (!file) return;
+    setBusy(true);
+    setStatus(null);
+    let text: string;
+    try {
+      text = await readTextFile(file);
+    } catch {
+      setBusy(false);
+      setStatus({ tone: 'error', text: m.errors.read });
+      return;
+    }
+    const outcome = importBackup(text, (summary) => {
+      const date = summary.exportedAt
+        ? formatDate(summary.exportedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }, locale)
+        : '';
+      return window.confirm(m.confirmImport(summary.games, date));
+    });
+    setBusy(false);
+    if (outcome.status === 'imported') onImported();
+    else if (outcome.status === 'error') setStatus({ tone: 'error', text: m.errors[outcome.error] });
+  }
+
+  return (
+    <Card title={m.title}>
+      <p className="max-w-3xl text-sm text-zinc-400">{m.intro}</p>
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div>
+          <Button variant="secondary" onClick={exportBackup} className="w-full">
+            {m.exportBackup}
+          </Button>
+          <p className="mt-1.5 text-xs text-zinc-500">{m.exportBackupHint}</p>
+        </div>
+        <div>
+          <Button variant="secondary" onClick={() => fileInput.current?.click()} disabled={busy} className="w-full">
+            {busy ? m.importing : m.importBackup}
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label={m.importBackup}
+            data-testid="backup-file"
+            onChange={onFile}
+          />
+          <p className="mt-1.5 text-xs text-zinc-500">{m.importBackupHint}</p>
+        </div>
+        <div>
+          <Button variant="secondary" onClick={exportGames} disabled={gameCount === 0} className="w-full">
+            {m.exportGames}
+          </Button>
+          <p className="mt-1.5 text-xs text-zinc-500">{m.exportGamesHint(gameCount)}</p>
+        </div>
+      </div>
+      {status && (
+        <p
+          role={status.tone === 'error' ? 'alert' : 'status'}
+          className={cn('mt-3 text-sm', status.tone === 'error' ? 'text-red-400' : 'text-accent-400')}
+        >
+          {status.text}
+        </p>
+      )}
+    </Card>
+  );
+}
