@@ -1,0 +1,35 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Badge, ProgressBar, Stat } from '../index.ts';
+import { TodayIcon } from '../icons.ts';
+
+afterEach(cleanup);
+
+describe('DataDisplay', () => {
+  it('ProgressBar clamps the value and exposes it to assistive tech', () => {
+    render(<ProgressBar label="Progresso" value={150} max={100} showValue />);
+    const bar = screen.getByRole('progressbar', { name: 'Progresso' });
+    expect(bar).toHaveAttribute('aria-valuenow', '100');
+    expect(bar).toHaveAttribute('aria-valuemax', '100');
+    expect(screen.getByText('100%')).toBeInTheDocument();
+  });
+  it('ProgressBar handles max 0 without NaN', () => {
+    render(<ProgressBar label="Vazio" value={0} max={0} />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  });
+  it('Stat renders label, value and hint', () => {
+    render(<Stat label="Rating tático" value={1620} hint="sequência 4" tone="success" />);
+    expect(screen.getByText('Rating tático')).toBeInTheDocument();
+    expect(screen.getByText('1620').className).toContain('text-success');
+    expect(screen.getByText('sequência 4')).toBeInTheDocument();
+  });
+  it('Badge with an arbitrary color sets inline styles', () => {
+    render(<Badge color="#ef4444">??</Badge>);
+    expect(screen.getByText('??')).toHaveStyle({ color: '#ef4444' });
+  });
+  it('Badge hides its icon from assistive tech', () => {
+    render(<Badge icon={TodayIcon}>Hoje</Badge>);
+    const svg = screen.getByText('Hoje').querySelector('svg');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
+});
