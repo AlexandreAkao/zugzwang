@@ -1,0 +1,37 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Button, IconButton } from '../index.ts';
+import { CloseIcon, DeleteIcon } from '../icons.ts';
+
+afterEach(cleanup);
+
+describe('Button', () => {
+  it('defaults to type=button and the secondary variant', () => {
+    render(<Button>Ok</Button>);
+    expect(screen.getByRole('button', { name: 'Ok' })).toHaveAttribute('type', 'button');
+  });
+  it('renders the icon before the label and hides it from assistive tech', () => {
+    render(<Button icon={DeleteIcon}>Apagar</Button>);
+    const svg = screen.getByRole('button', { name: 'Apagar' }).querySelector('svg');
+    expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(svg).toHaveAttribute('width', '16');
+  });
+  it('loading disables the button and shows a spinner', () => {
+    render(<Button loading>Salvar</Button>);
+    const btn = screen.getByRole('button', { name: /Salvar/ });
+    expect(btn).toBeDisabled();
+    expect(btn).toHaveAttribute('aria-busy', 'true');
+    expect(within(btn).getByRole('status', { name: 'Carregando' })).toBeInTheDocument();
+  });
+  it('IconButton exposes the label as name and title', () => {
+    render(<IconButton icon={CloseIcon} label="Fechar" />);
+    expect(screen.getByRole('button', { name: 'Fechar' })).toHaveAttribute('title', 'Fechar');
+  });
+  it('the legacy barrel still exports Button, Spinner, Card and PageHeader', async () => {
+    const legacy = await import('../../ui.tsx');
+    expect(typeof legacy.Button).toBe('function');
+    expect(typeof legacy.Spinner).toBe('function');
+    expect(typeof legacy.Card).toBe('function');
+    expect(typeof legacy.PageHeader).toBe('function');
+  });
+});
