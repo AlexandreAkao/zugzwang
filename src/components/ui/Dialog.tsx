@@ -65,11 +65,11 @@ export function Dialog({
   }, [open]);
 
   // Unmounting while open never reaches the branch above. `isConnected` tells a real unmount
-  // from StrictMode's simulated one.
+  // from StrictMode's simulated one, and `open` skips a dialog that was already closed.
   useEffect(() => {
     const el = ref.current;
     return () => {
-      if (el && !el.isConnected) focusIfConnected(openerRef.current);
+      if (el && !el.isConnected && el.open) focusIfConnected(openerRef.current);
     };
   }, []);
 

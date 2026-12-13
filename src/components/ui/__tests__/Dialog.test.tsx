@@ -114,4 +114,26 @@ describe('Dialog', () => {
     rerender(ui(false));
     expect(opener).toHaveFocus();
   });
+
+  it('leaves focus alone when unmounted after it was closed', () => {
+    const ui = (mounted: boolean, open: boolean) => (
+      <>
+        <button>Abrir</button>
+        <button>Outro</button>
+        {mounted && (
+          <Dialog open={open} onClose={() => {}} title="T">
+            corpo
+          </Dialog>
+        )}
+      </>
+    );
+    const { rerender } = render(ui(true, false));
+    screen.getByRole('button', { name: 'Abrir' }).focus();
+    rerender(ui(true, true));
+    rerender(ui(true, false));
+    const other = screen.getByRole('button', { name: 'Outro' });
+    other.focus();
+    rerender(ui(false, false));
+    expect(other).toHaveFocus();
+  });
 });
