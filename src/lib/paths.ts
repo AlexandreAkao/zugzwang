@@ -19,6 +19,9 @@ export const QUERY = {
   /** Analysis board position or game. */
   fen: 'fen',
   pgn: 'pgn',
+  /** Personal drill filters. */
+  motif: 'motif',
+  phase: 'phase',
   /** Ply (1-based) to open a reviewed game at. */
   ply: 'ply',
   /** Opening line id to study or train. */
@@ -47,5 +50,6 @@ export const paths = {
   reviewImport: () => '/review/import',
   reviewGame: (id: string, ply?: number | null) => withQuery(`/review/game/${encodeURIComponent(id)}`, { [QUERY.ply]: ply }),
   reviewMistakes: () => '/review/mistakes',
-  reviewTrain: () => '/review/train',
+  reviewTrain: (opts: { motif?: string; phase?: string } = {}) =>
+    withQuery('/review/train', { [QUERY.motif]: opts.motif, [QUERY.phase]: opts.phase }),
 };

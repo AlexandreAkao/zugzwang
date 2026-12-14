@@ -36,6 +36,15 @@ export interface Puzzle {
   opening: string | null;
 }
 
+export interface DrillFilter {
+  motif?: Motif;
+  phase?: Phase;
+}
+
+export function matchingDrills(puzzles: Puzzle[], { motif, phase }: DrillFilter): Puzzle[] {
+  return puzzles.filter((p) => (!motif || p.motifs.includes(motif)) && (!phase || p.phase === phase));
+}
+
 export interface DrillState {
   box: number;
   due: string;
@@ -43,8 +52,8 @@ export interface DrillState {
   successes: number;
   lastResult: 'pass' | 'fail' | null;
   lastSeen: string | null;
-  /** Absent on older drills, which do not consume a new slot on review. */
-  firstAttemptAt?: string;
+  /** Day a new drill took a slot, even if skipped. Absent on older reviews. */
+  introducedAt?: string;
 }
 
 /** Days until the next review for each Leitner box (box 0 = again today). */
@@ -111,7 +120,7 @@ export function gradeDrill(prev: DrillState | undefined, correct: boolean, now =
   return {
     box,
     due: due.toISOString(),
-    firstAttemptAt: prev ? prev.firstAttemptAt : now.toISOString(),
+    introducedAt: prev?.attempts ? prev.introducedAt : now.toISOString(),
     attempts: (prev?.attempts ?? 0) + 1,
     successes: (prev?.successes ?? 0) + (correct ? 1 : 0),
     lastResult: correct ? 'pass' : 'fail',
@@ -131,26 +140,45 @@ export function isDue(state: DrillState | undefined, now: Date = new Date()): bo
   return !state || new Date(state.due).setHours(0, 0, 0, 0) <= now.getTime();
 }
 
+function introducedToday(state: DrillState, today: string): boolean {
+  return !!state.introducedAt && new Date(state.introducedAt).toDateString() === today;
+}
+
+/** Reserve a slot on display so skipping and switching filters cannot bypass the cap. */
+export function introduceDrill(id: string, now = new Date()): void {
+  const states = loadDrillStates();
+  const prev = states[id];
+  if (prev && (prev.attempts || introducedToday(prev, now.toDateString()))) return;
+  const at = now.toISOString();
+  states[id] = { box: 0, due: at, attempts: 0, successes: 0, lastResult: null, lastSeen: null, introducedAt: at };
+  saveDrillStates(states);
+}
+
 // Count across all drills, even when the current queue is filtered.
-function newSlots(states: Record<string, DrillState>, now: Date): number {
+function dailyAllowance(states: Record<string, DrillState>, now: Date) {
   const today = now.toDateString();
-  const used = Object.values(states).filter((s) => s.firstAttemptAt && new Date(s.firstAttemptAt).toDateString() === today);
-  return Math.max(0, NEW_PER_DAY - used.length);
+  let used = Object.values(states).filter((s) => introducedToday(s, today)).length;
+  return (s: DrillState | undefined): boolean => {
+    if (s && (s.attempts || introducedToday(s, today))) return true;
+    if (used >= NEW_PER_DAY) return false;
+    used++;
+    return true;
+  };
 }
 
 /** Due puzzles: failed ones first, then new ones (biggest blunders first), then scheduled. */
 export function duePuzzles(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): Puzzle[] {
   const rank = (p: Puzzle) => {
     const s = states[p.id];
-    if (!s) return 1;
+    if (!s?.attempts) return 1;
     if (s.lastResult === 'fail') return 0;
     return 2;
   };
-  let slots = newSlots(states, now);
+  const admit = dailyAllowance(states, now);
   return puzzles
     .filter((p) => isDue(states[p.id], now))
     .sort((a, b) => rank(a) - rank(b) || b.winLoss - a.winLoss)
-    .filter((p) => states[p.id] || slots-- > 0);
+    .filter((p) => admit(states[p.id]));
 }
 
 export interface DrillStats {
@@ -162,17 +190,21 @@ export interface DrillStats {
 }
 
 export function drillStats(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): DrillStats {
+  const admit = dailyAllowance(states, now);
+  let waiting = 0;
   let due = 0;
   let fresh = 0;
   let mastered = 0;
   for (const p of puzzles) {
     const s = states[p.id];
-    if (!s) fresh++;
-    if (isDue(s, now)) due++;
+    if (!s?.attempts) fresh++;
+    if (isDue(s, now)) {
+      if (admit(s)) due++;
+      else waiting++;
+    }
     if (s && s.box >= MASTERED_BOX) mastered++;
   }
-  const waiting = Math.max(0, fresh - newSlots(states, now));
-  return { total: puzzles.length, due: due - waiting, fresh, waiting, mastered };
+  return { total: puzzles.length, due, fresh, waiting, mastered };
 }
 
 export type MoveVerdict = 'best' | 'good' | 'played' | 'unknown';

@@ -458,6 +458,7 @@ export const INSIGHTS = defineMessages({
     courseTitle: 'Abrir o curso desta abertura',
     studyCourse: (name: string) => `Estudar ${name} →`,
     trainTheme: (theme: string) => `Treinar: ${theme} →`,
+    redo: (n: number) => n === 1 ? 'Refazer meu erro deste tipo' : `Refazer meus ${n} erros deste tipo`,
     trainThemeTitle: 'Resolver problemas de tática com este tema',
   },
   en: {
@@ -513,6 +514,7 @@ export const INSIGHTS = defineMessages({
     courseTitle: 'Open the course for this opening',
     studyCourse: (name: string) => `Study ${name} →`,
     trainTheme: (theme: string) => `Train: ${theme} →`,
+    redo: (n: number) => n === 1 ? 'Redo my mistake of this kind' : `Redo my ${n} mistakes of this kind`,
     trainThemeTitle: 'Solve tactics puzzles with this theme',
   },
 });
@@ -529,6 +531,8 @@ export const DRILLS = defineMessages({
     mastered: 'Dominados',
     masteredHint: 'acertados várias vezes seguidas',
     fresh: 'Novos',
+    clearFilters: 'Limpar filtros',
+    noMatches: 'Nenhum exercício corresponde aos filtros.',
     freshHint: 'ainda não tentados',
     waiting: (n: number, limit: number) =>
       `Limite diário de ${limit} novos exercícios. ${n === 1 ? 'Ficou' : 'Ficaram'} ${n} exercício${s(n)} novo${s(n)} para os próximos dias.`,
@@ -571,6 +575,8 @@ export const DRILLS = defineMessages({
     mastered: 'Mastered',
     masteredHint: 'solved several times in a row',
     fresh: 'New',
+    clearFilters: 'Clear filters',
+    noMatches: 'No puzzles match these filters.',
     freshHint: 'not tried yet',
     waiting: (n: number, limit: number) =>
       `Daily limit of ${limit} new puzzles. ${n} new puzzle${s(n)} will be available in the coming days.`,

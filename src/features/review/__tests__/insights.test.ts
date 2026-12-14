@@ -200,7 +200,7 @@ describe('drills', () => {
     const states = Object.fromEntries(puzzles.slice(3).map((p) => [p.id, gradeDrill(undefined, true, now)]));
     states['3'] = gradeDrill(states['3'], false, now);
     const old = gradeDrill(undefined, true, new Date(2026, 11, 30));
-    delete old.firstAttemptAt;
+    delete old.introducedAt;
     states['0'] = gradeDrill(old, false, now);
     expect(duePuzzles(puzzles, states, now).map((p) => p.id)).toEqual(['3', '0']);
     expect(drillStats(puzzles, states, now)).toMatchObject({ due: 2, fresh: 2, waiting: 2 });

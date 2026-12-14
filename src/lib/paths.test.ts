@@ -18,6 +18,7 @@ describe('paths', () => {
     expect(paths.reviewGame('abc', 0)).toBe('/review/game/abc?ply=0');
     expect(paths.reviewMistakes()).toBe('/review/mistakes');
     expect(paths.reviewTrain()).toBe('/review/train');
+    expect(paths.reviewTrain({ motif: 'allowed_mate', phase: 'endgame' })).toBe('/review/train?motif=allowed_mate&phase=endgame');
   });
 
   it('encodes query values and drops empty ones', () => {
