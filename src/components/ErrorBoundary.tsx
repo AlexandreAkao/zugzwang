@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 }
 
 function RouteError() {
-  const m = useMessages(shellMessages).routeError;
+  const { routeError: m, data } = useMessages(shellMessages);
   const [exportFailed, setExportFailed] = useState(false);
 
   function exportBackup() {
@@ -51,13 +51,13 @@ function RouteError() {
       description={
         <>
           <p>{m.description}</p>
-          {exportFailed && <p role="alert" className="mt-2 text-danger">{m.exportFailed}</p>}
+          {exportFailed && <p role="alert" className="mt-2 text-danger">{data.errors.export}</p>}
         </>
       }
       action={
         <>
           <Button variant="primary" onClick={() => location.reload()}>{m.reload}</Button>
-          <Button onClick={exportBackup}>{m.exportBackup}</Button>
+          <Button onClick={exportBackup}>{data.exportBackup}</Button>
         </>
       }
       secondaryAction={<Link className="self-center text-accent-text hover:underline" to={paths.home()}>{m.home}</Link>}

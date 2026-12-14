@@ -1,15 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
-import { ConfirmHost } from '../../components/ui/index.ts';
-import { setLocale } from '../../i18n/index.ts';
-import { parseBackup } from '../../lib/backup.ts';
-import { saveGame } from '../../lib/games.ts';
+import { ConfirmHost } from './ui/index.ts';
+import { setLocale } from '../i18n/index.ts';
+import { parseBackup } from '../lib/backup.ts';
+import { saveGame } from '../lib/games.ts';
 import { DataSection } from './DataSection.tsx';
 
 const download = vi.hoisted(() => ({ calls: [] as { fileName: string; text: string; type: string }[] }));
-vi.mock('../../lib/download.ts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/download.ts')>()),
+vi.mock('../lib/download.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/download.ts')>()),
   downloadText: (fileName: string, text: string, type: string) => download.calls.push({ fileName, text, type }),
 }));
 

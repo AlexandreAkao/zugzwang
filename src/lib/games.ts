@@ -46,6 +46,11 @@ function timeOf(g: StoredGame): number {
   return Number.isNaN(imported) ? 0 : imported;
 }
 
+/** Count without sorting, so a malformed game cannot prevent a backup. */
+export function countGames(): number {
+  return readAll().length;
+}
+
 /** All stored games, newest first (by playedAt, falling back to importedAt). */
 export function listGames(): StoredGame[] {
   return readAll().sort((a, b) => timeOf(b) - timeOf(a));

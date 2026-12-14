@@ -1,12 +1,12 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Button, Card, requestConfirm } from '../../components/ui.tsx';
-import { formatDate, useLocale, useMessages } from '../../i18n/index.ts';
-import { cn } from '../../lib/cn.ts';
-import { gamesPgnFileName, importBackup } from '../../lib/backup.ts';
-import { downloadText, readTextFile } from '../../lib/download.ts';
-import { downloadBackup } from '../../lib/downloadBackup.ts';
-import { exportGamesPgn, listGames } from '../../lib/games.ts';
-import { homeMessages } from './messages.ts';
+import { Button, Card, requestConfirm } from './ui.tsx';
+import { formatDate, useLocale, useMessages } from '../i18n/index.ts';
+import { cn } from '../lib/cn.ts';
+import { gamesPgnFileName, importBackup } from '../lib/backup.ts';
+import { downloadText, readTextFile } from '../lib/download.ts';
+import { downloadBackup } from '../lib/downloadBackup.ts';
+import { exportGamesPgn, listGames } from '../lib/games.ts';
+import { shellMessages } from './messages.ts';
 
 type Status = { tone: 'ok' | 'error'; text: string } | null;
 
@@ -18,8 +18,12 @@ function reloadPage() {
  * "Seus dados": backup export/import of every `zugzwang:*` key and a PGN export
  * of all saved games. After an import the page reloads so every store rereads storage.
  */
-export function DataSection({ gameCount, onImported = reloadPage }: { gameCount: number; onImported?: () => void }) {
-  const m = useMessages(homeMessages).data;
+export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
+  gameCount: number;
+  inDialog?: boolean;
+  onImported?: () => void;
+}) {
+  const m = useMessages(shellMessages).data;
   const locale = useLocale();
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<Status>(null);
@@ -77,10 +81,9 @@ export function DataSection({ gameCount, onImported = reloadPage }: { gameCount:
     else if (outcome.status === 'error') setStatus({ tone: 'error', text: m.errors[outcome.error] });
   }
 
-  return (
-    <Card title={m.title}>
-      <p className="max-w-3xl text-sm text-zinc-400">{m.intro}</p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+  const actions = (
+    <>
+      <div className={cn('mt-4 grid gap-4', inDialog ? 'md:grid-cols-3' : 'sm:grid-cols-3')}>
         <div>
           <Button variant="secondary" onClick={exportBackup} className="w-full">
             {m.exportBackup}
@@ -117,6 +120,14 @@ export function DataSection({ gameCount, onImported = reloadPage }: { gameCount:
           {status.text}
         </p>
       )}
+    </>
+  );
+
+  if (inDialog) return actions;
+  return (
+    <Card title={m.title}>
+      <p className="max-w-3xl text-sm text-zinc-400">{m.intro}</p>
+      {actions}
     </Card>
   );
 }
