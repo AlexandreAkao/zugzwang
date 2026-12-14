@@ -3,13 +3,15 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow } from '../../components/Board.tsx';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { ClockIcon } from '../../components/ui/icons.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { isMistakeMove } from './analyze.ts';
-import { formatScore, positionWhiteWin, sameMove } from './classify.ts';
+import { fenTurn, formatScore, opposite, positionWhiteWin, sameMove } from './classify.ts';
+import { formatClock, replayClocks } from './clocks.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { renderReasons } from './explain.ts';
 import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
@@ -17,7 +19,7 @@ import { COMMON, GAME } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
 import { loadSettings, saveSettings } from './store.ts';
-import { MOVE_CLASSES, type GameReview, type MoveClass, type MoveReview, type ReviewSettings } from './types.ts';
+import { MOVE_CLASSES, type Color, type GameReview, type MoveClass, type MoveReview, type ReviewSettings } from './types.ts';
 import { themeForMistake } from './training.ts';
 import { useReviewRunner } from './useReviewRunner.ts';
 import { fig, figLine, fixed, formatDate, percent, playerName } from './format.ts';
@@ -79,13 +81,14 @@ function GameReview({ game }: { game: StoredGame }) {
       return null;
     }
   }, [game.pgn]);
+  const clocks = useMemo(() => parsed && replayClocks(parsed, game.moveClockSeconds), [parsed, game.moveClockSeconds]);
   const [settings, setSettings] = useState<ReviewSettings>(() => loadSettings());
   const runner = useReviewRunner(game, parsed, settings);
   const [searchParams] = useSearchParams();
   const total = parsed ? parsed.plies.length : 0;
   const [ply, setPly] = useState(() => {
     const q = Number(searchParams.get(QUERY.ply));
-    return Number.isFinite(q) && q >= 0 ? Math.min(q, total) : 0;
+    return Number.isInteger(q) && q >= 0 ? Math.min(q, total) : 0;
   });
   const [flipped, setFlipped] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
@@ -136,9 +139,25 @@ function GameReview({ game }: { game: StoredGame }) {
   const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
   const move: MoveReview | undefined = review && ply > 0 ? review.moves[ply - 1] : undefined;
   const plyInfo = ply > 0 ? parsed.plies[ply - 1] : undefined;
-  const fen = showBefore && plyInfo ? plyInfo.fenBefore : parsed.fens[ply];
-  const evalPos = showBefore && ply > 0 ? positions[ply - 1] : positions[ply];
+  const shownPly = showBefore && ply > 0 ? ply - 1 : ply;
+  const fen = parsed.fens[shownPly];
+  const evalPos = positions[shownPly];
   const orientation = (game.playerColor === 'black') !== flipped ? 'black' : 'white';
+  const turn = shownPly === total && game.result !== '*' ? null : fenTurn(fen);
+  const topColor = opposite(orientation);
+  const { WhiteElo, BlackElo } = parsed.headers;
+
+  function playerRow(color: Color) {
+    return (
+      <PlayerRow
+        color={color}
+        name={playerName(game[color], locale)}
+        rating={color === 'white' ? WhiteElo : BlackElo}
+        clock={clocks?.[shownPly][color]}
+        isTurn={turn === color}
+      />
+    );
+  }
 
   const arrows: BoardArrow[] = [];
   if (move) {
@@ -208,16 +227,18 @@ function GameReview({ game }: { game: StoredGame }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
         <div className="min-w-0">
-          <div className="flex gap-2">
-            <EvalBar score={evalPos ? evalPos.score : null} orientation={orientation} />
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2">
+            {playerRow(topColor)}
+            <EvalBar className="col-start-1 row-start-2" score={evalPos ? evalPos.score : null} orientation={orientation} />
             <Board
               fen={fen}
               orientation={orientation}
               arrows={arrows}
               lastMove={plyInfo && !showBefore ? { from: plyInfo.from, to: plyInfo.to } : null}
               squareBadge={badge}
-              className="min-w-0 flex-1"
+              className="col-start-2 row-start-2 min-w-0"
             />
+            {playerRow(orientation)}
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex gap-1">
@@ -259,6 +280,37 @@ function GameReview({ game }: { game: StoredGame }) {
           <MoveList parsed={parsed} review={review} ply={ply} onSelect={setPly} />
         </div>
       </div>
+    </div>
+  );
+}
+
+function PlayerRow({ color, name, rating, clock, isTurn }: {
+  color: Color;
+  name: string;
+  rating?: string;
+  /** Undefined for games with no clock data. Null when this ply has no recorded time. */
+  clock?: number | null;
+  isTurn: boolean;
+}) {
+  const t = useMessages(GAME);
+  const l = useMessages(LABELS);
+  const elo = rating?.trim();
+  return (
+    <div role="group" aria-label={l.color[color]} className="col-start-2 flex min-h-12 min-w-0 items-center gap-2 text-fg">
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-control border border-line bg-surface text-xl leading-none">
+        {color === 'white' ? '♔' : '♚'}
+      </span>
+      <span className="truncate text-sm font-semibold" title={name}>{name}</span>
+      {elo && /^\d+$/.test(elo) && <span className="shrink-0 text-xs tabular-nums text-fg-muted">({elo})</span>}
+      {clock !== undefined && (
+        <span className={cn(
+          'ml-auto flex min-w-23 shrink-0 items-center justify-between gap-2 rounded-control border px-2.5 py-1.5 font-mono text-base font-semibold tabular-nums',
+          isTurn ? 'border-accent/40 bg-accent-soft text-accent-text' : 'border-line bg-surface text-fg-muted',
+        )}>
+          <ClockIcon aria-hidden="true" className="size-4" />
+          {clock === null ? <span title={t.clockUnavailable}>—</span> : <time dateTime={`PT${clock}S`}>{formatClock(clock)}</time>}
+        </span>
+      )}
     </div>
   );
 }
@@ -523,8 +575,20 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
   const l = useMessages(LABELS);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = ref.current?.querySelector<HTMLElement>(`[data-ply="${ply}"]`);
-    el?.scrollIntoView({ block: 'nearest' });
+    const list = ref.current;
+    if (!list) return;
+    if (ply === 0) {
+      list.scrollTop = 0;
+      return;
+    }
+    const selected = list.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!selected) return;
+    const bounds = selected.getBoundingClientRect();
+    const top = list.getBoundingClientRect().top + list.clientTop;
+    const bottom = top + list.clientHeight;
+    // Only scroll the move list. scrollIntoView also moves the page to the list.
+    if (bounds.top < top) list.scrollTop += bounds.top - top;
+    else if (bounds.bottom > bottom) list.scrollTop += bounds.bottom - bottom;
   }, [ply]);
 
   const byNumber = new Map<number, { no: number; white?: number; black?: number }>();
@@ -544,7 +608,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
     return (
       <button
         type="button"
-        data-ply={n}
+        aria-current={ply === n ? 'step' : undefined}
         onClick={() => onSelect(n)}
         className={cn(
           'flex items-center justify-between gap-1 rounded px-2 py-1 text-left font-mono text-sm hover:bg-zinc-800',
@@ -569,7 +633,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
 
   return (
     <Card title={t.moves}>
-      <div ref={ref} className="max-h-80 overflow-y-auto pr-1">
+      <div ref={ref} role="region" aria-label={t.moves} className="max-h-80 overflow-y-auto pr-1">
         <div className="grid grid-cols-[2.5rem_1fr_1fr] gap-x-1 gap-y-0.5">
           {rows.map((r) => (
             <div key={`${r.no}-${r.white ?? 'b'}`} className="contents">

@@ -291,6 +291,7 @@ export const GAME = defineMessages({
     nextMistake: 'Próximo erro →',
     flipTitle: 'Girar tabuleiro (F)',
     flip: '⇅ Girar',
+    clockUnavailable: 'Tempo restante indisponível',
     graphHelp:
       'Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = lances brilhantes, ótimos, erros, chances perdidas e blunders. Teclas ← → navegam.',
     graphAria: 'Gráfico de avaliação — clique para ir ao lance',
@@ -354,6 +355,7 @@ export const GAME = defineMessages({
     nextMistake: 'Next mistake →',
     flipTitle: 'Flip board (F)',
     flip: '⇅ Flip',
+    clockUnavailable: 'Remaining time unavailable',
     graphHelp:
       'White’s winning chances over the game. Click to jump to a move; dots = brilliant and great moves, mistakes, misses and blunders. ← → keys navigate.',
     graphAria: 'Evaluation graph — click to jump to a move',

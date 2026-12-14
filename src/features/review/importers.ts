@@ -141,7 +141,7 @@ export function lichessGamesUrl(username: string, max: number): string {
     max: String(max),
     pgnInJson: 'true',
     opening: 'true',
-    clocks: 'false',
+    clocks: 'true',
     evals: 'false',
     moves: 'true',
     tags: 'true',

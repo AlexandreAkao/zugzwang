@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { getGame, listGames } from '../../../lib/games';
+import { importGames } from '../importGames';
 import {
   ImportError,
   fetchChessComGames,
@@ -151,13 +153,24 @@ describe('Lichess', () => {
 
   it('builds the API URL and requests NDJSON', async () => {
     expect(lichessGamesUrl('max', 20)).toBe(
-      'https://lichess.org/api/games/user/max?max=20&pgnInJson=true&opening=true&clocks=false&evals=false&moves=true&tags=true',
+      'https://lichess.org/api/games/user/max?max=20&pgnInJson=true&opening=true&clocks=true&evals=false&moves=true&tags=true',
     );
     const { fn, calls } = fakeFetch({ 'https://lichess.org/api/games/user/tryinghard87': { body: LICHESS_NDJSON } });
     const games = await fetchLichessGames('tryinghard87', { max: 5, fetchFn: fn });
     expect(games).toHaveLength(2);
     expect(calls[0].headers?.Accept).toBe('application/x-ndjson');
     expect(calls[0].url).toContain('max=5');
+  });
+
+  it('adds readings to older imports without duplicating the game or replacing its analyzed PGN', () => {
+    localStorage.clear();
+    const [original] = parseLichessNdjson(LICHESS_NDJSON, 'TryingHard87');
+    const { added: [game] } = importGames([original], 'lichess', []);
+    const timed = { ...original, pgn: original.pgn.replace('1. d4 d5', '1. d4 { [%clk 0:02:58] } 1... d5 { [%clk 0:02:57] }') };
+    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1 });
+    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1 });
+    expect(listGames()).toHaveLength(1);
+    expect(getGame(game.id)).toMatchObject({ pgn: original.pgn, moveClockSeconds: [178, 177, null, null, null, null, null] });
   });
 
   it('maps HTTP errors to pt-BR messages', async () => {

@@ -10,6 +10,7 @@ import {
   uciLineToSan,
 } from '../pgn';
 import { displayOpening, openingFamily, openingFromChessComUrl, openingFromMoves, openingFromTags } from '../openings';
+import { formatClock, replayClocks } from '../clocks';
 import { SCHOLAR_PGN } from './testUtils';
 
 const TWO_GAMES = `[Event "Rated Blitz game"]
@@ -63,6 +64,22 @@ describe('parseGame', () => {
     const g = parseGame('[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 30"]\n[SetUp "1"]\n\n30... Kd7 31. e4 *');
     expect(g.plies[0]).toMatchObject({ moveNumber: 30, color: 'black' });
     expect(g.plies[1]).toMatchObject({ moveNumber: 31, color: 'white' });
+  });
+  it('replays clock comments on the main line and leaves unrecorded times unknown', () => {
+    const g = parseGame(`[TimeControl "180+2"]
+
+1. e4 { [%clk 0:02:59.9] } (1. d4 { [%clk 0:01:00] }) e5
+2. Nf3 { [%clk 0:02:55] } Nc6 { [%clk 0:00:00] } *`);
+    expect(replayClocks(g)).toEqual([
+      { white: 180, black: 180 },
+      { white: 179.9, black: 180 },
+      { white: 179.9, black: null },
+      { white: 175, black: null },
+      { white: 175, black: 0 },
+    ]);
+    expect(formatClock(0.1)).toBe('0:01');
+    expect(formatClock(3607)).toBe('1:00:07');
+    expect(replayClocks(parseGame('1. e4 e5 *'))).toBeNull();
   });
   it('throws a pt-BR error on illegal moves', () => {
     expect(() => parseGame('1. e4 e5 2. Ke3 *')).toThrow(/Lance inválido no PGN/);

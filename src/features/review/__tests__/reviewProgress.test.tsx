@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as engine from '../../../engine/index.ts';
@@ -52,6 +52,50 @@ afterEach(() => {
 });
 
 describe('progressive review', () => {
+  it('navigates players and clocks with the arrows and scrolls only the move list', async () => {
+    vi.spyOn(engine, 'createEngine').mockImplementation(() => fakeEngine());
+    const game = saveGame({
+      pgn: '[TimeControl "180+2"]\n[WhiteElo "692"]\n\n1. e4 { [%clk 0:02:57] } e5 { [%clk 0:02:54] } *',
+      white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: 'white',
+    });
+    openGame(game.id);
+    await screen.findByText(/Análise do Stockfish concluída/);
+    const white = screen.getByRole('group', { name: 'Brancas' });
+    const black = screen.getByRole('group', { name: 'Pretas' });
+    expect(within(white).getByText('Ana')).toBeInTheDocument();
+    expect(within(white).getByText('(692)')).toBeInTheDocument();
+    expect(within(black).getByText('Bia')).toBeInTheDocument();
+    expect(black.compareDocumentPosition(white) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(white).getByText('3:00')).toBeInTheDocument();
+
+    const move = screen.getByRole('button', { name: /^e4/ });
+    const list = screen.getByRole('region', { name: 'Lances' });
+    Object.defineProperty(list, 'clientHeight', { value: 40 });
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 150, 40));
+    vi.spyOn(move, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 130, 50, 20));
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(move, 'scrollIntoView', { value: scrollIntoView });
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(move).toHaveAttribute('aria-current', 'step');
+    expect(list.scrollTop).toBe(10);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(within(white).getByText('2:57')).toBeInTheDocument();
+    expect(within(black).getByText('3:00')).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(within(black).getByText('2:54')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(within(black).getByText('3:00')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'f' });
+    const flippedWhite = screen.getByRole('group', { name: 'Brancas' });
+    const flippedBlack = screen.getByRole('group', { name: 'Pretas' });
+    expect(flippedWhite.compareDocumentPosition(flippedBlack) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(flippedWhite).getByText('2:57')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(list.scrollTop).toBe(0);
+    expect(within(flippedWhite).getByText('3:00')).toBeInTheDocument();
+  });
+
   it('keeps provisional results out of storage, saves on pause and resumes after remount', async () => {
     const { game, searches, release } = fixture();
     const view = openGame(game.id);

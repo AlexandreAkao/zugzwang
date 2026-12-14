@@ -15,14 +15,14 @@ export type PageHeaderProps = {
 export function PageHeader({ title, subtitle, actions, backTo, backLabel }: PageHeaderProps) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div>
+      <div className="min-w-0">
         {backTo && (
           <Link to={backTo} className="mb-2 inline-flex items-center gap-1 text-fg-muted hover:text-fg">
             <PrevIcon size={16} aria-hidden="true" />
             {backLabel}
           </Link>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-fg-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}

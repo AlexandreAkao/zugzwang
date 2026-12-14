@@ -4,6 +4,7 @@ import { formatSanLine, pvToSan } from '../../lib/chess.ts';
 import { ERRORS } from './messages';
 import type { Color, PieceKind } from './types';
 import { openingFromMoves, openingFromTags } from './openings';
+import { readClockSeconds } from './clocks';
 
 export interface ParsedPly {
   ply: number;
@@ -18,6 +19,8 @@ export interface ParsedPly {
   promotion?: PieceKind;
   fenBefore: string;
   fenAfter: string;
+  /** The mover's remaining time after this ply, when recorded in the PGN. */
+  clockSeconds?: number;
 }
 
 export interface ParsedGame {
@@ -93,8 +96,9 @@ export function parseHeaders(pgn: string): Record<string, string> {
 /** Parse a single PGN game; throws an Error with a message in the current locale when invalid. */
 export function parseGame(pgn: string): ParsedGame {
   const chess = new Chess();
+  const source = normalise(pgn);
   try {
-    chess.loadPgn(normalise(pgn));
+    chess.loadPgn(source);
   } catch (e) {
     const raw = e instanceof Error ? e.message : String(e);
     const bad = /Invalid move in PGN: (.+)/.exec(raw);
@@ -103,6 +107,13 @@ export function parseGame(pgn: string): ParsedGame {
   }
   const headers = { ...parseHeaders(pgn), ...stripNulls(chess.getHeaders()) };
   const verbose = chess.history({ verbose: true });
+  const clocks = new Map<string, number>();
+  if (source.includes('%clk')) {
+    for (const { fen, comment } of chess.getComments()) {
+      const seconds = readClockSeconds(comment);
+      if (seconds !== undefined) clocks.set(fen, seconds);
+    }
+  }
   const startFen = verbose.length > 0 ? verbose[0].before : headers.FEN || DEFAULT_POSITION;
   const startMoveNumber = Number(startFen.split(' ')[5]) || 1;
   const fens = [startFen];
@@ -124,6 +135,7 @@ export function parseGame(pgn: string): ParsedGame {
       promotion: mv.promotion as PieceKind | undefined,
       fenBefore: mv.before,
       fenAfter: mv.after,
+      clockSeconds: clocks.get(mv.after),
     };
   });
   return { headers, startFen, fens, plies, startMoveNumber };

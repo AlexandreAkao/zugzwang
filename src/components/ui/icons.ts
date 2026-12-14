@@ -26,6 +26,7 @@ export {
   Info as InfoIcon,
   Check as CheckIcon,
   Minus as MinusIcon,
+  Clock as ClockIcon,
   ChevronDown as ChevronDownIcon,
   AlertCircle as AlertIcon,
   Database as DataIcon,

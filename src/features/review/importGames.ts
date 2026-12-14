@@ -1,5 +1,5 @@
 import { listGames, saveGame, updateGame, type GameSource, type StoredGame } from '../../lib/games.ts';
-import { detectPlayerColor, openingOfPgn } from './pgn.ts';
+import { detectPlayerColor, openingOfPgn, parseGame, parseHeaders } from './pgn.ts';
 import type { Color } from './types.ts';
 
 export interface Importable {
@@ -17,13 +17,52 @@ export interface ImportOutcome {
   duplicates: number;
 }
 
+function lichessGameId(pgn: string): string | undefined {
+  const site = parseHeaders(pgn).Site ?? '';
+  return /^https:\/\/lichess\.org\/([a-z0-9]{8})(?:\/(?:white|black))?\/?$/i.exec(site)?.[1];
+}
+
+function newClockReadings(saved: StoredGame, incomingPgn: string): StoredGame['moveClockSeconds'] {
+  if (saved.moveClockSeconds || saved.pgn.includes('%clk') || !incomingPgn.includes('%clk')) return undefined;
+  try {
+    const incoming = parseGame(incomingPgn);
+    const original = parseGame(saved.pgn);
+    if (incoming.fens.length !== original.fens.length || !incoming.fens.every((fen, i) => fen === original.fens[i])) return undefined;
+    const clocks = incoming.plies.map((ply) => ply.clockSeconds ?? null);
+    return clocks.some((seconds) => seconds !== null) ? clocks : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Save games via the shared store, detecting the user's color by username. */
 export function importGames(items: Importable[], source: GameSource, usernames: string[]): ImportOutcome {
-  const known = new Set(listGames().map((g) => g.id));
+  const saved = listGames();
+  const known = new Set(saved.map((g) => g.id));
+  const lichessGames = new Map<string, StoredGame>();
+  if (source === 'lichess') {
+    for (const game of saved) {
+      const id = game.source === source ? lichessGameId(game.pgn) : undefined;
+      if (id) lichessGames.set(id, game);
+    }
+  }
   const added: StoredGame[] = [];
   let duplicates = 0;
   for (const it of items) {
     const playerColor = it.playerColor ?? detectPlayerColor(it.white, it.black, usernames);
+    const lichessId = source === 'lichess' ? lichessGameId(it.pgn) : undefined;
+    const previous = lichessId ? lichessGames.get(lichessId) : undefined;
+    if (previous && lichessId) {
+      duplicates++;
+      // Keep the original PGN for cached analysis and attach the newly available clock readings.
+      const moveClockSeconds = newClockReadings(previous, it.pgn);
+      const color = previous.playerColor ?? playerColor;
+      if (moveClockSeconds || color !== previous.playerColor) {
+        const updated = updateGame(previous.id, { playerColor: color, moveClockSeconds: moveClockSeconds ?? previous.moveClockSeconds });
+        if (updated) lichessGames.set(lichessId, updated);
+      }
+      continue;
+    }
     const g = saveGame({
       pgn: it.pgn,
       white: it.white,
@@ -34,6 +73,7 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
       playedAt: it.playedAt,
       opening: it.opening,
     });
+    if (lichessId) lichessGames.set(lichessId, g);
     if (known.has(g.id)) {
       duplicates++;
       // Fill in a color we now know.

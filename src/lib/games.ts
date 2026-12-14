@@ -19,6 +19,8 @@ export interface StoredGame {
   /** ISO date string set by saveGame. */
   importedAt: string;
   opening?: string | null;
+  /** Clock readings imported separately for an existing PGN, indexed by ply minus one. */
+  moveClockSeconds?: (number | null)[];
 }
 
 const KEY = 'games';
