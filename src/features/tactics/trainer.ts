@@ -69,13 +69,17 @@ export interface TacticsStats {
 /** solved = clean solve; assisted = solved after using a hint (no rating change); failed = wrong move or solution viewed. */
 export type PuzzleOutcome = 'solved' | 'assisted' | 'failed';
 
-export function emptyStats(): TacticsStats {
-  return { rating: INITIAL_RATING, played: 0, solved: 0, streak: 0, bestStreak: 0, themes: {}, recent: [] };
+export function emptyStats(rating = INITIAL_RATING): TacticsStats {
+  return { rating, played: 0, solved: 0, streak: 0, bestStreak: 0, themes: {}, recent: [] };
+}
+
+export function loadSavedStats(): TacticsStats | null {
+  const s = loadJSON<Partial<TacticsStats> | null>(STATS_KEY, null);
+  return s ? { ...emptyStats(), ...s } : null;
 }
 
 export function loadStats(): TacticsStats {
-  const s = loadJSON<Partial<TacticsStats> | null>(STATS_KEY, null);
-  return s ? { ...emptyStats(), ...s } : emptyStats();
+  return loadSavedStats() ?? emptyStats();
 }
 
 export function saveStats(stats: TacticsStats): void {

@@ -5,6 +5,10 @@ type Side = 'white' | 'black';
 export const tacticsMessages = defineMessages({
   'pt-BR': {
     title: 'Táticas',
+    level: 'Qual é o seu nível?',
+    beginner: 'Iniciante',
+    intermediate: 'Intermediário',
+    advanced: 'Avançado',
     subtitle: 'Resolva problemas táticos de partidas reais e treine seus padrões.',
     noPuzzles: 'Nenhum problema encontrado com esses filtros.',
     next: 'Próximo →',
@@ -51,6 +55,10 @@ export const tacticsMessages = defineMessages({
   },
   en: {
     title: 'Tactics',
+    level: 'What’s your level?',
+    beginner: 'Beginner',
+    intermediate: 'Intermediate',
+    advanced: 'Advanced',
     subtitle: 'Solve tactical puzzles from real games and train your patterns.',
     noPuzzles: 'No puzzles found with these filters.',
     next: 'Next →',
