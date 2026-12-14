@@ -8,6 +8,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { cn } from '../../lib/cn.ts';
 import { getGame, type StoredGame } from '../../lib/games.ts';
+import { playMoveSound } from '../../lib/moveSound.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { isMistakeMove } from './analyze.ts';
 import { fenTurn, formatScore, opposite, positionWhiteWin, sameMove } from './classify.ts';
@@ -92,6 +93,17 @@ function GameReview({ game }: { game: StoredGame }) {
   });
   const [flipped, setFlipped] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
+  const shownPly = showBefore && ply > 0 ? ply - 1 : ply;
+
+  // Only navigation plays audio. Opening a deep link or toggling the preview stays silent.
+  const previousPly = useRef(ply);
+  useEffect(() => {
+    if (ply === previousPly.current) return;
+    previousPly.current = ply;
+    const played = parsed?.plies[shownPly - 1];
+    if (played) playMoveSound(played.san);
+  }, [parsed, ply, shownPly]);
+
   const autoStarted = useRef(false);
   // Refs survive StrictMode's simulated remount; reset so the remount can auto-start again.
   useEffect(
@@ -139,7 +151,6 @@ function GameReview({ game }: { game: StoredGame }) {
   const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
   const move: MoveReview | undefined = review && ply > 0 ? review.moves[ply - 1] : undefined;
   const plyInfo = ply > 0 ? parsed.plies[ply - 1] : undefined;
-  const shownPly = showBefore && ply > 0 ? ply - 1 : ply;
   const fen = parsed.fens[shownPly];
   const evalPos = positions[shownPly];
   const orientation = (game.playerColor === 'black') !== flipped ? 'black' : 'white';
