@@ -59,7 +59,7 @@ describe('PlayPage confirmations', () => {
     await botDelay();
     expect(listGames()).toHaveLength(1);
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts[0]).toHaveAttribute('src', '/check.wav');
+    expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/check.wav');
     expect(screen.getByTestId('game-verdict')).toBeInTheDocument();
   });
 });
@@ -118,10 +118,10 @@ describe('PlayPage confirmed actions', () => {
     expect(play).not.toHaveBeenCalled();
     fireEvent.click(document.querySelector('[data-square="d5"]')!);
     expect(play).toHaveBeenCalledTimes(1);
-    expect(play.mock.contexts[0]).toHaveAttribute('src', '/capture.wav');
+    expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/capture.wav');
     engine.replies[0]('d8d5');
     await botDelay();
     expect(play).toHaveBeenCalledTimes(2);
-    expect(play.mock.contexts[1]).toHaveAttribute('src', '/capture.wav');
+    expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/capture.wav');
   });
 });

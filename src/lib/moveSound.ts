@@ -13,7 +13,7 @@ export function playMoveSound(san: string): void {
   if (typeof Audio === 'undefined') return;
   const kind = soundFor(san);
   try {
-    const sound = (sounds[kind] ??= new Audio(`${import.meta.env.BASE_URL}${kind}.wav`));
+    const sound = (sounds[kind] ??= new Audio(`${import.meta.env.BASE_URL}sounds/felt/${kind}.wav`));
     sound.currentTime = 0;
     void sound.play().catch(() => undefined); // Autoplay may be blocked before the first gesture.
   } catch {

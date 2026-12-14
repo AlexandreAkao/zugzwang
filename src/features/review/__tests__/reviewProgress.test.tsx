@@ -66,7 +66,7 @@ describe('progressive review', () => {
 
     fireEvent.keyDown(window, { key: 'ArrowRight' }); // exd5, before the analysis finishes
     expect(play).toHaveBeenCalledTimes(1);
-    expect(play.mock.contexts[0]).toHaveAttribute('src', '/capture.wav');
+    expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/capture.wav');
     await screen.findByText(/Análise do Stockfish concluída/);
     expect(play).toHaveBeenCalledTimes(1);
 
@@ -84,7 +84,12 @@ describe('progressive review', () => {
     fireEvent.keyDown(window, { key: 'Home' });
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(play.mock.contexts.map((audio) => (audio as HTMLAudioElement).getAttribute('src'))).toEqual([
-      '/capture.wav', '/move.wav', '/check.wav', '/capture-check.wav', '/move.wav', '/capture-check.wav',
+      '/sounds/felt/capture.wav',
+      '/sounds/felt/move.wav',
+      '/sounds/felt/check.wav',
+      '/sounds/felt/capture-check.wav',
+      '/sounds/felt/move.wav',
+      '/sounds/felt/capture-check.wav',
     ]);
   });
 
@@ -102,12 +107,12 @@ describe('progressive review', () => {
     await screen.findByText(/Análise do Stockfish concluída/);
     fireEvent.click(screen.getByRole('button', { name: /Próximo erro/ })); // Nf6
     expect(play).toHaveBeenCalledTimes(1);
-    expect(play.mock.contexts[0]).toHaveAttribute('src', '/move.wav');
+    expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/move.wav');
     fireEvent.click(screen.getByRole('button', { name: 'Ver posição antes do lance' }));
     expect(play).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: 'ArrowRight' }); // Qxf7# selected, Nf6 displayed
     expect(play).toHaveBeenCalledTimes(2);
-    expect(play.mock.contexts[1]).toHaveAttribute('src', '/move.wav');
+    expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/move.wav');
   });
 
   it('navigates players and clocks with the arrows and scrolls only the move list', async () => {

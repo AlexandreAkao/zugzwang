@@ -44,17 +44,17 @@ describe('Board move sound', () => {
     act(() => board.onSquareClick!({ square: 'e4', piece: null }));
     expect(onMove).toHaveBeenCalledWith({ from: 'e2', to: 'e4' });
     expect(play).toHaveBeenCalledTimes(1);
-    expect(play.mock.contexts[0]).toHaveAttribute('src', '/move.wav');
+    expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/move.wav');
     view.rerender(show('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'));
     view.rerender(show(START_FEN));
     expect(play).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ['7k/8/8/3p4/4P3/8/8/7K w - - 0 1', 'e4', 'd5', '/capture.wav'],
-    ['7k/8/8/3pP3/8/8/8/7K w - d6 0 2', 'e5', 'd6', '/capture.wav'],
-    ['7k/8/8/8/8/8/R7/7K w - - 0 1', 'a2', 'a8', '/check.wav'],
-    ['r6k/8/8/8/8/8/R7/7K w - - 0 1', 'a2', 'a8', '/capture-check.wav'],
+    ['7k/8/8/3p4/4P3/8/8/7K w - - 0 1', 'e4', 'd5', '/sounds/felt/capture.wav'],
+    ['7k/8/8/3pP3/8/8/8/7K w - d6 0 2', 'e5', 'd6', '/sounds/felt/capture.wav'],
+    ['7k/8/8/8/8/8/R7/7K w - - 0 1', 'a2', 'a8', '/sounds/felt/check.wav'],
+    ['r6k/8/8/8/8/8/R7/7K w - - 0 1', 'a2', 'a8', '/sounds/felt/capture-check.wav'],
   ])('plays one sound for %s %s-%s', (fen, from, to, file) => {
     render(<Board fen={fen} onMove={() => true} />);
     expect(drop(from, to)).toBe(true);
@@ -63,8 +63,8 @@ describe('Board move sound', () => {
   });
 
   it.each([
-    ['Dama', '/capture-check.wav'],
-    ['Cavalo', '/capture.wav'],
+    ['Dama', '/sounds/felt/capture-check.wav'],
+    ['Cavalo', '/sounds/felt/capture.wav'],
   ])('uses the chosen promotion piece to detect check on capture (%s)', (piece, file) => {
     render(<Board fen="1r5k/P7/8/8/8/8/8/7K w - - 0 1" onMove={() => true} />);
     expect(drop('a7', 'b8')).toBe(false);

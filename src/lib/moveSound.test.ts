@@ -22,7 +22,7 @@ it('reuses the local sound and retries from the beginning after autoplay is bloc
   playMoveSound('e4');
   audio.currentTime = 0.1;
   playMoveSound('e5');
-  expect(Audio).toHaveBeenCalledExactlyOnceWith('/move.wav');
+  expect(Audio).toHaveBeenCalledExactlyOnceWith('/sounds/felt/move.wav');
   expect(audio.currentTime).toBe(0);
   expect(play).toHaveBeenCalledTimes(2);
 });

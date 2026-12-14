@@ -1,0 +1,14 @@
+Zugzwang / Felt
+
+These four clips combine short excerpts from two field recordings on Freesound.
+The samples were trimmed, filtered, layered, pitch-adjusted and mixed into
+mono PCM WAV files at 32 kHz, 16 bits.
+
+Chess_foley.mp3 by Amatsuuu
+https://freesound.org/people/Amatsuuu/sounds/629181/
+
+Chess piece sliding 2 by Alnotreally
+https://freesound.org/people/Alnotreally/sounds/801350/
+
+Both source recordings are CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/

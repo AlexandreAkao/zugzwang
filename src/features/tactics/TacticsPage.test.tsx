@@ -54,12 +54,12 @@ it('sounds only the actual setup and solution moves, even if the previous puzzle
   expect(play).not.toHaveBeenCalled();
   advance(300);
   expect(play).toHaveBeenCalledTimes(1);
-  expect(play.mock.contexts[0]).toHaveAttribute('src', '/move.wav');
+  expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/move.wav');
   fireEvent.click(screen.getByRole('button', { name: 'Ver solução' }));
   expect(play).toHaveBeenCalledTimes(1);
   advance(700);
   expect(play).toHaveBeenCalledTimes(2);
-  expect(play.mock.contexts[1]).toHaveAttribute('src', '/capture-check.wav');
+  expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/capture-check.wav');
 });
 
 describe('TacticsPage ?theme= parameter', () => {
