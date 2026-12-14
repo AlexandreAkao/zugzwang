@@ -9,6 +9,7 @@ import { paths } from '../../lib/paths.ts';
 import { formatScore } from './classify.ts';
 import {
   BOX_INTERVAL_DAYS,
+  NEW_PER_DAY,
   buildPuzzles,
   checkDrillMove,
   drillStats,
@@ -47,7 +48,7 @@ export default function DrillsView() {
   const puzzles = useMemo(() => buildPuzzles(listGames(), loadIndex()), []);
   const [states, setStates] = useState(() => loadDrillStates());
   // Session queue is fixed at start; finished items leave it, so failed ones don't loop forever.
-  const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, loadDrillStates()));
+  const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, states));
   const [solved, setSolved] = useState(0);
   const stats = drillStats(puzzles, states);
   const current = queue[0];
@@ -56,8 +57,8 @@ export default function DrillsView() {
     setQueue((q) => q.filter((x) => x.id !== p.id));
   }
 
-  function record(p: Puzzle, correct: boolean) {
-    recordDrillResult(p.id, correct);
+  function record(p: Puzzle, correct: boolean, hinted: boolean) {
+    recordDrillResult(p.id, correct, new Date(), hinted);
     setStates(loadDrillStates());
     if (correct) setSolved((n) => n + 1);
   }
@@ -80,6 +81,8 @@ export default function DrillsView() {
         <StatTile label={t.mastered} value={`${stats.mastered}/${stats.total}`} hint={t.masteredHint} />
         <StatTile label={t.fresh} value={stats.fresh} hint={t.freshHint} />
       </div>
+
+      {stats.waiting > 0 && <p className="mb-4 text-sm text-zinc-400">{t.waiting(stats.waiting, NEW_PER_DAY)}</p>}
 
       {puzzles.length === 0 ? (
         <Card>
@@ -117,7 +120,7 @@ function PuzzleCard({
   remaining,
 }: {
   puzzle: Puzzle;
-  onRecord: (p: Puzzle, correct: boolean) => void;
+  onRecord: (p: Puzzle, correct: boolean, hinted: boolean) => void;
   onNext: (p: Puzzle) => void;
   remaining: number;
 }) {
@@ -137,7 +140,7 @@ function PuzzleCard({
   function recordOnce(correct: boolean) {
     if (recorded.current) return;
     recorded.current = true;
-    onRecord(puzzle, correct);
+    onRecord(puzzle, correct, hint);
   }
 
   function onMove(m: BoardMove): boolean {

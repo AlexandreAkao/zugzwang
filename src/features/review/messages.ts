@@ -530,6 +530,8 @@ export const DRILLS = defineMessages({
     masteredHint: 'acertados várias vezes seguidas',
     fresh: 'Novos',
     freshHint: 'ainda não tentados',
+    waiting: (n: number, limit: number) =>
+      `Limite diário de ${limit} novos exercícios. ${n === 1 ? 'Ficou' : 'Ficaram'} ${n} exercício${s(n)} novo${s(n)} para os próximos dias.`,
     none: 'Ainda não há exercícios.',
     noneHelp:
       'Cada Erro, Chance perdida ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para ' +
@@ -570,6 +572,8 @@ export const DRILLS = defineMessages({
     masteredHint: 'solved several times in a row',
     fresh: 'New',
     freshHint: 'not tried yet',
+    waiting: (n: number, limit: number) =>
+      `Daily limit of ${limit} new puzzles. ${n} new puzzle${s(n)} will be available in the coming days.`,
     none: 'No puzzles yet.',
     noneHelp:
       'Every Mistake, Miss or Blunder of yours in a reviewed game becomes a puzzle here. Review games (with your color set) to ' +
