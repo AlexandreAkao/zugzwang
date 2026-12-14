@@ -59,3 +59,49 @@ describe('PlayPage confirmations', () => {
     expect(screen.getByTestId('game-verdict')).toBeInTheDocument();
   });
 });
+
+describe('PlayPage confirmed actions', () => {
+  function renderPage() {
+    render(
+      <MemoryRouter>
+        <PlayPage />
+        <ConfirmHost />
+      </MemoryRouter>,
+    );
+  }
+
+  it('resigning after confirmation saves the game as a loss and clears the current game', async () => {
+    renderPage();
+    await waitFor(() => expect(engine.replies).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Desistir' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Desistir' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Desistir' }));
+
+    await waitFor(() => expect(listGames()).toHaveLength(1));
+    const [saved] = listGames();
+    expect(saved).toMatchObject({ result: '0-1', playerColor: 'white', source: 'bot' });
+    expect(saved.pgn).toContain('1. f3 e5 2. g4');
+    expect(localStorage.getItem('zugzwang:play:current')).toBeNull();
+    expect(screen.getByTestId('game-verdict')).toHaveTextContent('Você perdeu');
+    expect(screen.queryByRole('dialog', { name: 'Desistir' })).toBeNull();
+  });
+
+  it('a confirmed new game abandons the current one unsaved and starts a fresh one', async () => {
+    renderPage();
+    await waitFor(() => expect(engine.replies).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Nova partida' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nova partida' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Nova partida' }));
+
+    const start = await screen.findByRole('button', { name: 'Começar partida' });
+    expect(localStorage.getItem('zugzwang:play:current')).toBeNull();
+    expect(listGames()).toHaveLength(0);
+
+    fireEvent.click(start);
+    await waitFor(() => expect(localStorage.getItem('zugzwang:play:current')).not.toBeNull());
+    const current = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
+    expect(current).toMatchObject({ playerColor: 'white', levelId: 3, moves: [] });
+    expect(current.startedAt).not.toBe('2026-12-13T12:00:00.000Z');
+    expect(listGames()).toHaveLength(0);
+  });
+});

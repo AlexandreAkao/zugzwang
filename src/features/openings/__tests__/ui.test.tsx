@@ -1,7 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmHost } from '../../../components/ui/index.ts';
 import { setLocale } from '../../../i18n/index.ts';
+import { getOpening } from '../data/index.ts';
+import { getLines } from '../model/lines.ts';
+import { loadProgress, recordLineResult } from '../progressStore.ts';
 import OpeningsPage from '../OpeningsPage.tsx';
 
 // The real board needs drag events; this stand-in exposes the latest onMove so tests can play moves.
@@ -113,5 +117,32 @@ describe('openings UI in English', () => {
     expect(screen.getByText('B10–B19')).toBeInTheDocument();
     act(() => setLocale('pt-BR'));
     expect(screen.getByRole('heading', { name: 'Defesa Caro-Kann' })).toBeInTheDocument();
+  });
+});
+
+describe('opening detail: reset progress', () => {
+  it('clears the progress of that opening only, after confirmation', async () => {
+    setLocale('pt-BR');
+    const caroKann = getLines(getOpening('caro-kann')!).map((l) => l.id);
+    const [italianLine] = getLines(getOpening('italian')!).map((l) => l.id);
+    for (const id of [...caroKann, italianLine]) recordLineResult(id, 0);
+    render(
+      <MemoryRouter initialEntries={['/openings/caro-kann']}>
+        <Routes>
+          <Route path="/openings/*" element={<OpeningsPage />} />
+        </Routes>
+        <ConfirmHost />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(`${caroKann.length}/${caroKann.length}`)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zerar progresso' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Zerar progresso' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zerar progresso' }));
+
+    expect(await screen.findByText(`0/${caroKann.length}`)).toBeInTheDocument();
+    const progress = loadProgress();
+    for (const id of caroKann) expect(progress[id]).toBeUndefined();
+    expect(progress[italianLine]).toBeDefined();
   });
 });
