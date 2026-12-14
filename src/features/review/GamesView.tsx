@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, PageHeader } from '../../components/ui.tsx';
-import { requestConfirm } from '../../components/ui/index.ts';
+import { Button, Card, PageHeader, requestConfirm } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';

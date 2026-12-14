@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Board, type BoardMove } from '../../components/Board.tsx';
-import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
-import { requestConfirm } from '../../components/ui/index.ts';
+import { Button, Card, PageHeader, requestConfirm, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';

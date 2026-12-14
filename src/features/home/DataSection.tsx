@@ -1,6 +1,5 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Button, Card } from '../../components/ui.tsx';
-import { requestConfirm } from '../../components/ui/index.ts';
+import { Button, Card, requestConfirm } from '../../components/ui.tsx';
 import { formatDate, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { backupFileName, createBackup, gamesPgnFileName, importBackup, serializeBackup } from '../../lib/backup.ts';
