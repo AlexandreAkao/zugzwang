@@ -2,8 +2,8 @@
  * Leitner-style spaced repetition per opening line.
  *
  * Box 0 = not learned yet (never completed without mistakes).
- * A perfect run moves the line up one box; a run with mistakes sends a learned
- * line back to box 1 (an unlearned line stays in box 0, due again today).
+ * A perfect run promotes only new or due lines. Mistakes send a learned line
+ * back to box 1 (an unlearned line stays in box 0, due again today).
  */
 export interface LineProgress {
   box: number;
@@ -37,6 +37,9 @@ export function addDays(isoDate: string, days: number): string {
 }
 
 export function reviewLine(prev: LineProgress | undefined, mistakes: number, today: string): LineProgress {
+  if (mistakes === 0 && prev && !isDue(prev, today)) {
+    return { ...prev, lastReviewed: today, reps: prev.reps + 1 };
+  }
   const prevBox = prev?.box ?? 0;
   const box = mistakes === 0 ? Math.min(prevBox + 1, MAX_BOX) : Math.min(prevBox, 1);
   return {
