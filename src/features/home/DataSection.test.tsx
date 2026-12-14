@@ -74,15 +74,19 @@ describe('DataSection', () => {
     expect(localStorage.getItem('zugzwang:games')).toBe('[]');
   });
 
-  it('keeps the data when the user cancels', async () => {
+  it('keeps the data when the user cancels, and gives focus back to the import button', async () => {
     const onImported = vi.fn();
     renderSection({ gameCount: 1, onImported });
     const before = localStorage.getItem('zugzwang:games');
+    const opener = screen.getByRole('button', { name: 'Importar backup' });
+    opener.focus();
     choose(JSON.stringify({ app: 'zugzwang', version: 1, exportedAt: '', data: {} }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onImported).not.toHaveBeenCalled();
     expect(localStorage.getItem('zugzwang:games')).toBe(before);
+    expect(opener).toBeEnabled();
+    expect(opener).toHaveFocus();
   });
 
   it('explains why a file is rejected, in the current language, without asking', async () => {

@@ -49,26 +49,28 @@ export function DataSection({ gameCount, onImported = reloadPage }: { gameCount:
     const file = input.files?.[0];
     input.value = ''; // so choosing the same file again fires another change
     if (!file) return;
-    setBusy(true);
     setStatus(null);
     let text: string;
     try {
       text = await readTextFile(file);
     } catch {
-      setBusy(false);
       setStatus({ tone: 'error', text: m.errors.read });
       return;
     }
-    const outcome = await importBackup(text, (summary) => {
+    // Busy only once the user has confirmed: a disabled opener could not take focus back
+    // when the confirm dialog closes.
+    const outcome = await importBackup(text, async (summary) => {
       const date = summary.exportedAt
         ? formatDate(summary.exportedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }, locale)
         : '';
-      return requestConfirm({
+      const ok = await requestConfirm({
         title: m.importBackup,
         description: m.confirmImport(summary.games, date),
         confirmLabel: m.confirmReplace,
         tone: 'danger',
       });
+      if (ok) setBusy(true);
+      return ok;
     });
     setBusy(false);
     if (outcome.status === 'imported') onImported();
