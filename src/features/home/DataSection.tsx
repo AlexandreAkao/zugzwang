@@ -2,8 +2,9 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Button, Card, requestConfirm } from '../../components/ui.tsx';
 import { formatDate, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { backupFileName, createBackup, gamesPgnFileName, importBackup, serializeBackup } from '../../lib/backup.ts';
+import { gamesPgnFileName, importBackup } from '../../lib/backup.ts';
 import { downloadText, readTextFile } from '../../lib/download.ts';
+import { downloadBackup } from '../../lib/downloadBackup.ts';
 import { exportGamesPgn, listGames } from '../../lib/games.ts';
 import { homeMessages } from './messages.ts';
 
@@ -26,7 +27,7 @@ export function DataSection({ gameCount, onImported = reloadPage }: { gameCount:
 
   function exportBackup() {
     try {
-      downloadText(backupFileName(), serializeBackup(createBackup()), 'application/json');
+      downloadBackup();
       setStatus({ tone: 'ok', text: m.exported });
     } catch {
       setStatus({ tone: 'error', text: m.errors.export });

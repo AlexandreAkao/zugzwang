@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useMessages } from '../i18n/index.ts';
 import { dismissStorageFailure, useStorageFailure } from '../lib/storage.ts';
 import { DataDialog } from './DataDialog.tsx';
+import { ErrorBoundary } from './ErrorBoundary.tsx';
 import { shellMessages } from './messages.ts';
 import { MobileBar } from './MobileBar.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -51,7 +52,9 @@ export function AppShell() {
             }
           />
         )}
-        <Outlet />
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
       <DataDialog open={dataOpen} onClose={() => setDataOpen(false)} />
       <ConfirmHost />

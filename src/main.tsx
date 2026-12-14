@@ -9,7 +9,14 @@ import { runMigrations } from './migrations.ts';
 // Upgrade saved data before any store reads it.
 runMigrations();
 
-createRoot(document.getElementById('root')!).render(
+function logError(error: unknown, info: { componentStack?: string | null }) {
+  console.error(error, info.componentStack);
+}
+
+createRoot(document.getElementById('root')!, {
+  onCaughtError: logError,
+  onUncaughtError: logError,
+}).render(
   <StrictMode>
     <BrowserRouter>
       <App />
