@@ -118,6 +118,34 @@ export interface AnalyzePositionsOptions {
   histories?: readonly (PositionHistory | undefined)[];
 }
 
+// Shared by the analysis board and the game review pool. Callers handle terminal positions.
+export async function analyzePosition(
+  fen: string,
+  engine: ChessEngine,
+  settings: ReviewSettings,
+  signal?: AbortSignal,
+  history?: PositionHistory,
+): Promise<PositionEval> {
+  const res = await engine.analyze(fen, {
+    depth: settings.movetimeMs ? undefined : settings.depth,
+    movetimeMs: settings.movetimeMs ?? undefined,
+    multiPv: Math.max(1, settings.multiPv),
+    signal,
+    history,
+  });
+  const lines: EngineLine[] = [...res.lines]
+    .sort((a, b) => a.multipv - b.multipv)
+    .map((l) => ({ multipv: l.multipv, depth: l.depth, score: l.score, pv: l.pv.slice(0, STORED_PV_LENGTH) }));
+  const bestMove = res.bestMove ?? lines[0]?.pv[0] ?? null;
+  return {
+    fen,
+    depth: res.depth || lines[0]?.depth || 0,
+    bestMove,
+    lines,
+    score: lines[0]?.score ?? { type: 'cp', value: 0 },
+  };
+}
+
 /**
  * Analyze every position of a game with `engine`, sequentially.
  * Terminal positions are scored without the engine. Rejects with an Error named
@@ -143,24 +171,7 @@ export async function analyzePositions(
       pos = terminalPosition(fen, terminal);
     } else {
       const history = moves ? (i > 0 ? { start: fens[0], moves: moves.slice(0, i) } : undefined) : opts.histories?.[i];
-      const res = await engine.analyze(fen, {
-        depth: settings.movetimeMs ? undefined : settings.depth,
-        movetimeMs: settings.movetimeMs ?? undefined,
-        multiPv: Math.max(1, settings.multiPv),
-        signal,
-        history,
-      });
-      const lines: EngineLine[] = [...res.lines]
-        .sort((a, b) => a.multipv - b.multipv)
-        .map((l) => ({ multipv: l.multipv, depth: l.depth, score: l.score, pv: l.pv.slice(0, STORED_PV_LENGTH) }));
-      const bestMove = res.bestMove ?? lines[0]?.pv[0] ?? null;
-      pos = {
-        fen,
-        depth: res.depth || lines[0]?.depth || 0,
-        bestMove,
-        lines,
-        score: lines[0]?.score ?? { type: 'cp', value: 0 },
-      };
+      pos = await analyzePosition(fen, engine, settings, signal, history);
     }
     out.push(pos);
     onProgress?.({ done: i + 1, total: fens.length, position: pos });

@@ -30,9 +30,20 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
   const x = (i: number) => (i / n) * W;
   const y = (v: number) => H - (v / 100) * H;
 
-  const known = values.map((v, i) => (v === null ? null : { i, v })).filter((p): p is { i: number; v: number } => p !== null);
-  const line = known.map((p, k) => `${k === 0 ? 'M' : 'L'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
-  const area = known.length > 0 ? `${line} L${x(known[known.length - 1].i).toFixed(1)},${H} L${x(known[0].i).toFixed(1)},${H} Z` : '';
+  // Parallel batches leave gaps. Don't draw invented evaluations across unfinished blocks.
+  let line = '';
+  let area = '';
+  let start = 0;
+  values.forEach((value, i) => {
+    if (value === null) return;
+    if (i === 0 || values[i - 1] === null) start = i;
+    const point = `${start === i ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`;
+    line += point;
+    area += point;
+    if (i === values.length - 1 || values[i + 1] === null) {
+      area += `L${x(i).toFixed(1)},${H}L${x(start).toFixed(1)},${H}Z`;
+    }
+  });
 
   function handleClick(e: MouseEvent<HTMLDivElement>) {
     const rect = e.currentTarget.getBoundingClientRect();

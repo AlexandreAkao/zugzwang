@@ -109,7 +109,7 @@ export class StockfishEngine implements ChessEngine {
         this.setStrength(null);
         this.setMultiPv(multiPv);
         running = true;
-        const expected = Math.min(multiPv, countLegalMoves(fen) ?? multiPv);
+        const expected = onUpdate ? Math.min(multiPv, countLegalMoves(fen) ?? multiPv) : multiPv;
         let lastEmit = 0;
         const outcome = await this.search(fen, opts.history, go, (lines, depth, latest) => {
           if (settled || !onUpdate) return;
@@ -180,14 +180,9 @@ export class StockfishEngine implements ChessEngine {
   private async boot(): Promise<void> {
     const worker = this.createWorker();
     this.worker = worker;
-    const failed = new Promise<never>((_, reject) => {
-      worker.onerror = (ev: ErrorEvent) => {
-        const err = new Error(msg(ENGINE_MESSAGES).loadFailed(ev?.message ?? ''));
-        reject(err);
-        this.failCurrent?.(err);
-      };
-    });
-    failed.catch(() => undefined); // errors after boot are routed through failCurrent
+    worker.onerror = (ev: ErrorEvent) => {
+      this.failCurrent?.(new Error(msg(ENGINE_MESSAGES).loadFailed(ev?.message ?? '')));
+    };
     worker.onmessage = (ev: MessageEvent) => {
       const data = typeof ev.data === 'string' ? ev.data : String(ev.data);
       for (const line of data.split('\n')) {
@@ -195,30 +190,18 @@ export class StockfishEngine implements ChessEngine {
         for (const listener of [...this.listeners]) listener(line);
       }
     };
-    await Promise.race([this.waitFor('uci', (l) => l === 'uciok'), failed]);
+    await this.waitFor('uci', 'uciok');
     this.post('setoption name Hash value 32');
     this.post('setoption name UCI_AnalyseMode value true');
-    await Promise.race([this.waitFor('isready', (l) => l === 'readyok'), failed]);
+    await this.sync();
   }
 
-  private waitFor(command: string, match: (line: string) => boolean): Promise<void> {
-    return new Promise<void>((resolve) => {
-      const listener = (line: string) => {
-        if (match(line.trim())) {
-          this.listeners.delete(listener);
-          resolve();
-        }
-      };
-      this.listeners.add(listener);
-      this.post(command);
-    });
-  }
-
-  /** `isready` round trip; rejected by dispose or a worker error so the queue never hangs. */
-  private sync(): Promise<void> {
+  /** Also settle the handshake if the review is cancelled during worker startup. */
+  private waitFor(command: string, response: string): Promise<void> {
+    if (this.disposed) return Promise.reject(new Error('Engine disposed'));
     return new Promise<void>((resolve, reject) => {
       const listener = (line: string) => {
-        if (line.trim() !== 'readyok') return;
+        if (line.trim() !== response) return;
         this.listeners.delete(listener);
         this.failCurrent = null;
         resolve();
@@ -229,8 +212,12 @@ export class StockfishEngine implements ChessEngine {
         reject(err);
       };
       this.listeners.add(listener);
-      this.post('isready');
+      this.post(command);
     });
+  }
+
+  private sync(): Promise<void> {
+    return this.waitFor('isready', 'readyok');
   }
 
   /** Applies play-strength options (null = full strength for analysis). Only sends changes. */

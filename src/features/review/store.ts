@@ -2,11 +2,12 @@ import { getGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
-import { DEFAULT_SETTINGS, type GameReview, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
+import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
 /** Storage keys (auto-prefixed with 'zugzwang:' by the storage module). */
 export const KEYS = {
   analysis: (gameId: string) => `review:analysis:${gameId}`,
+  draft: (gameId: string) => `review:draft:${gameId}`,
   index: 'review:index',
   settings: 'review:settings',
   profile: 'review:profile',
@@ -59,6 +60,35 @@ export function saveSettings(s: ReviewSettings): void {
   saveJSON(KEYS.settings, s);
 }
 
+/** One unfinished batch per game. Never expose these positions to the index or drills. */
+export interface ReviewDraft {
+  version: 1;
+  pgnHash: string;
+  settings: ReviewSettings;
+  positions: (PositionEval | null)[];
+}
+
+export function sameSettings(a: ReviewSettings, b: ReviewSettings): boolean {
+  return a.depth === b.depth && a.multiPv === b.multiPv && a.movetimeMs === b.movetimeMs;
+}
+
+export function loadDraft(game: StoredGame, fens: string[]): ReviewDraft | null {
+  const draft = loadJSON<ReviewDraft | null>(KEYS.draft(game.id), null);
+  if (draft?.version !== 1 || draft.pgnHash !== hashPgn(game.pgn) || !draft.settings ||
+      !Array.isArray(draft.positions) || draft.positions.length !== fens.length) return null;
+  // Check the ply as well as the game hash. Completed blocks need not form a prefix.
+  const valid = draft.positions.every((p, i) => p === null || (
+    p.fen === fens[i] && Number.isFinite(p.depth) && Number.isFinite(p.score?.value) &&
+    Array.isArray(p.lines) && (p.terminal || p.lines.length > 0) &&
+    p.lines.every((l) => Array.isArray(l?.pv) && Number.isFinite(l.score?.value))
+  ));
+  return valid && draft.positions.some(Boolean) ? draft : null;
+}
+
+export function saveDraft(gameId: string, draft: ReviewDraft): void {
+  saveJSON(KEYS.draft(gameId), draft);
+}
+
 export function loadIndex(): Record<string, ReviewIndexEntry> {
   const idx = loadJSON<Record<string, ReviewIndexEntry>>(KEYS.index, {});
   return idx && typeof idx === 'object' ? idx : {};
@@ -82,6 +112,8 @@ const reviewCache = new Map<string, GameReview>();
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
+  // Free the temporary copy before writing the full analysis (localStorage quota).
+  removeKey(KEYS.draft(game.id));
   let stored: boolean;
   try {
     saveJSON(KEYS.analysis(game.id), analysis);
@@ -169,6 +201,7 @@ export function hasLegacyExplanations(entry: ReviewIndexEntry): boolean {
 }
 
 export function deleteReview(gameId: string): void {
+  removeKey(KEYS.draft(gameId));
   removeKey(KEYS.analysis(gameId));
   const idx = loadIndex();
   if (idx[gameId]) {

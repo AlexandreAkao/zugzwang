@@ -48,6 +48,15 @@ function setup() {
 }
 
 describe('StockfishEngine', () => {
+  it('settles readiness if a batch is interrupted during startup', async () => {
+    const { worker, engine } = setup();
+    const ready = engine.ready();
+    engine.dispose();
+    await expect(ready).rejects.toThrow('Engine disposed');
+    expect(worker.terminated).toBe(true);
+    expect(worker.sent).toEqual(['uci']);
+  });
+
   it('handshakes with uci/isready', async () => {
     const { worker, engine } = setup();
     await engine.ready();

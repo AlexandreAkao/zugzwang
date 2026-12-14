@@ -34,10 +34,11 @@ function playedBest(m: MoveReview): boolean {
   return TOP_CLASSES.includes(m.classification) || (!!m.bestMove && sameMove(m.uci, m.bestMove));
 }
 
-type PresetLabel = 'presetQuick' | 'presetNormal' | 'presetDeep' | 'preset300' | 'preset1000';
+type PresetLabel = 'presetQuick' | 'presetBalanced' | 'presetNormal' | 'presetDeep' | 'preset300' | 'preset1000';
 
 const PRESETS: { id: string; label: PresetLabel; settings: Omit<ReviewSettings, 'multiPv'> }[] = [
   { id: 'd10', label: 'presetQuick', settings: { depth: 10, movetimeMs: null } },
+  { id: 'd12', label: 'presetBalanced', settings: { depth: 12, movetimeMs: null } },
   { id: 'd14', label: 'presetNormal', settings: { depth: 14, movetimeMs: null } },
   { id: 'd18', label: 'presetDeep', settings: { depth: 18, movetimeMs: null } },
   { id: 't300', label: 'preset300', settings: { depth: 14, movetimeMs: 300 } },
@@ -46,6 +47,7 @@ const PRESETS: { id: string; label: PresetLabel; settings: Omit<ReviewSettings, 
 
 function presetOf(s: ReviewSettings): string {
   if (s.movetimeMs) return s.movetimeMs >= 1000 ? 't1000' : 't300';
+  if (s.depth === 12) return 'd12';
   return s.depth <= 10 ? 'd10' : s.depth >= 18 ? 'd18' : 'd14';
 }
 
@@ -77,8 +79,8 @@ function GameReview({ game }: { game: StoredGame }) {
       return null;
     }
   }, [game.pgn]);
-  const runner = useReviewRunner(game);
   const [settings, setSettings] = useState<ReviewSettings>(() => loadSettings());
+  const runner = useReviewRunner(game, parsed, settings);
   const [searchParams] = useSearchParams();
   const total = parsed ? parsed.plies.length : 0;
   const [ply, setPly] = useState(() => {
@@ -101,9 +103,9 @@ function GameReview({ game }: { game: StoredGame }) {
   useEffect(() => {
     if (!autoStarted.current && !review && status === 'idle' && parsed && parsed.plies.length > 0) {
       autoStarted.current = true;
-      start(settings);
+      start();
     }
-  }, [review, status, start, parsed, settings]);
+  }, [review, status, start, parsed]);
 
   // Keyboard navigation.
   useEffect(() => {
@@ -196,9 +198,11 @@ function GameReview({ game }: { game: StoredGame }) {
         error={runner.error}
         storageWarning={runner.storageWarning}
         hasReview={!!review}
+        isPreview={runner.isPreview}
+        canResume={runner.canResume}
         settings={settings}
         onSettings={changeSettings}
-        onStart={() => runner.start(settings)}
+        onStart={start}
         onCancel={runner.cancel}
       />
 
@@ -265,6 +269,8 @@ function AnalysisBar(props: {
   error: string | null;
   storageWarning: boolean;
   hasReview: boolean;
+  isPreview: boolean;
+  canResume: boolean;
   settings: ReviewSettings;
   onSettings: (s: ReviewSettings) => void;
   onStart: () => void;
@@ -279,22 +285,27 @@ function AnalysisBar(props: {
         <div className="flex flex-wrap items-center gap-3">
           <Spinner className="h-5 w-5" />
           <div className="min-w-48 flex-1">
-            <div className="mb-1 flex justify-between text-sm text-zinc-300">
-              <span>{t.analyzing(Math.min(progress.done + 1, progress.total), progress.total)}</span>
-              <span>{pct}%</span>
+            {props.hasReview && (
+              <p role="status" className="mb-1 text-sm font-medium text-accent-400">
+                {props.isPreview ? t.preview : t.updating}
+              </p>
+            )}
+            <div className="mb-1 flex justify-between gap-2 text-sm text-zinc-300">
+              <span>{t.analyzing(progress.done, progress.total)}</span>
+              <span className="tabular-nums">{pct}%</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-2 overflow-hidden rounded-full bg-zinc-800" role="progressbar" aria-label={t.analysis} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full bg-accent-500 transition-[width]" style={{ width: `${pct}%` }} />
             </div>
           </div>
-          <Button size="sm" variant="danger" onClick={props.onCancel}>
-            {t.cancel}
+          <Button size="sm" onClick={props.onCancel}>
+            {t.pause}
           </Button>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <span className="text-zinc-300">
-            {status === 'cancelled' && t.cancelled}
+            {status === 'cancelled' && t.paused}
             {status === 'error' && <span className="text-red-300">{t.analysisError(error ?? '')}</span>}
             {status === 'done' && props.hasReview && t.done}
             {status === 'idle' && !props.hasReview && t.notAnalyzed}
@@ -332,7 +343,7 @@ function AnalysisBar(props: {
               </select>
             </label>
             <Button size="sm" variant="primary" onClick={props.onStart}>
-              {props.hasReview ? t.reanalyze : t.analyze}
+              {props.canResume ? t.resume : props.hasReview ? t.reanalyze : t.analyze}
             </Button>
           </div>
         </div>
