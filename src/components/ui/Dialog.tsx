@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react';
-import type { CSSProperties, MouseEvent, ReactNode, SyntheticEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from 'react';
 import { useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { IconButton } from './IconButton.tsx';
@@ -90,17 +90,24 @@ export function Dialog({
     if (e.target === e.currentTarget) onClose();
   }
 
+  // Keys stay inside the modal: React delegates at the root, so stopping here keeps the native
+  // event from the pages' window-level shortcuts. Handlers on descendants have already run.
+  function handleKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
+    e.stopPropagation();
+  }
+
   return (
     <dialog
       ref={ref}
       onClose={handleClose}
       onCancel={handleCancel}
       onClick={handleBackdropClick}
+      onKeyDown={handleKeyDown}
       aria-labelledby={open ? titleId : undefined}
       aria-describedby={open && description ? descriptionId : undefined}
       style={{ '--dialog-w': WIDTHS[size] } as CSSProperties}
       className={cn(
-        'm-auto rounded-card border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-black/60',
+        'm-auto rounded-card border border-line bg-surface p-0 text-fg shadow-2xl backdrop:bg-[rgb(0_0_0/0.6)]',
         VARIANTS[variant],
         className,
       )}

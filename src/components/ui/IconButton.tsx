@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '../../lib/cn.ts';
-import { BUTTON_BASE, BUTTON_VARIANTS } from './Button.tsx';
+import { BUTTON_BASE, BUTTON_VARIANTS } from './buttonClasses.ts';
 import type { LucideIcon } from './icons.ts';
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> {

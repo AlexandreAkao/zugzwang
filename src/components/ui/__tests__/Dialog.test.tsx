@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Dialog } from '../index.ts';
+import { Dialog, SegmentedControl } from '../index.ts';
 
 afterEach(cleanup);
 
@@ -76,6 +76,31 @@ describe('Dialog', () => {
     );
     fireEvent(screen.getByLabelText('Arquivo'), new Event('cancel', { bubbles: true }));
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('keeps keys pressed inside it from reaching window listeners, after its content handled them', () => {
+    const onWindowKey = vi.fn();
+    const onChange = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      render(
+        <>
+          <button>Fora</button>
+          <Dialog open onClose={() => {}} title="T">
+            <button>Dentro</button>
+            <SegmentedControl label="Lado" value="white" onChange={onChange} options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]} />
+          </Dialog>
+        </>,
+      );
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Dentro' }), { key: 'ArrowLeft' });
+      fireEvent.keyDown(screen.getByRole('radio', { name: 'Brancas' }), { key: 'ArrowRight' });
+      expect(onChange).toHaveBeenCalledWith('black');
+      expect(onWindowKey).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Fora', hidden: true }), { key: 'ArrowLeft' });
+      expect(onWindowKey).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
   });
 
   it('focuses the [data-autofocus] element once shown and returns focus to the opener', () => {

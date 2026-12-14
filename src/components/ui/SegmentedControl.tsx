@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
-import { nextTabIndex, tabClass, tabListClass } from './Tabs.tsx';
+import { nextTabIndex, tabClass, tabListClass } from './tabStyles.ts';
 
 export interface SegmentedOption<V extends string> {
   value: V;
