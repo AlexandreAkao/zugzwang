@@ -64,7 +64,7 @@ export const homeMessages = defineMessages({
       importBackupHint: 'Substitui os dados deste navegador pelos do arquivo.',
       exportGames: 'Exportar partidas (PGN)',
       exportGamesHint: (n: number) =>
-        n === 0 ? 'Nenhuma partida salva ainda.' : `${n} ${n === 1 ? 'partida' : 'partidas'} (Revisão e Jogar) em um arquivo .pgn.`,
+        n === 0 ? 'Nenhuma partida salva ainda.' : `${n} ${n === 1 ? 'partida' : 'partidas'} (Partidas e Jogar) em um arquivo .pgn.`,
       exported: 'Backup exportado.',
       exportedGames: (n: number) => `${n} ${n === 1 ? 'partida exportada' : 'partidas exportadas'}.`,
       confirmImport: (games: number, date: string) =>
@@ -144,7 +144,7 @@ export const homeMessages = defineMessages({
       importBackup: 'Import backup',
       importBackupHint: 'Replaces the data in this browser with the file’s.',
       exportGames: 'Export games (PGN)',
-      exportGamesHint: (n) => (n === 0 ? 'No saved games yet.' : `${n} ${n === 1 ? 'game' : 'games'} (Review and Play) in one .pgn file.`),
+      exportGamesHint: (n) => (n === 0 ? 'No saved games yet.' : `${n} ${n === 1 ? 'game' : 'games'} (Games and Play) in one .pgn file.`),
       exported: 'Backup exported.',
       exportedGames: (n) => `${n} ${n === 1 ? 'game' : 'games'} exported.`,
       confirmImport: (games, date) =>

@@ -131,14 +131,14 @@ export const COMMON = defineMessages({
 
 export const PAGE = defineMessages({
   'pt-BR': {
-    nav: 'Revisão',
+    nav: 'Partidas',
     tabGames: 'Minhas partidas',
     tabImport: 'Importar',
     tabInsights: 'Onde estou errando',
     tabDrills: 'Treinar meus erros',
   },
   en: {
-    nav: 'Review',
+    nav: 'Games',
     tabGames: 'My games',
     tabImport: 'Import',
     tabInsights: 'Where I go wrong',

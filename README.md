@@ -6,12 +6,14 @@ Zugzwang is a web app for studying chess in your own browser. You learn openings
 
 There is no server and no account. Your data stays in the browser's `localStorage`, and the engine (Stockfish 19, the single-threaded *lite* WASM build) runs in a Web Worker.
 
-The interface is available in English and Brazilian Portuguese. Use the **PT | EN** switch in the header to change languages. On your first visit the app follows your browser's language (any `pt*` language gives Portuguese, anything else gives English), and after that it remembers your choice. Moves are shown in figurine notation (♘f3, ♖d8#), so they read the same in both languages.
+The interface is available in English and Brazilian Portuguese. Use the **PT | EN** switch to change languages: it sits at the bottom of the sidebar on desktop and in the **More** sheet on mobile. On your first visit the app follows your browser's language (any `pt*` language gives Portuguese, anything else gives English), and after that it remembers your choice. Moves are shown in figurine notation (♘f3, ♖d8#), so they read the same in both languages.
+
+Next to the language switch is the theme setting: **System** (the default, follows your operating system), **Light** or **Dark**. The app remembers your choice.
 
 ## Features
 
-- **Home** (`/`): your progress in openings, tactics and game reviews, plus your recent games.
-  - **Your data**: export a backup of everything the app saved (a JSON file), restore it in this or another browser, or export all your games (Review and Play) as one `.pgn` file.
+- **Today** (`/`): your progress in openings, tactics and game reviews, plus your recent games.
+  - **Your data**: export a backup of everything the app saved (a JSON file), restore it in this or another browser, or export all your games (Games and Play) as one `.pgn` file.
 - **Openings** (`/openings`): 10 courses with 77 lines, each 8 to 16 plies deep.
   - As White: Italian, Ruy Lopez, Queen's Gambit, London System and a 1.e4 repertoire against every defense.
   - As Black: Sicilian Najdorf, Caro-Kann, French, 1...e5 and King's Indian.
@@ -36,7 +38,7 @@ The interface is available in English and Brazilian Portuguese. Use the **PT | E
   - Load a FEN or PGN, or pass `?fen=` or `?pgn=` in the URL.
   - Each move you play gets the same classification as the game review (icon in the move list and on the board) once Stockfish has searched both positions to depth 12. Book and forced moves show up right away.
   - **Classify moves** runs a quick depth-12 pass over a loaded game, with progress and cancel. **Full game review** saves the line to My games and opens its review.
-- **Review** (`/review`): find out what you get wrong, and in which positions.
+- **Games** (`/review`): find out what you get wrong, and in which positions.
   - Import games by pasting PGN, opening a `.pgn` file, or entering a Lichess or Chess.com username. The app detects which color you played.
   - Stockfish analyzes every move and classifies it chess.com style: Book, Brilliant (a sound sacrifice), Great (the only good move), Best, Excellent, Good, Inaccuracy, Mistake, Miss (failed to punish), Blunder or Forced. Best through Blunder use Lichess-style thresholds on the drop in winning chances; the thresholds of the other classes are documented in `src/features/review/moveClass.ts`. Accuracy per side uses the Lichess formula.
   - Each class has an icon in the move list, on the board and on the eval graph, plus a per-side summary table and a legend. Classes are derived from the cached evaluations, so older reviews get them without re-analysis.

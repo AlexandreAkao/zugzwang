@@ -6,12 +6,14 @@ Zugzwang é um app web para estudar xadrez no seu próprio navegador. Você apre
 
 Não há servidor nem conta. Os dados ficam no `localStorage` do navegador, e o motor (Stockfish 19, versão WASM *lite* single-thread) roda num Web Worker.
 
-A interface está disponível em português do Brasil e em inglês. Use a chave **PT | EN** no cabeçalho para mudar o idioma. Na primeira visita o app segue o idioma do navegador (qualquer idioma `pt*` abre em português, os outros em inglês) e depois lembra a sua escolha. Os lances aparecem em notação com figuras (♘f3, ♖d8#), que se lê igual nos dois idiomas.
+A interface está disponível em português do Brasil e em inglês. Use a chave **PT | EN** para mudar o idioma: ela fica no pé da barra lateral no computador e na folha **Mais** no celular. Na primeira visita o app segue o idioma do navegador (qualquer idioma `pt*` abre em português, os outros em inglês) e depois lembra a sua escolha. Os lances aparecem em notação com figuras (♘f3, ♖d8#), que se lê igual nos dois idiomas.
+
+Ao lado da chave de idioma fica a configuração de tema: **Sistema** (o padrão, segue o sistema operacional), **Claro** ou **Escuro**. O app lembra a sua escolha.
 
 ## Funcionalidades
 
-- **Início** (`/`): painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
-  - **Seus dados**: exporte um backup de tudo o que o app salvou (arquivo JSON), restaure-o neste ou em outro navegador, ou exporte todas as suas partidas (Revisão e Jogar) em um único arquivo `.pgn`.
+- **Hoje** (`/`): painel com o progresso nas aberturas, o resumo das revisões e as partidas recentes.
+  - **Seus dados**: exporte um backup de tudo o que o app salvou (arquivo JSON), restaure-o neste ou em outro navegador, ou exporte todas as suas partidas (Partidas e Jogar) em um único arquivo `.pgn`.
 - **Aberturas** (`/openings`): 10 cursos com 77 linhas.
   - Com Brancas: Italiana, Espanhola, Gambito da Dama, Sistema Londres e um repertório 1.e4 contra todas as defesas.
   - Com Pretas: Siciliana Najdorf, Caro-Kann, Francesa, 1...e5 e Índia do Rei.
@@ -36,7 +38,7 @@ A interface está disponível em português do Brasil e em inglês. Use a chave 
   - Aceita os parâmetros `?fen=` e `?pgn=` na URL.
   - Cada lance que você joga recebe a mesma classificação da revisão (ícone na lista de lances e no tabuleiro) assim que o Stockfish analisa as duas posições até a profundidade 12. Lances teóricos e forçados aparecem na hora.
   - **Classificar lances** faz uma passada rápida (profundidade 12) por uma partida carregada, com progresso e cancelamento. **Revisar partida completa** salva a linha em Minhas partidas e abre a revisão.
-- **Revisão** (`/review`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
+- **Partidas** (`/review`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
   - Cada lance recebe uma classificação no estilo do chess.com: Teórico, Brilhante (sacrifício correto), Ótimo (o único lance bom), Melhor, Excelente, Bom, Imprecisão, Erro, Perdeu (não aproveitou a chance), Blunder ou Forçado. Os limites estão documentados em `src/features/review/moveClass.ts`.
   - Ícones na lista de lances, no tabuleiro e no gráfico de avaliação, tabela-resumo por lado e legenda, além de precisão por lado, melhor linha e explicação. Revisões salvas por versões antigas ganham as novas classificações sem reanálise.
   - **Onde estou errando**: erros por fase do jogo, abertura, peça e padrão, evolução da precisão e as piores posições. Cada abertura leva ao curso correspondente, e os padrões recorrentes (peça pendurada, tática perdida, mate perdido ou permitido) levam a problemas de tática desse tema (`/tactics?theme=hangingPiece`).

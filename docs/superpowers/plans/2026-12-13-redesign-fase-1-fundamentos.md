@@ -239,18 +239,18 @@ Mirror `src/i18n/index.ts`: module variable `current = detectThemeSetting()`, `l
 
 - [ ] **Step 5: Update `index.html` and `src/main.tsx`**
 
-`index.html`: replace `<html lang="pt-BR" class="dark">` with `<html lang="pt-BR" data-theme="dark">`; set `<meta name="theme-color" content="#141517" />`; add as the first child of `<head>` after `<meta charset>`:
+`index.html`: replace `<html lang="pt-BR" class="dark">` with `<html lang="pt-BR" data-theme="dark">`; put `<meta name="theme-color" content="#141517" />` right after `<meta charset>` and add the script below right after it. The `try/catch` wraps only the storage read; a missing, malformed or unreadable value resolves to the OS preference; the script also sets the `theme-color` meta:
 
 ```html
 <script>
   (function () {
-    try {
-      var saved = JSON.parse(localStorage.getItem('zugzwang:settings:theme') || '"system"');
-      var dark = saved === 'dark' || (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    } catch (e) {
-      document.documentElement.dataset.theme = 'dark';
-    }
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('zugzwang:settings:theme')); } catch (e) {}
+    var dark = saved === 'dark' || (saved !== 'light' &&
+      (!window.matchMedia || window.matchMedia('(prefers-color-scheme: dark)').matches));
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', dark ? '#141517' : '#f3efe8');
   })();
 </script>
 ```
