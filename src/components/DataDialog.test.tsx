@@ -45,6 +45,7 @@ it('asks before restoring and returns focus to the still-open data dialog on can
   const confirm = await screen.findByRole('dialog', { name: 'Importar backup' });
   expect(confirm).toHaveTextContent('Substituir todos os dados');
   expect(within(confirm).getByRole('button', { name: 'Substituir' })).toBeEnabled();
+  expect(within(confirm).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
   fireEvent.click(within(confirm).getByRole('button', { name: 'Cancelar' }));
   expect(opener).toHaveFocus();
   expect(localStorage.getItem('zugzwang:games')).toContain('1. e4 e5');
