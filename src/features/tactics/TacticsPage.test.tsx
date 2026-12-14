@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STORAGE_PREFIX } from '../../lib/storage.ts';
 import TacticsPage from './TacticsPage.tsx';
+import * as trainer from './trainer.ts';
 
 vi.mock('../../components/Board.tsx', () => ({
   Board: (props: { fen: string }) => <div data-testid="board" data-fen={props.fen} />,
@@ -31,6 +32,34 @@ const themeSelect = () => screen.getByLabelText('Tema') as HTMLSelectElement;
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it('sounds only the actual setup and solution moves, even if the previous puzzle was skipped', () => {
+  vi.useFakeTimers();
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  renderAt('/tactics');
+  advance(400);
+  vi.spyOn(trainer, 'pickPuzzle').mockReturnValueOnce({
+    id: 'back-rank',
+    fen: '6k1/5ppp/8/8/8/8/r4PPP/R5K1 b - - 0 1',
+    moves: ['a2a8', 'a1a8'], // ...Ra8 Rxa8#
+    rating: 1000,
+    themes: ['backRankMate'],
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Pular' }));
+  advance(400);
+  expect(play).not.toHaveBeenCalled();
+  advance(300);
+  expect(play).toHaveBeenCalledTimes(1);
+  expect(play.mock.contexts[0]).toHaveAttribute('src', '/move.wav');
+  fireEvent.click(screen.getByRole('button', { name: 'Ver solução' }));
+  expect(play).toHaveBeenCalledTimes(1);
+  advance(700);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(play.mock.contexts[1]).toHaveAttribute('src', '/capture-check.wav');
 });
 
 describe('TacticsPage ?theme= parameter', () => {

@@ -27,6 +27,7 @@ const PORTUGUESE = /[ãõçáíóúâêô]|\b(?:de|da|das|dos|não|com|para|uma|
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 function renderAt(path: string) {
@@ -85,6 +86,7 @@ describe('openings UI in English', () => {
   });
 
   it('trains a specific opponent variation and rejects a wrong move with "Out of book"', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     setLocale('en');
     renderAt(`/openings/caro-kann/train?variation=${encodeURIComponent('e4 c6 d4 d5 e5')}`);
     expect(screen.getByText('How will White play?')).toBeInTheDocument();
@@ -93,7 +95,9 @@ describe('openings UI in English', () => {
     expectNoPortuguese();
 
     fireEvent.click(screen.getByRole('button', { name: '🎯 Start training' }));
+    expect(play).not.toHaveBeenCalled();
     expect(await screen.findByText('Your turn', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(play).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Play the repertoire move as Black.')).toBeInTheDocument();
 
     let accepted = true;
@@ -101,6 +105,7 @@ describe('openings UI in English', () => {
       accepted = board.onMove!({ from: 'e7', to: 'e5' });
     });
     expect(accepted).toBe(false);
+    expect(play).toHaveBeenCalledTimes(1);
     expect(screen.getByText('❌ Out of book')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('1...e5 is not the repertoire move. The correct move is 1...c6 (green arrow).');
     expect(await screen.findByText('Stockfish (depth 12, from your point of view):')).toBeInTheDocument();

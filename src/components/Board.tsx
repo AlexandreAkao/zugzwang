@@ -3,6 +3,7 @@ import { Chess, type Move } from 'chess.js';
 import { Chessboard, defaultPieces, type Arrow, type PieceDropHandlerArgs, type PieceHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
 import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
+import { playMoveSound } from '../lib/moveSound.ts';
 import { REDUCED_MOTION_QUERY, useMediaQuery } from '../lib/useMediaQuery.ts';
 import { BOARD_ARROW, boardOptionsTheme, SQUARE_STYLES } from './boardTheme.ts';
 import { boardMessages } from './messages.ts';
@@ -106,33 +107,36 @@ export function Board({
     [position, selected],
   );
 
-  function attemptMove(from: string, to: string): boolean {
-    if (!onMove || !canInteract) return false;
-    const candidates = position.moves.filter((m) => m.from === from && m.to === to);
-    if (candidates.some((m) => m.promotion)) {
+  function attemptMove(move: BoardMove): boolean {
+    if (!canInteract) return false;
+    const { from, to, promotion } = move;
+    const candidate = position.moves.find((m) => m.from === from && m.to === to && (!promotion || m.promotion === promotion));
+    if (candidate?.promotion && !promotion) {
       setPromotion({ from, to, color: position.turn, fen });
       return false;
     }
-    return onMove({ from, to });
+    const accepted = onMove?.(move) ?? false;
+    if (accepted && candidate) playMoveSound(candidate.san);
+    return accepted;
   }
 
   function choosePromotion(piece: PromotionPiece) {
-    if (!pendingPromotion || !onMove) return;
+    if (!pendingPromotion) return;
     setPromotion(null);
-    onMove({ from: pendingPromotion.from, to: pendingPromotion.to, promotion: piece });
+    attemptMove({ from: pendingPromotion.from, to: pendingPromotion.to, promotion: piece });
   }
 
   function handleDrop({ sourceSquare, targetSquare }: PieceDropHandlerArgs): boolean {
     setSelection(null);
     if (!targetSquare || sourceSquare === targetSquare) return false;
-    return attemptMove(sourceSquare, targetSquare);
+    return attemptMove({ from: sourceSquare, to: targetSquare });
   }
 
   function handleSquareClick({ square, piece }: SquareHandlerArgs) {
     if (!canInteract) return;
     if (selected && targets.some((m) => m.to === square)) {
       setSelection(null);
-      attemptMove(selected, square);
+      attemptMove({ from: selected, to: square });
       return;
     }
     const ownPiece = piece && piece.pieceType[0] === position.turn;

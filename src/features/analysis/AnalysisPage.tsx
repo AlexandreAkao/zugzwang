@@ -9,6 +9,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
+import { playMoveSound } from '../../lib/moveSound.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
 import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from '../review/labels.ts';
@@ -253,7 +254,9 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
 
   function playUci(uci: string) {
     const next = playMove(line, uci);
-    if (next) setLine(next);
+    if (!next) return;
+    setLine(next);
+    playMoveSound(next.plies[next.index - 1].san);
   }
 
   function loadInput() {

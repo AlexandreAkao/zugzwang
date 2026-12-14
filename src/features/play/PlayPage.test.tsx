@@ -21,6 +21,7 @@ const botDelay = () => act(() => new Promise((r) => setTimeout(r, 450)));
 beforeEach(() => {
   localStorage.clear();
   engine.replies = [];
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   vi.spyOn(Math, 'random').mockReturnValue(0.99); // never a random bot move
   // Black (the bot) is to move and has mate in one: 2... Qh4#.
   saveJSON('play:current', { playerColor: 'white', levelId: 3, moves: ['f2f3', 'e7e5', 'g2g4'], startedAt: '2026-12-13T12:00:00.000Z' });
@@ -49,6 +50,7 @@ describe('PlayPage confirmations', () => {
     engine.replies[0]('d8h4');
     await botDelay();
     expect(listGames()).toHaveLength(0);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
     expect(screen.queryByTestId('game-verdict')).toBeNull();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
@@ -56,6 +58,8 @@ describe('PlayPage confirmations', () => {
     engine.replies[1]('d8h4');
     await botDelay();
     expect(listGames()).toHaveLength(1);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts[0]).toHaveAttribute('src', '/check.wav');
     expect(screen.getByTestId('game-verdict')).toBeInTheDocument();
   });
 });
@@ -103,5 +107,21 @@ describe('PlayPage confirmed actions', () => {
     expect(current).toMatchObject({ playerColor: 'white', levelId: 3, moves: [] });
     expect(current.startedAt).not.toBe('2026-12-13T12:00:00.000Z');
     expect(listGames()).toHaveLength(0);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it('plays one clip each for a human capture and the bot recapture', async () => {
+    saveJSON('play:current', { playerColor: 'white', levelId: 3, moves: ['e2e4', 'd7d5'], startedAt: '2026-12-13T12:00:00.000Z' });
+    renderPage();
+    const play = vi.mocked(HTMLMediaElement.prototype.play);
+    fireEvent.click(document.querySelector('[data-square="e4"]')!);
+    expect(play).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector('[data-square="d5"]')!);
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play.mock.contexts[0]).toHaveAttribute('src', '/capture.wav');
+    engine.replies[0]('d8d5');
+    await botDelay();
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(play.mock.contexts[1]).toHaveAttribute('src', '/capture.wav');
   });
 });

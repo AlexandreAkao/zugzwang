@@ -1,4 +1,4 @@
-import { Chess } from 'chess.js';
+import { Chess, type Move } from 'chess.js';
 import type { LocalizedText } from '../../i18n/index.ts';
 import { uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
@@ -87,15 +87,17 @@ export function userColor(p: Puzzle): 'white' | 'black' {
   return p.fen.split(' ')[1] === 'w' ? 'black' : 'white';
 }
 
-/** Applies a UCI move to a FEN; returns the new FEN or null if illegal. */
-export function applyUci(fen: string, uci: string): string | null {
+export function tryUciMove(fen: string, uci: string): Move | null {
   try {
-    const chess = new Chess(fen);
-    chess.move(uciToMove(uci));
-    return chess.fen();
+    return new Chess(fen).move(uciToMove(uci));
   } catch {
     return null;
   }
+}
+
+/** Applies a UCI move to a FEN; returns the new FEN or null if illegal. */
+export function applyUci(fen: string, uci: string): string | null {
+  return tryUciMove(fen, uci)?.after ?? null;
 }
 
 /**

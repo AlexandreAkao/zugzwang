@@ -7,6 +7,7 @@ import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, START_FEN, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
+import { playMoveSound } from '../../lib/moveSound.ts';
 import { paths } from '../../lib/paths.ts';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage.ts';
 import {
@@ -180,18 +181,19 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const history = useMemo(() => chess.history({ verbose: true }), [chess]);
   const last = history.length ? history[history.length - 1] : null;
 
-  function commit(uci: string): boolean {
+  function commit(uci: string): string | null {
     const next = replay(game.moves);
+    let san: string;
     try {
-      next.move(uciToMove(uci));
+      san = next.move(uciToMove(uci)).san;
     } catch {
-      return false;
+      return null;
     }
     const nextGame: BotGame = { ...game, moves: [...game.moves, uci] };
     onChange(nextGame);
     const outcome = outcomeOf(next);
     if (outcome) finish(nextGame, outcome, false);
-    return true;
+    return san;
   }
 
   function finish(g: BotGame, outcome: GameOutcome, resigned: boolean) {
@@ -238,7 +240,8 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         if (elapsed < MIN_BOT_DELAY_MS) await new Promise((r) => setTimeout(r, MIN_BOT_DELAY_MS - elapsed));
         if (cancelled || !uci) return;
         setEngineError(null);
-        commit(uci);
+        const san = commit(uci);
+        if (san) playMoveSound(san);
       })
       .catch((err: Error) => {
         if (!cancelled) setEngineError(err.message || '');
@@ -253,7 +256,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
 
   function onMove(move: BoardMove): boolean {
     if (finished || !playerTurn) return false;
-    return commit(`${move.from}${move.to}${move.promotion ?? ''}`);
+    return commit(`${move.from}${move.to}${move.promotion ?? ''}`) !== null;
   }
 
   const undo = takebackPlies(game);

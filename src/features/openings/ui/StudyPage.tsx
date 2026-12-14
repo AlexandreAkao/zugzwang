@@ -4,6 +4,7 @@ import { Board, type BoardArrow, type BoardMove } from '../../../components/Boar
 import { Button, Card } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
+import { playMoveSound } from '../../../lib/moveSound.ts';
 import { QUERY, paths } from '../../../lib/paths.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
@@ -55,6 +56,11 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
     setWrongSan(null);
     if (path[cursor] !== san) setPath([...path.slice(0, cursor), san]);
     setCursor(cursor + 1);
+  }
+
+  function playChoice(san: string) {
+    choose(san);
+    playMoveSound(san);
   }
 
   function forward() {
@@ -182,7 +188,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
             ) : userTurn ? (
               <div className="space-y-2">
                 <p className="text-sm text-zinc-400">{m.repertoireMove}</p>
-                <Button variant="primary" onClick={() => choose(children[0].san)}>
+                <Button variant="primary" onClick={() => playChoice(children[0].san)}>
                   {m.play(dLabel(opening, cursor, children[0].san))}
                 </Button>
               </div>
@@ -198,7 +204,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                       <li key={c.san}>
                         <button
                           type="button"
-                          onClick={() => choose(c.san)}
+                          onClick={() => playChoice(c.san)}
                           className={cn(
                             'flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition-colors',
                             active ? 'border-sky-500/60 bg-sky-500/10' : 'border-zinc-800 bg-zinc-950/40 hover:border-zinc-600',

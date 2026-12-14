@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { playMoveSound } from '../../../lib/moveSound.ts';
 import { paths } from '../../../lib/paths.ts';
 import { Board, type BoardArrow, type BoardMove } from '../../../components/Board.tsx';
 import { Button, Card, Spinner } from '../../../components/ui.tsx';
@@ -154,6 +155,7 @@ function LineRun({
     const timer = window.setTimeout(() => {
       const nextState = applyOpponentMove(run, line);
       setRun(nextState);
+      if (nextState.ply !== run.ply) playMoveSound(line.sans[run.ply]);
       if (nextState.done) {
         const mistakes = mistakesOf(nextState);
         setResult(recordLineResult(line.id, mistakes));

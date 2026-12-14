@@ -4,6 +4,7 @@ import { Board, type BoardArrow, type BoardMove } from '../../components/Board.t
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
+import { playMoveSound } from '../../lib/moveSound.ts';
 import { paths } from '../../lib/paths.ts';
 import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
@@ -19,6 +20,7 @@ import {
   pickPuzzle,
   recordAttempt,
   saveStats,
+  tryUciMove,
   userColor,
   type PuzzleFilters,
   type PuzzleOutcome,
@@ -39,7 +41,7 @@ interface Run {
   fen: string;
   /** Index of the next move in puzzle.moves. */
   ply: number;
-  lastMove: { from: string; to: string } | null;
+  lastMove: { from: string; to: string; san: string } | null;
   phase: Phase;
   wrong: boolean;
   hint: boolean;
@@ -56,9 +58,8 @@ function newRun(puzzle: Puzzle | null): Run | null {
 
 /** Plays the next solution move (or `uci`) on the run's position. */
 function advance(run: Run, uci: string): Run {
-  const fen = applyUci(run.fen, uci) ?? run.fen;
-  const m = uciToMove(uci);
-  return { ...run, fen, ply: run.ply + 1, lastMove: { from: m.from, to: m.to } };
+  const lastMove = tryUciMove(run.fen, uci);
+  return { ...run, fen: lastMove?.after ?? run.fen, ply: run.ply + 1, lastMove };
 }
 
 /** The opponent's setup move, in figurine notation. */
@@ -87,25 +88,20 @@ export default function TacticsPage() {
   const locale = useLocale();
   const m = useMessages(tacticsMessages);
 
-  const puzzleId = run?.puzzle.id;
-  const phase = run?.phase;
-  const ply = run?.ply;
-
   // Automatic moves: the opponent's setup move, opponent replies, and the solution playback.
   useEffect(() => {
+    if (!run) return;
+    const { phase, puzzle, ply } = run;
     if (phase !== 'intro' && phase !== 'opponent' && phase !== 'revealing') return;
     const delay = phase === 'intro' ? SETUP_DELAY_MS : phase === 'opponent' ? OPPONENT_DELAY_MS : REVEAL_STEP_MS;
     const timer = setTimeout(() => {
-      setRun((r) => {
-        if (!r || r.puzzle.id !== puzzleId || r.phase !== phase || r.ply !== ply) return r;
-        const next = advance(r, r.puzzle.moves[r.ply]);
-        const finished = next.ply >= r.puzzle.moves.length;
-        if (phase === 'revealing') return { ...next, phase: finished ? 'done' : 'revealing' };
-        return { ...next, phase: finished ? 'done' : 'playing' };
-      });
+      const next = advance(run, puzzle.moves[ply]);
+      const finished = next.ply >= puzzle.moves.length;
+      setRun({ ...next, phase: finished ? 'done' : phase === 'revealing' ? 'revealing' : 'playing' });
+      if (next.lastMove) playMoveSound(next.lastMove.san);
     }, delay);
     return () => clearTimeout(timer);
-  }, [puzzleId, phase, ply]);
+  }, [run]);
 
   function record(puzzle: Puzzle, outcome: PuzzleOutcome): number {
     const res = recordAttempt(stats, puzzle, outcome);
