@@ -79,6 +79,22 @@ describe('AppShell', () => {
     expect(screen.getByRole('dialog', { name: 'Seus dados' })).toBeInTheDocument();
   });
 
+  it('closes "Seus dados" when the route changes, e.g. on browser Back', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Seus dados' }));
+    expect(screen.getByRole('dialog', { name: 'Seus dados' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Aberturas' }));
+    expect(screen.queryByRole('dialog', { name: 'Seus dados' })).toBeNull();
+  });
+
+  it('closes the "Mais" sheet when the route changes, e.g. on browser Back', () => {
+    renderShell();
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    expect(screen.getByRole('dialog', { name: 'Mais opções' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Aberturas' }));
+    expect(screen.queryByRole('dialog', { name: 'Mais opções' })).toBeNull();
+  });
+
   it('cancels a pending confirmation when the route changes', async () => {
     renderShell();
     let answer!: Promise<boolean>;

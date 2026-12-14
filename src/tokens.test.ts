@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { THEME_COLORS } from './lib/theme.ts';
 
 // Vitest runs from the project root; under jsdom import.meta.url is not a file: URL.
 const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8');
@@ -68,6 +69,11 @@ describe('design tokens', () => {
     expect(contrast(hex(b,'fg-muted'), hex(b,'surface'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(hex(b,'accent-fg'), hex(b,'accent'))).toBeGreaterThanOrEqual(4.5);
     for (const name of ['accent-text','success','danger','warning','info']) expect(contrast(hex(b,name), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps THEME_COLORS (the browser theme-color) equal to each theme\'s page color', () => {
+    expect(THEME_COLORS.dark).toBe(hex(block(css, ':root'), 'page'));
+    expect(THEME_COLORS.light).toBe(hex(block(css, '[data-theme="light"]'), 'page'));
   });
 
   it('keeps the bridge aliases for the old classes, marked for removal', () => {

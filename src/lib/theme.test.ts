@@ -10,6 +10,7 @@ import {
   resolveTheme,
   setThemeSetting,
   subscribeTheme,
+  THEME_COLORS,
   useResolvedTheme,
   useThemeSetting,
 } from './theme.ts';
@@ -73,11 +74,21 @@ describe('theme store', () => {
 
 // index.html cannot import theme.ts (it runs before the bundle), so its copy of the resolution is run here.
 describe('index.html bootstrap script', () => {
+  const globals = window as unknown as Record<string, unknown>;
+
+  // Runs the inline script as the browser does: in global scope, after the theme-color meta.
   function runBootstrap(): void {
     const script = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)?.[1];
     if (!script) throw new Error('inline script not found in index.html');
+    const meta = /<meta name="theme-color"[^>]*>/.exec(indexHtml)?.[0];
+    if (!meta) throw new Error('theme-color meta not found in index.html');
+    document.head.innerHTML = meta;
     delete document.documentElement.dataset.theme;
-    new Function(script)();
+    (0, eval)(script);
+  }
+
+  function themeColor(): string | null | undefined {
+    return document.querySelector('meta[name="theme-color"]')?.getAttribute('content');
   }
 
   function boot(raw: string | null, osDark: boolean): string | undefined {
@@ -106,6 +117,29 @@ describe('index.html bootstrap script', () => {
     [null, false, 'light'],
   ])('stored %s with OS dark=%s paints %s', (raw, osDark, expected) => {
     expect(boot(raw, osDark)).toBe(expected);
+  });
+
+  it('declares the theme-color meta before the script, so the script can set it', () => {
+    expect(indexHtml.indexOf('<meta name="theme-color"')).toBeGreaterThan(-1);
+    expect(indexHtml.indexOf('<meta name="theme-color"')).toBeLessThan(indexHtml.indexOf('<script>'));
+  });
+
+  it.each([
+    ['"dark"', false, 'dark'],
+    ['"light"', true, 'light'],
+    [null, true, 'dark'],
+    [null, false, 'light'],
+  ] as const)('stored %s with OS dark=%s sets the %s theme-color', (raw, osDark, theme) => {
+    boot(raw, osDark);
+    expect(themeColor()).toBe(THEME_COLORS[theme]);
+  });
+
+  it('leaves no globals behind', () => {
+    delete globals.saved;
+    delete globals.dark;
+    boot('"light"', true);
+    expect(globals.saved).toBeUndefined();
+    expect(globals.dark).toBeUndefined();
   });
 
   it('follows the OS when storage cannot be read', () => {

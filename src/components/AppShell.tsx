@@ -21,6 +21,13 @@ export function AppShell() {
     settleConfirm(false);
   }, [pathname]);
 
+  // A route change (a link, or browser Back) closes "Seus dados" too.
+  const [dataPath, setDataPath] = useState(pathname);
+  if (dataPath !== pathname) {
+    setDataPath(pathname);
+    setDataOpen(false);
+  }
+
   return (
     <div className="min-h-screen lg:pl-[72px]">
       <Sidebar onOpenData={() => setDataOpen(true)} />

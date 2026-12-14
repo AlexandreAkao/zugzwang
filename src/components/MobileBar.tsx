@@ -16,6 +16,13 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const section = activeNavItem(pathname);
 
+  // A route change (a link, or browser Back) closes the sheet.
+  const [sheetPath, setSheetPath] = useState(pathname);
+  if (sheetPath !== pathname) {
+    setSheetPath(pathname);
+    setMoreOpen(false);
+  }
+
   function openData() {
     setMoreOpen(false);
     onOpenData();

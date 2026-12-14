@@ -12,7 +12,7 @@ import { DataIcon, IconButton } from './ui/index.ts';
 export function Sidebar({ onOpenData }: { onOpenData: () => void }) {
   const m = useMessages(shellMessages);
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col items-center border-r border-line bg-surface py-3 lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[72px] flex-col items-center overflow-y-auto border-r border-line bg-surface py-3 lg:flex">
       <NavLink to={paths.home()} aria-label={m.homeLink}>
         <img src="/favicon.svg?v=3" width="36" height="36" alt="" />
       </NavLink>
