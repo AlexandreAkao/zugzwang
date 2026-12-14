@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { EvalBar } from '../../components/EvalBar.tsx';
-import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { Button, Card, FeedbackBox, PageHeader, Spinner } from '../../components/ui.tsx';
 import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -72,6 +72,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   /** Raw engine error message ('' → generic localized text), or null. */
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [input, setInput] = useState('');
   const [message, setMessage] = useState<StatusMessage | null>(
     init.error ? { text: (t) => t.urlError, tone: 'error' } : null,
@@ -119,7 +120,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         if (err.name !== 'AbortError') setEngineError(err.message || '');
       });
     return () => ctrl.abort();
-  }, [fen, engineOn, lineStart, movesToHere]);
+  }, [fen, engineOn, lineStart, movesToHere, attempt]);
+
+  function retryAnalysis() {
+    setEngineError(null);
+    setAttempt((n) => n + 1);
+  }
 
   // Keyboard navigation.
   useEffect(() => {
@@ -334,7 +340,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             {!engineOn ? (
               <p className="text-sm text-zinc-500">{m.engineOff}</p>
             ) : engineError !== null ? (
-              <p className="text-sm text-red-400">{engineError || m.engineError}</p>
+              <FeedbackBox
+                tone="danger"
+                role="alert"
+                title={engineError || m.engineError}
+                actions={<Button size="sm" onClick={retryAnalysis}>{m.retry}</Button>}
+              />
             ) : gameOver ? (
               <p className="text-sm text-zinc-300">
                 {gameOver.reason}

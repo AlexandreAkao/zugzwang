@@ -17,6 +17,14 @@ describe('chess helpers', () => {
     expect(formatSanLine(afterE4, pvToSan(afterE4, ['c7c5', 'g1f3']))).toBe('1... c5 2. Nf3');
   });
 
+  it('only allows the side to move to be in check', () => {
+    // The white rook on e2 attacks the black king on e8.
+    const board = '4k3/8/8/8/8/8/4R3/4K3';
+    expect(isValidFen(`${board} b - - 1 30`)).toBe(true);
+    expect(isValidFen(`${board} w - - 1 30`)).toBe(false);
+    expect(isValidFen('4k3/4r3/8/8/8/8/8/4K3 b - - 1 30')).toBe(false);
+  });
+
   it('validates FEN and detects game over', () => {
     expect(isValidFen(START_FEN)).toBe(true);
     expect(isValidFen('not a fen')).toBe(false);

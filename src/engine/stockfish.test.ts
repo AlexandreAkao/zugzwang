@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { setLocale } from '../i18n/index.ts';
 import { StockfishEngine, type EngineWorker } from './stockfish.ts';
 import type { AnalysisResult } from './types.ts';
 
@@ -8,12 +9,17 @@ class FakeWorker implements EngineWorker {
   onerror: ((ev: ErrorEvent) => void) | null = null;
   readonly sent: string[] = [];
   terminated = false;
+  failOn?: string;
   /** Info lines emitted for each `go`, followed by `bestmove`. */
   script: { info: string[]; best: string; hold?: boolean } = { info: [], best: 'e2e4' };
   private pendingBest: string | null = null;
 
   postMessage(cmd: string): void {
     this.sent.push(cmd);
+    if (cmd === this.failOn) {
+      queueMicrotask(() => this.onerror?.({ message: 'offline' } as ErrorEvent));
+      return;
+    }
     if (cmd === 'uci') this.emit('id name Fake', 'uciok');
     else if (cmd === 'isready') this.emit('readyok');
     else if (cmd.startsWith('go')) {
@@ -48,6 +54,44 @@ function setup() {
 }
 
 describe('StockfishEngine', () => {
+  it('discards a failed boot, then shares and caches the next successful boot', async () => {
+    const failed = new FakeWorker();
+    failed.failOn = 'uci';
+    const factory = vi.fn(() => new FakeWorker()).mockReturnValueOnce(failed);
+    const engine = new StockfishEngine(factory);
+    await expect(engine.ready()).rejects.toThrow('Falha ao carregar o Stockfish: offline');
+    expect(failed.terminated).toBe(true);
+    const retry = engine.ready();
+    expect(engine.ready()).toBe(retry);
+    await retry;
+    await engine.bestMove(BLACK_TO_MOVE);
+    expect(factory).toHaveBeenCalledTimes(2);
+  });
+
+  it('can retry even if constructing the worker throws', async () => {
+    const factory = vi.fn(() => new FakeWorker()).mockImplementationOnce(() => { throw new Error('blocked'); });
+    const engine = new StockfishEngine(factory);
+    await expect(engine.ready()).rejects.toThrow('Falha ao carregar o Stockfish: blocked');
+    await expect(engine.analyze(BLACK_TO_MOVE)).resolves.toMatchObject({ fen: BLACK_TO_MOVE });
+  });
+
+  it.each([
+    ['pt-BR', 'Erro do Stockfish ao analisar a posição: offline'],
+    ['en', 'Stockfish failed to analyze the position: offline'],
+  ] as const)('reports search errors in %s and restores options on a fresh worker', async (locale, message) => {
+    setLocale(locale);
+    const failed = new FakeWorker();
+    failed.failOn = 'go depth 10';
+    const next = new FakeWorker();
+    const engine = new StockfishEngine(vi.fn(() => next).mockReturnValueOnce(failed));
+    const opts = { depth: 10, multiPv: 3 };
+    await expect(engine.analyze(BLACK_TO_MOVE, opts)).rejects.toThrow(message);
+    expect(failed.terminated).toBe(true);
+    await engine.analyze(BLACK_TO_MOVE, opts);
+    expect(next.sent).toContain('setoption name MultiPV value 3');
+    expect(next.sent).toContain('setoption name Skill Level value 20');
+  });
+
   it('settles readiness if a batch is interrupted during startup', async () => {
     const { worker, engine } = setup();
     const ready = engine.ready();

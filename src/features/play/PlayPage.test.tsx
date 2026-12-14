@@ -6,11 +6,11 @@ import { listGames } from '../../lib/games.ts';
 import { saveJSON } from '../../lib/storage.ts';
 import PlayPage from './PlayPage.tsx';
 
-const engine = vi.hoisted(() => ({ replies: [] as ((uci: string) => void)[] }));
+const engine = vi.hoisted(() => ({ replies: [] as ((uci: string) => void)[], bestMove: vi.fn() }));
 vi.mock('../../engine/index.ts', () => ({
   getEngine: () => ({
     newGame: () => Promise.resolve(),
-    bestMove: () => new Promise<string>((resolve) => engine.replies.push(resolve)),
+    bestMove: engine.bestMove,
     stop: () => {},
   }),
 }));
@@ -21,6 +21,7 @@ const botDelay = () => act(() => new Promise((r) => setTimeout(r, 450)));
 beforeEach(() => {
   localStorage.clear();
   engine.replies = [];
+  engine.bestMove.mockReset().mockImplementation(() => new Promise<string>((resolve) => engine.replies.push(resolve)));
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   vi.spyOn(Math, 'random').mockReturnValue(0.99); // never a random bot move
   // Black (the bot) is to move and has mate in one: 2... Qh4#.
@@ -30,6 +31,21 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('retries the failed bot move in the same game and clears the error', async () => {
+  engine.bestMove.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('b8c6');
+  render(<MemoryRouter><PlayPage /></MemoryRouter>);
+  expect(await screen.findByText('offline')).toBeInTheDocument();
+  const retry = screen.getByRole('button', { name: 'Tentar de novo' });
+  expect(screen.queryByText('Stockfish está pensando…')).toBeNull();
+  vi.mocked(Math.random).mockReturnValue(0); // retry the engine even at levels with random moves
+  fireEvent.click(retry);
+  expect(await screen.findByText('Sua vez')).toBeInTheDocument();
+  expect(engine.bestMove).toHaveBeenCalledTimes(2);
+  expect(engine.bestMove.mock.calls[1]).toEqual(engine.bestMove.mock.calls[0]);
+  expect(screen.queryByText('offline')).toBeNull();
+  expect(retry).not.toBeInTheDocument();
 });
 
 describe('PlayPage confirmations', () => {

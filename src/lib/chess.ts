@@ -27,7 +27,13 @@ export function uciToMove(uci: string): BoardMove {
 }
 
 export function isValidFen(fen: string): boolean {
-  return validateFen(fen.trim()).ok;
+  const input = fen.trim();
+  if (!validateFen(input).ok) return false;
+  const chess = new Chess(input, { skipValidation: true });
+  const turn = chess.turn();
+  // The side that just moved cannot have left its king in check.
+  const [king] = chess.findPiece({ type: 'k', color: turn === 'w' ? 'b' : 'w' });
+  return !chess.isAttacked(king, turn);
 }
 
 /** Converts a UCI principal variation into SAN moves (stops at the first illegal move). */
