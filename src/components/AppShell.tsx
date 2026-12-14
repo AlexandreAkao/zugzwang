@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useMessages } from '../i18n/index.ts';
+import { dismissStorageFailure, useStorageFailure } from '../lib/storage.ts';
 import { DataDialog } from './DataDialog.tsx';
 import { shellMessages } from './messages.ts';
 import { MobileBar } from './MobileBar.tsx';
 import { Sidebar } from './Sidebar.tsx';
-import { ConfirmHost, settleConfirm, ToastHost } from './ui/index.ts';
+import { Button, ConfirmHost, FeedbackBox, settleConfirm, ToastHost } from './ui/index.ts';
+import { uiMessages } from './ui/messages.ts';
 
 export function AppShell() {
   const m = useMessages(shellMessages);
+  const ui = useMessages(uiMessages);
+  const storageFailure = useStorageFailure();
   const { pathname } = useLocation();
   const [dataOpen, setDataOpen] = useState(false);
 
@@ -33,6 +37,20 @@ export function AppShell() {
       <Sidebar onOpenData={() => setDataOpen(true)} />
       <MobileBar onOpenData={() => setDataOpen(true)} />
       <main className="mx-auto w-full max-w-[1280px] px-4 pb-24 pt-6 lg:px-6 lg:pb-8">
+        {storageFailure && (
+          <FeedbackBox
+            role="alert"
+            tone="danger"
+            title={m.storageFull}
+            className="mb-4"
+            actions={
+              <>
+                <Button size="sm" onClick={() => setDataOpen(true)}>{m.data.title}</Button>
+                <Button size="sm" variant="ghost" onClick={dismissStorageFailure}>{ui.dismiss}</Button>
+              </>
+            }
+          />
+        )}
         <Outlet />
       </main>
       <DataDialog open={dataOpen} onClose={() => setDataOpen(false)} />

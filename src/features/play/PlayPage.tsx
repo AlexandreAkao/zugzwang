@@ -38,7 +38,7 @@ interface Prefs {
 }
 
 interface Finished extends GameOutcome {
-  gameId: string;
+  gameId: string | null;
   pgn: string;
   resigned: boolean;
 }
@@ -211,7 +211,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
       playedAt: g.startedAt,
       opening: null,
     });
-    onFinish({ ...outcome, gameId: saved.id, pgn, resigned });
+    onFinish({ ...outcome, gameId: saved?.id ?? null, pgn, resigned });
   }
 
   // Each match is a new game for the engine (Match remounts per game, keyed by
@@ -332,9 +332,13 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
               </h2>
               <p className="mt-1 text-sm text-zinc-400">{finishedReason}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId))}>
-                  {m.reviewGame}
-                </Button>
+                {finished.gameId ? (
+                  <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
+                    {m.reviewGame}
+                  </Button>
+                ) : (
+                  <p role="alert" className="w-full text-sm text-danger">{m.saveFailed}</p>
+                )}
                 <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
                 <Button variant="ghost" onClick={onNewGame}>
                   {m.newGame}

@@ -245,7 +245,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         playedAt: cand.playedAt,
         opening: cand.opening,
       });
-      navigate(paths.reviewGame(game.id));
+      if (game) navigate(paths.reviewGame(game.id));
     } catch {
       setMessage({ text: (t) => t.invalidInput, tone: 'error' });
     }

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale } from '../i18n/index.ts';
+import { saveJSON } from '../lib/storage.ts';
 import { AppShell } from './AppShell.tsx';
 import { activeNavItem } from './nav.ts';
 import { requestConfirm } from './ui/index.ts';
@@ -118,4 +119,18 @@ describe('activeNavItem', () => {
     expect(activeNavItem('/openingsx')).toBeNull();
     expect(activeNavItem('/nope')).toBeNull();
   });
+});
+
+it('shows a dismissible storage alert again on a later failure and opens Your data', () => {
+  renderShell();
+  const fail = () => act(() => { saveJSON('test', true, null); });
+  fail();
+  expect(screen.getByRole('alert')).toHaveTextContent(/armazenamento do navegador está cheio/i);
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Dispensar' }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  fail();
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Seus dados' }));
+  expect(screen.getByRole('dialog', { name: 'Seus dados' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+  fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Dispensar' }));
 });

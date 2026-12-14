@@ -6,7 +6,7 @@ import { getGame, listGames, saveGame } from '../../../lib/games.ts';
 import GamesView from '../GamesView.tsx';
 
 function save(black: string, moves: string) {
-  return saveGame({ pgn: `[White "Eu"]\n[Black "${black}"]\n[Result "*"]\n\n${moves} *`, white: 'Eu', black, result: '*', playerColor: 'white', source: 'pgn', playedAt: null });
+  return saveGame({ pgn: `[White "Eu"]\n[Black "${black}"]\n[Result "*"]\n\n${moves} *`, white: 'Eu', black, result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
 }
 
 beforeEach(() => {

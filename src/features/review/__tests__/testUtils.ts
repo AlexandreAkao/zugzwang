@@ -74,8 +74,9 @@ export function memoryStorage() {
       const raw = map.get(key);
       return raw === undefined ? fallback : (JSON.parse(raw) as T);
     },
-    saveJSON<T>(key: string, value: T): void {
+    saveJSON<T>(key: string, value: T): boolean {
       map.set(key, JSON.stringify(value));
+      return true;
     },
     removeKey(key: string): void {
       map.delete(key);

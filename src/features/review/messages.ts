@@ -235,6 +235,7 @@ export const IMPORT = defineMessages({
     importFrom: (site: string) => `Importar do ${site}`,
     publicApi: (site: string) => `Usa a API pública do ${site}; apenas partidas de xadrez padrão.`,
     resultTitle: (source: string) => `Resultado — ${source}`,
+    failed: (n: number) => `Não foi possível salvar ${n} partida${s(n)} neste navegador.`,
     added: (n: number) => (n === 0 ? 'Nenhuma partida nova.' : `${n} partida${s(n)} importada${s(n)}.`),
     duplicates: (n: number) => ` ${n} já estava${n > 1 ? 'm' : ''} salva${s(n)}.`,
     someNoColor:
@@ -263,6 +264,7 @@ export const IMPORT = defineMessages({
     importFrom: (site: string) => `Import from ${site}`,
     publicApi: (site: string) => `Uses the public ${site} API; standard chess games only.`,
     resultTitle: (source: string) => `Result — ${source}`,
+    failed: (n: number) => `Could not save ${n} game${s(n)} in this browser.`,
     added: (n: number) => (n === 0 ? 'No new games.' : `${n} game${s(n)} imported.`),
     duplicates: (n: number) => ` ${n} ${n > 1 ? 'were' : 'was'} already saved.`,
     someNoColor: 'Some games have no color set for you — enter your username above or pick the color in “My games”.',

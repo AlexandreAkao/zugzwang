@@ -15,6 +15,7 @@ export interface Importable {
 export interface ImportOutcome {
   added: StoredGame[];
   duplicates: number;
+  failed: number;
 }
 
 function lichessGameId(pgn: string): string | undefined {
@@ -48,19 +49,24 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
   }
   const added: StoredGame[] = [];
   let duplicates = 0;
+  let failed = 0;
   for (const it of items) {
     const playerColor = it.playerColor ?? detectPlayerColor(it.white, it.black, usernames);
     const lichessId = source === 'lichess' ? lichessGameId(it.pgn) : undefined;
     const previous = lichessId ? lichessGames.get(lichessId) : undefined;
     if (previous && lichessId) {
-      duplicates++;
       // Keep the original PGN for cached analysis and attach the newly available clock readings.
       const moveClockSeconds = newClockReadings(previous, it.pgn);
       const color = previous.playerColor ?? playerColor;
       if (moveClockSeconds || color !== previous.playerColor) {
         const updated = updateGame(previous.id, { playerColor: color, moveClockSeconds: moveClockSeconds ?? previous.moveClockSeconds });
-        if (updated) lichessGames.set(lichessId, updated);
+        if (!updated) {
+          failed++;
+          continue;
+        }
+        lichessGames.set(lichessId, updated);
       }
+      duplicates++;
       continue;
     }
     const g = saveGame({
@@ -73,17 +79,21 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
       playedAt: it.playedAt,
       opening: it.opening,
     });
+    if (!g) {
+      failed++;
+      continue;
+    }
     if (lichessId) lichessGames.set(lichessId, g);
     if (known.has(g.id)) {
-      duplicates++;
       // Fill in a color we now know.
-      if (!g.playerColor && playerColor) updateGame(g.id, { playerColor });
+      if (!g.playerColor && playerColor && !updateGame(g.id, { playerColor })) failed++;
+      else duplicates++;
     } else {
       known.add(g.id);
       added.push(g);
     }
   }
-  return { added, duplicates };
+  return { added, duplicates, failed };
 }
 
 /** Set playerColor on games that have none, using the given usernames. Returns how many changed. */
@@ -92,10 +102,7 @@ export function detectColors(usernames: string[]): number {
   for (const g of listGames()) {
     if (g.playerColor) continue;
     const c = detectPlayerColor(g.white, g.black, usernames);
-    if (c) {
-      updateGame(g.id, { playerColor: c });
-      changed++;
-    }
+    if (c && updateGame(g.id, { playerColor: c })) changed++;
   }
   return changed;
 }
@@ -112,10 +119,7 @@ export function backfillOpenings(): number {
   for (const g of listGames()) {
     if (g.opening && !CASTLING_DEBRIS.test(g.opening)) continue;
     const opening = openingOfPgn(g.pgn);
-    if (opening && opening !== g.opening) {
-      updateGame(g.id, { opening });
-      changed++;
-    }
+    if (opening && opening !== g.opening && updateGame(g.id, { opening })) changed++;
   }
   return changed;
 }

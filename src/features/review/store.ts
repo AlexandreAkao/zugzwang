@@ -1,5 +1,6 @@
+import { appKeys } from '../../lib/backup';
 import { getGame, type StoredGame } from '../../lib/games';
-import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
+import { loadJSON, removeKey, saveJSON, STORAGE_PREFIX } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
 import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
@@ -106,22 +107,35 @@ export function loadAnalysis(gameId: string): StoredAnalysis | null {
 
 const reviewCache = new Map<string, GameReview>();
 
+/** The index can outlive raw analyses or be missing after a failed index write. */
+function evictionCandidates(except: string): string[] {
+  const prefix = STORAGE_PREFIX + KEYS.analysis('');
+  const candidates: { id: string; analyzedAt: string }[] = [];
+  for (const key of appKeys()) {
+    if (!key.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    if (id === except) continue;
+    const analysis = loadAnalysis(id);
+    if (analysis) candidates.push({ id, analyzedAt: analysis.analyzedAt });
+  }
+  return candidates.sort((a, b) => Date.parse(a.analyzedAt) - Date.parse(b.analyzedAt)).map(({ id }) => id);
+}
+
 /**
  * Persist an analysis and its index entry. Returns false when the raw analysis
  * could not be stored (quota) — the index entry is still saved so insights work.
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
-  // Free the temporary copy before writing the full analysis (localStorage quota).
-  removeKey(KEYS.draft(game.id));
-  let stored: boolean;
-  try {
-    saveJSON(KEYS.analysis(game.id), analysis);
-    // saveJSON swallows quota errors: verify by reading back.
-    stored = loadJSON<StoredAnalysis | null>(KEYS.analysis(game.id), null)?.analyzedAt === analysis.analyzedAt;
-  } catch {
-    stored = false;
-  }
+  let candidates: string[] | undefined;
+  const stored = saveJSON(KEYS.analysis(game.id), analysis, undefined, () => {
+    candidates ??= evictionCandidates(game.id);
+    const oldest = candidates.shift();
+    if (!oldest) return false;
+    removeKey(KEYS.analysis(oldest));
+    return true;
+  });
+  if (stored) removeKey(KEYS.draft(game.id));
   const idx = loadIndex();
   idx[game.id] = toIndexEntry(review);
   saveIndex(idx);
