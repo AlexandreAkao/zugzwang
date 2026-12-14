@@ -2,6 +2,9 @@
 
 Data: 2026-12-12, revisado em 2026-12-13. Estado: aprovado pelo usuário em 2026-12-13, sem sequência de dias nem meta diária. Um revisor independente leu o documento contra o código; as decisões tomadas a partir dessa leitura estão marcadas como "decisão minha" e podem ser revertidas.
 
+Os adendos da auditoria de 2026-12-14 são posteriores à aprovação do usuário. As novas escolhas estão marcadas como "decisão do assistente".
+O foco das confirmações, o aviso de falha ao gravar dados e a inclusão de `DataSection` no diálogo "Seus dados" entram em paralelo ao redesign.
+
 ## 1. Intenção e porquê
 
 O Zugzwang funciona bem: aberturas com repetição espaçada, táticas, partidas contra o Stockfish, revisão com classes de lance e insights, tudo no navegador. A interface, porém, parece template: zinc com verde esmeralda, cada bloco dentro de um card com borda, emoji no lugar de ícones, seis seções soltas no topo e uma Home que dá boas-vindas para sempre em vez de dizer o que treinar hoje.
@@ -25,6 +28,7 @@ Identidade escolhida pelo usuário em 2026-12-12 entre três mockups: **B, "Ard�
 - Não mudar URLs, chaves do localStorage, formato de backup, motor, classificação de lances, SRS ou rating.
 - Não criar onboarding em assistente de vários passos nem PWA. Fica para uma fase futura.
 - Não trocar a biblioteca de tabuleiro (react-chessboard v5) nem o conjunto de peças.
+- Não nomear cada peça para leitores de tela nem traduzir as instruções de arrastar, salvo se a biblioteca oferecer essa opção. (auditoria de 2026-12-14: decisão do assistente)
 - Não redesenhar o conteúdo dos cursos nem os textos explicativos, só a apresentação.
 - Não criar sequência de dias, meta diária de táticas, estimativa de tempo nem variação semanal de rating. Esses elementos apareciam no mockup B só como ilustração; exigiriam um registro de atividade novo gravado pelos três treinadores e ficam para uma fase futura. (decisão minha)
 
@@ -32,7 +36,7 @@ Identidade escolhida pelo usuário em 2026-12-12 entre três mockups: **B, "Ard�
 
 - Virar um clone do chess.com ou do Lichess.
 - Perder densidade de informação. O usuário é um estudante que quer dados na tela, não seções de marketing.
-- Regredir acessibilidade: hoje há aria-labels, roles, navegação por teclado e leitores de tela nos tabuleiros. Isso se mantém ou melhora.
+- Regredir em acessibilidade. Hoje há rótulos nos tabuleiros, na barra de avaliação, no gráfico e na navegação. Os controles têm navegação por teclado. Para quem usa leitor de tela, as peças aparecem como botões sem nome e as instruções de arrastar estão só em inglês.
 - Tema claro feito por inversão, com contraste ruim ou tabuleiro apagado.
 - Quebrar a suíte de testes sem atualizar os testes junto.
 
@@ -41,7 +45,7 @@ Identidade escolhida pelo usuário em 2026-12-12 entre três mockups: **B, "Ard�
 - Stack atual: React 19, Vite 8, TypeScript estrito, Tailwind CSS v4 com `@theme`, react-router 7, react-chessboard v5, chess.js, Vitest com Testing Library, i18n próprio pt-BR/en com `messages.ts` por feature.
 - Tudo roda no cliente, sem servidor. Fontes e ícones precisam ser empacotados, nunca carregados de CDN.
 - As figurinas de lances dependem do `@font-face` "Chess Figurines" com `unicode-range`; ele se mantém no topo da pilha de fontes.
-- Há 7 arquivos de teste de UI que consultam papéis, textos e 11 `data-testid`. Os testids existentes se mantêm; textos mudam só onde o emoji sai.
+- Há 7 arquivos de teste de UI que consultam papéis, textos e 11 `data-testid`. Os testids existentes se mantêm. Textos mudam só onde o emoji sai e nas mensagens e ações previstas na auditoria.
 - Há 5 usos de `window.confirm` (reset de abertura, desistir, abandonar partida, apagar partida, importar backup). Eles viram diálogo; os testes correspondentes passam a interagir com o diálogo.
 - O bundle da interface deve crescer pouco. Fonte variável, um pacote de ícones com tree-shaking e, no máximo, primitivos acessíveis sem estilo para diálogo e abas.
 
@@ -127,7 +131,10 @@ Raio: 6px em botões e inputs, 10px em cards, 999px em pílulas. Sombra só no t
 - **Select**: elemento `select` nativo com `appearance: none`, chevron próprio e `color-scheme` coerente com o tema. Mantém o comportamento nativo no celular.
 - **Checkbox e Radio**: inputs nativos com aparência própria via tokens, estado indeterminado no checkbox (árvore de variações).
 - **Dialog**: substitui os cinco `window.confirm`. Foco preso, Esc fecha, botão destrutivo em danger. Um primitivo acessível sem estilo pode ser usado; o builder confirma compatibilidade com React 19.
-- **Toast**: região `aria-live` no rodapé, um toast por vez, some em 4s. Só para confirmações curtas: copiado, exportado, partida apagada, dados apagados, backup restaurado. Erros (backup rejeitado, armazenamento cheio, FEN ou PGN inválido) continuam inline, como `FeedbackBox` em danger com `role="alert"`, perto do controle que falhou; não existe variante persistente de toast. O relatório de importação continua como card. (escopo: decisão minha)
+  - Confirmação destrutiva (danger) abre com foco em "Cancelar". Nas demais, o foco inicial fica no botão de confirmar. (auditoria de 2026-12-14: decisão do assistente)
+- **Toast**: região `aria-live` no rodapé, um toast por vez, some em 4s. Só para confirmações curtas: copiado, exportado, partida apagada, dados apagados, backup restaurado. Não existe variante persistente de toast. O relatório de importação continua como card. (escopo: decisão minha)
+  - Quando há um controle na tela, o erro continua inline ao lado dele, como `FeedbackBox` em danger com `role="alert"`. Vale para backup rejeitado, FEN ou PGN inválido e erros na importação de partidas.
+  - Se falhar uma gravação no armazenamento do navegador, inclusive por falta de espaço, o `AppShell` mostra um banner persistente com `role="alert"` e atalho para "Seus dados". O app salva o progresso do treino e as estatísticas mesmo sem um controle na tela. (auditoria de 2026-12-14: decisão do assistente)
 - **EmptyState**: ícone, título, texto, ação primária e secundária. Usado na Home sem partidas, em Minhas partidas, Onde estou errando, Treinar meus erros, Táticas sem problemas, fila de revisão vazia.
 - **Stat**: valor, rótulo, tom (success, danger, neutro) e dica. Substitui os três tiles diferentes de Home, Táticas e Revisão.
 - **ProgressBar**: substitui as três barras atuais (aberturas, home, insights), com cor por tom.
@@ -148,12 +155,26 @@ Os componentes atuais `Button`, `Card`, `PageHeader` e `Spinner` mantêm a API p
 
 ### 7.7 BoardWorkspace
 
-Componente de layout com três áreas: coluna do tabuleiro, painel e barra de ações.
+Componente de layout com quatro áreas: coluna do tabuleiro, linha de retorno, painel e barra de ações.
 
 - **Desktop.** Grid com duas colunas: tabuleiro `minmax(0, 640px)` e painel `minmax(320px, 440px)`, centralizadas no container com 24px de intervalo. O lado do tabuleiro é `min(640px, 100vh - 220px)`. O painel cresce até 440px em vez de deixar vão vazio.
 - **Coluna do tabuleiro.** Barra de avaliação opcional à esquerda, etiquetas de jogador acima e abaixo (Jogar), tabuleiro, e barra de controles abaixo: navegação de lances, virar, ações extras da página.
 - **Painel.** Abas segmentadas no topo, corpo rolável, área de ações fixa no rodapé do painel quando a página tem ações primárias.
-- **Celular.** Tabuleiro em largura total, barra de ações grudada logo abaixo do tabuleiro com fundo surface e borda superior, depois as seções do painel empilhadas, cada uma como card.
+- **Linha de retorno.** Mostra o veredito do lance. No desktop fica visível sem rolar o painel. No celular fica logo abaixo do tabuleiro, junto da barra de ações. (auditoria de 2026-12-14: decisão do assistente)
+- **Celular.** Tabuleiro em largura total, linha de retorno e barra de ações grudada logo abaixo, com fundo surface e borda superior. Só depois vêm as seções do painel empilhadas, cada uma como card. Nenhum card fica entre o tabuleiro e a linha de retorno, nem mesmo o de estatísticas, resumo ou progresso da sessão.
+
+Em 390×844, o tabuleiro e a primeira linha do retorno ficam visíveis juntos, sem rolar a página.
+Vale para Táticas (referência), Treino de abertura, Treinar meus erros e Revisão de partida. (auditoria de 2026-12-14: decisão do assistente)
+
+**Contrato de erro** (auditoria de 2026-12-14: decisão do assistente)
+
+Vale para Táticas, Treino de abertura e Treinar meus erros.
+
+1. Enquanto o motor confere o lance, a posição jogada fica no tabuleiro. A linha de retorno avisa que o lance está em análise.
+2. Se o lance estiver errado, a linha de retorno mostra um `FeedbackBox` em danger com o lance jogado e o motivo, quando disponível. A tentativa fica marcada no tabuleiro em danger, na mesma cor da seta de erro (§7.9).
+3. O tabuleiro volta sozinho à posição a resolver e já aceita outro lance. Não é preciso clicar em "Tentar de novo". Com `prefers-reduced-motion`, a volta é sem animação.
+4. "Dica" e "Ver solução" continuam ações explícitas. O erro por si só nunca revela a solução, nem no texto nem nas setas.
+5. O contrato só muda a interação e a apresentação. Cada treinador mantém suas regras de pontuação e de agendamento das revisões (§3).
 
 Mapeamento das abas por página:
 
@@ -168,7 +189,7 @@ Mapeamento das abas por página:
 | Treino de abertura | Treino, Linha |
 | Treinar meus erros | Problema |
 
-Na Revisão de partida o gráfico de avaliação fica sob o tabuleiro e a barra de análise com progresso vira uma faixa fina acima do workspace.
+Na Revisão de partida o gráfico de avaliação fica abaixo da linha de retorno e da barra de ações no celular. No desktop fica sob o tabuleiro. A barra de análise com progresso vira uma faixa fina acima do workspace.
 
 ### 7.8 Home "Hoje"
 
@@ -177,7 +198,7 @@ Na Revisão de partida o gráfico de avaliação fica sob o tabuleiro e a barra 
 - **Três Stats**: precisão média nas partidas revisadas, rating tático com sequência, erros graves por partida em danger quando acima de 1.
 - **Duas colunas**: "Últimas partidas" (lista atual, com badge de resultado e origem) e "Onde estou errando" (principal ponto fraco, barras por fase vindas dos insights e link "Treinar este tema"). Quando não há partidas revisadas, a segunda coluna vira EmptyState apontando para importar.
 - **Primeiro acesso.** Sem partidas, sem progresso de abertura e sem táticas jogadas, o card do treino dá lugar a "Comece por aqui": três ações lado a lado, importar partidas, jogar contra o Stockfish, aprender a primeira linha.
-- **Seus dados** sai da Home e vira um diálogo aberto pelo rodapé da barra lateral e pelo menu "Mais". O componente `DataSection` é reaproveitado dentro dele.
+- **Seus dados.** Desde 2026-12-14, o diálogo aberto pelo rodapé da barra lateral e pelo menu "Mais" já contém `DataSection` para exportar e restaurar backup e exportar partidas. Na fase 4 só sai a cópia da Home. (auditoria de 2026-12-14: decisão do assistente)
 
 ### 7.9 Ajustes por tela
 
@@ -190,7 +211,9 @@ Na Revisão de partida o gráfico de avaliação fica sob o tabuleiro e a barra 
 - **Minhas partidas.** Tabela no desktop, lista de cards no celular; seletor de cor jogada como `Select` pequeno; apagar via `Dialog`.
 - **Importar.** Três cards lado a lado no desktop, empilhados no celular; relatório como card com lista.
 - **Onde estou errando.** Ponto fraco principal em card com barra lateral danger; Stats em uma linha; gráficos existentes recebem as cores dos tokens; piores posições em cards com tabuleiro pequeno e uma borda.
-- **Treinar meus erros.** Stats em linha e `BoardWorkspace`.
+- **Revisão de partida.** No celular, o veredito do lance atual vem antes do resumo da partida. (auditoria de 2026-12-14: decisão do assistente)
+- **Treino de abertura.** O aviso de linha concluída e o erro de lance aparecem na linha de retorno, antes do card "Treino" no celular. (auditoria de 2026-12-14: decisão do assistente)
+- **Treinar meus erros.** Usa o `BoardWorkspace`. No desktop, Stats em linha. No celular, os Stats ficam abaixo do tabuleiro e da linha de retorno ou numa linha compacta que não empurra o tabuleiro para baixo. (auditoria de 2026-12-14: decisão do assistente)
 - **Página 404** com `EmptyState`.
 
 ### 7.10 Microinterações e acessibilidade
@@ -198,14 +221,27 @@ Na Revisão de partida o gráfico de avaliação fica sob o tabuleiro e a barra 
 - Transições de cor de 150ms; `prefers-reduced-motion` desliga animações do tabuleiro e de toasts.
 - Anel de foco visível em todo controle, no acento, 2px fora.
 - Contraste mínimo 4,5:1 para texto até 14px e 3:1 para texto maior e ícones, nos dois temas.
-- Rótulos acessíveis mantidos nos tabuleiros, barra de avaliação, gráfico e navegação.
+- Todo tabuleiro mantém um nome acessível. A barra de avaliação, o gráfico e a navegação mantêm seus rótulos.
+- **Linha de retorno.** É uma região viva do `BoardWorkspace` com `aria-live="polite"`. Faz três anúncios no idioma ativo. (auditoria de 2026-12-14: decisão do assistente)
+  - Lance do oponente ou do bot em SAN.
+  - Veredito do lance do usuário.
+  - De quem é a vez.
+- **Tabuleiro só de leitura.** Não acrescenta nenhuma parada de Tab nem expõe papéis interativos. (auditoria de 2026-12-14: decisão do assistente)
+  - Em `Board`, o builder pode aplicar `inert` ao container do tabuleiro. Como `inert` também tira o conteúdo da árvore de acessibilidade, o nome fica num elemento externo que envolve o container, com `role="img"` e `aria-label`.
+  - O builder pode usar outro mecanismo com o mesmo resultado.
+
+Jogar lances com leitor de tela depende do que react-chessboard e dnd-kit expõem.
+O react-chessboard v5 não oferece opção para nomear cada peça ou traduzir as instruções de arrastar do dnd-kit. Esses dois ajustes ficam fora do redesign enquanto a biblioteca não oferecer essa opção (§3).
 
 ## 8. Fases de entrega
 
 1. **Fundamentos.** Tokens e temas, fonte, ícones, componentes de `src/components/ui/`, AppShell com barra lateral e barra inferior, cores e coordenadas do tabuleiro, diálogo e toast. As páginas continuam funcionando com a marcação antiga sobre os tokens novos.
 2. **BoardWorkspace**, `ClassGlyph` e badge de casa com ícone, e migração de Táticas, Jogar e Análise.
+   - `BoardWorkspace` entrega a linha de retorno, a região viva e o contrato de erro. `Board` aplica a regra de tabuleiro só de leitura. A migração aplica essas regras nas três telas, com o contrato de erro só em Táticas. (auditoria de 2026-12-14: decisão do assistente)
 3. **Revisão** (partidas, importar, revisão de partida, insights, treinar erros) e **Aberturas** (catálogo, detalhe, estudo, treino, fila).
-4. **Home "Hoje"**, diálogo Seus dados, estados vazios, remoção dos emoji e revisão de textos nos dois idiomas.
+   - Revisão de partida, Treino de abertura e Treinar meus erros recebem as mesmas regras da fase 2. O contrato de erro vale para os dois treinadores. (auditoria de 2026-12-14: decisão do assistente)
+4. **Home "Hoje"**, estados vazios, remoção dos emoji e revisão de textos nos dois idiomas.
+   - O diálogo "Seus dados" já contém `DataSection` desde 2026-12-14. Só falta retirar a seção da Home.
 5. **Qualidade.** Testes atualizados, lint, build, capturas nos dois temas em 390, 768, 1024 e 1440px, checagem de contraste e teclado.
 
 Cada fase termina com `pnpm test`, `pnpm lint` e `pnpm build` passando.
@@ -214,7 +250,7 @@ Cada fase termina com `pnpm test`, `pnpm lint` e `pnpm build` passando.
 
 - Ícone exato por ação dentro do pacote escolhido, e o pacote exato da fonte.
 - Usar ou não um primitivo acessível sem estilo para Dialog e Tabs, desde que foco, Esc e teclado funcionem.
-- Assinatura de props do `BoardWorkspace` (slots para tabuleiro, controles, painel, barra de ações).
+- Assinatura de props do `BoardWorkspace` (slots para tabuleiro, controles, linha de retorno, painel, barra de ações).
 - Estrutura interna das pastas em `src/components/ui/`.
 - Ordem das tarefas dentro de cada fase e a estratégia para atualizar os testes que dependem de `window.confirm` e dos textos com emoji.
 - Detalhes de espaçamento e tamanhos intermediários não listados aqui.
@@ -224,6 +260,12 @@ Cada fase termina com `pnpm test`, `pnpm lint` e `pnpm build` passando.
 - `pnpm test`, `pnpm lint` e `pnpm build` passam.
 - `grep` por emoji em `src/**/messages.ts` e em `src/features/review/labels.ts`, e por `window.confirm` em `src/**/*.tsx`, retorna vazio.
 - Capturas de Hoje, Aberturas, Táticas, Jogar, Análise e Revisão de partida nos dois temas e nas quatro larguras, sem vão morto ao lado do tabuleiro e sem texto cortado.
+- Em 390×844, quatro capturas mostram o tabuleiro e a primeira linha do retorno juntos, sem rolar a página.
+  - Em Táticas, Treino de abertura e Treinar meus erros, capturar logo após um lance errado, assim que sair o veredito.
+  - Na Revisão de partida, selecionar um lance já classificado e capturar o veredito.
+- Nos três treinadores, o lance errado segue o mesmo contrato de erro (§7.7). O tabuleiro volta sozinho e aceita nova tentativa sem revelar a solução.
+- Tab nunca para dentro de um tabuleiro só de leitura.
+- O leitor de tela anuncia o veredito pela região viva no idioma ativo, tanto em pt-BR quanto em inglês.
 - Coordenadas do tabuleiro na cor da casa oposta nos dois temas.
 - Navegação completa por teclado na barra lateral, nas abas e nos diálogos.
 - Troca de tema sem piscar no carregamento e persistida entre visitas.
