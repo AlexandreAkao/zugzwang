@@ -56,7 +56,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-emerald-950/60 p-6 sm:p-8">
+      <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-emerald-950/10 p-6 sm:p-8">
         <div className="pointer-events-none absolute -right-6 -top-10 select-none text-[11rem] leading-none text-white/5">♞</div>
         <h1 className="text-3xl font-semibold tracking-tight">{m.title}</h1>
         <p className="mt-2 max-w-xl text-zinc-400">{m.intro}</p>

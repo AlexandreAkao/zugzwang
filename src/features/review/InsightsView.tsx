@@ -63,7 +63,7 @@ export default function InsightsView() {
       />
 
       {ins.gamesWithoutColor > 0 && (
-        <p className="mb-4 rounded-lg border border-amber-900/50 bg-amber-950/20 p-3 text-sm text-amber-200">
+        <p className="mb-4 rounded-lg border border-amber-900/50 bg-amber-950/10 p-3 text-sm text-amber-200">
           {t.withoutColor(ins.gamesWithoutColor)}{' '}
           <Link to={paths.review()} className="underline">
             {t.setInGames}
@@ -113,7 +113,7 @@ function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Op
   return (
     <div className="flex flex-col gap-5">
       {ins.topWeakness && (
-        <div className="rounded-xl border border-red-900/50 bg-red-950/20 p-4">
+        <div className="rounded-xl border border-red-900/50 bg-red-950/10 p-4">
           <div className="text-xs uppercase tracking-wide text-red-300">{t.topWeakness}</div>
           <div className="mt-1 text-xl font-semibold text-zinc-100">{ins.topWeakness}</div>
           {weaknessCourse && (

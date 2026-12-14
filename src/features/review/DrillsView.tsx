@@ -270,10 +270,10 @@ function PuzzleCard({
             <div
               className={
                 mode === 'correct'
-                  ? 'mt-3 rounded-lg border border-emerald-800 bg-emerald-950/40 p-3 text-sm text-emerald-200'
+                  ? 'mt-3 rounded-lg border border-emerald-800 bg-emerald-950/10 p-3 text-sm text-emerald-200'
                   : mode === 'checking'
                     ? 'mt-3 flex items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-sm text-zinc-300'
-                    : 'mt-3 rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-200'
+                    : 'mt-3 rounded-lg border border-red-900 bg-red-950/10 p-3 text-sm text-red-200'
               }
               role="status"
             >

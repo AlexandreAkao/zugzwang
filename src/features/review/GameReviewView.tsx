@@ -483,13 +483,13 @@ function MovePanel(props: {
         </ul>
       )}
       {!playedBest(move) && move.bestLineSan.length > 0 && (
-        <div className="mt-3 rounded-lg border border-emerald-900/60 bg-emerald-950/30 p-2 text-sm">
+        <div className="mt-3 rounded-lg border border-emerald-900/60 bg-emerald-950/10 p-2 text-sm">
           <span className="text-emerald-300">{t.bestLine}</span>
           <span className="font-mono text-zinc-200">{figLine(move.fenBefore, move.bestLineSan)}</span>
         </div>
       )}
       {bad && move.replyLineSan.length > 0 && (
-        <div className="mt-2 rounded-lg border border-red-900/50 bg-red-950/20 p-2 text-sm">
+        <div className="mt-2 rounded-lg border border-red-900/50 bg-red-950/10 p-2 text-sm">
           <span className="text-red-300">{t.after(fig(move.san))}</span>
           <span className="font-mono text-zinc-200">{figLine(move.fenAfter, move.replyLineSan)}</span>
         </div>

@@ -44,7 +44,7 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
 
   return (
     <div
-      className="relative w-full cursor-crosshair overflow-hidden rounded-lg border border-zinc-800 bg-zinc-800"
+      className="relative w-full cursor-crosshair overflow-hidden rounded-lg border border-neutral-700 bg-neutral-800"
       style={{ height }}
       onClick={handleClick}
       role="slider"
@@ -77,7 +77,7 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
               e.stopPropagation();
               onSelect(m.ply);
             }}
-            className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-zinc-900"
+            className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-neutral-900"
             style={{ left: pct(m.ply), top: `${100 - v}%`, backgroundColor: m.color }}
           />
         );
@@ -88,8 +88,8 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
 
 function PhaseTick({ left, label }: { left: string; label: string }) {
   return (
-    <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-sky-400/60" style={{ left }}>
-      <span className="ml-1 text-[10px] font-medium text-sky-300/90">{label}</span>
+    <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-[#38bdf8]/60" style={{ left }}>
+      <span className="ml-1 text-[10px] font-medium text-[#7dd3fc]/90">{label}</span>
     </div>
   );
 }

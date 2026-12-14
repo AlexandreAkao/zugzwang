@@ -211,7 +211,7 @@ function ColorDetectBox({ count, onDone }: { count: number; onDone: () => void }
   /** Games whose color was detected by the last submit (null = not submitted yet). */
   const [detected, setDetected] = useState<number | null>(null);
   return (
-    <Card className="mb-4 border-amber-900/50 bg-amber-950/20">
+    <Card className="mb-4 border-amber-900/50 bg-amber-950/10">
       <p className="text-sm text-amber-200">
         {t.noColor(count)}
       </p>
