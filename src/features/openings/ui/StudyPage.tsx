@@ -187,7 +187,6 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
         disabled={cursor === path.length}
       />
       <Checkbox label={m.showArrows} checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} />
-      <AnalyzeLink fen={pos.fen} />
     </>
   );
 
@@ -267,6 +266,10 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
         )
       )}
       {next}
+      {/* Here rather than in the controls row, which has room for five items beside a 1024px board. */}
+      <div>
+        <AnalyzeLink fen={pos.fen} />
+      </div>
     </div>
   );
 

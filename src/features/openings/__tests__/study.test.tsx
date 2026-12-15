@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BoardArrow } from '../../../components/Board.tsx';
 import { BOARD_ARROW } from '../../../components/boardTheme.ts';
 import { setLocale, type Locale } from '../../../i18n/index.ts';
+import { paths } from '../../../lib/paths.ts';
 import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import OpeningsPage from '../OpeningsPage.tsx';
@@ -104,6 +105,23 @@ describe('openings study', () => {
     act(() => setLocale('en'));
     expect(screen.getByRole('heading', { level: 2, name: 'Move' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Moves' })).toBeInTheDocument();
+  });
+
+  it('keeps the analyze link in the Move panel, on the current position', () => {
+    setMediaQuery(DESKTOP_QUERY, true);
+    setLocale('en');
+    renderStudy();
+    const forward = screen.getByRole('button', { name: 'Forward' });
+    fireEvent.click(forward);
+    fireEvent.click(forward);
+
+    const link = screen.getByRole('link', { name: 'Analyze on the board' });
+    expect(screen.getByRole('tabpanel', { name: 'Move' })).toContainElement(link);
+    // The row under the board holds the four steps and Show arrows only.
+    const controls = forward.parentElement!;
+    expect(controls).not.toContainElement(link);
+    expect(controls.children).toHaveLength(5);
+    expect(link).toHaveAttribute('href', paths.analysis({ fen: board.props!.fen }));
   });
 
   it('leaves the arrows to the control that owns them', () => {
