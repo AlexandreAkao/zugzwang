@@ -121,11 +121,14 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={m.level}>
           {BOT_LEVELS.map((l) => {
             const selected = prefs.levelId === l.id;
+            const select = () => setPrefs((p) => ({ ...p, levelId: l.id }));
             return (
+              // The whole tile takes a pointer click; the radio inside stays the only keyboard and screen reader control.
               <div
                 key={l.id}
+                onClick={select}
                 className={cn(
-                  'rounded-control border px-3 py-2 transition-colors duration-150',
+                  'cursor-pointer rounded-control border px-3 py-2 transition-colors duration-150',
                   selected ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
                 )}
               >
@@ -133,7 +136,7 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
                   name="level"
                   value={l.id}
                   checked={selected}
-                  onChange={() => setPrefs((p) => ({ ...p, levelId: l.id }))}
+                  onChange={select}
                   label={`${l.id}. ${tx(l.name, locale)}`}
                   description={<span className="tabular-nums">{l.rating}</span>}
                 />

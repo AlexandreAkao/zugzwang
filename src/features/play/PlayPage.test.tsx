@@ -159,6 +159,20 @@ describe('PlayPage workspace', () => {
     });
   });
 
+  it('selects a level from anywhere on its tile, including the rating', () => {
+    localStorage.clear();
+    renderPage();
+    const level = screen.getByRole('radio', { name: '6. Avançado' });
+    expect(level).not.toBeChecked();
+
+    fireEvent.click(screen.getByText('~2000'));
+    expect(level).toBeChecked();
+    expect(screen.getByRole('radio', { name: '3. Casual' })).not.toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: playMessages['pt-BR'].start }));
+    expect(JSON.parse(localStorage.getItem('zugzwang:play:prefs') ?? 'null')).toMatchObject({ levelId: 6 });
+  });
+
   it('announces the result and reason of a resignation without a new bot move', async () => {
     const m = playMessages['pt-BR'];
     renderPage();
