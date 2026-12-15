@@ -24,6 +24,8 @@ export const shellMessages = defineMessages({
     tabsLabel: 'Seções',
     more: 'Mais',
     moreTitle: 'Mais opções',
+    soundOn: 'Som dos lances ativado',
+    soundOff: 'Som dos lances desativado',
     theme: { label: 'Tema', system: 'Sistema', light: 'Claro', dark: 'Escuro' },
     data: {
       title: 'Seus dados',
@@ -82,6 +84,8 @@ export const shellMessages = defineMessages({
     tabsLabel: 'Sections',
     more: 'More',
     moreTitle: 'More options',
+    soundOn: 'Move sounds on',
+    soundOff: 'Move sounds off',
     theme: { label: 'Theme', system: 'System', light: 'Light', dark: 'Dark' },
     data: {
       title: 'Your data',

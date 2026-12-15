@@ -1,3 +1,5 @@
+import { isSoundEnabled } from './sound.ts';
+
 type Sound = 'move' | 'capture' | 'check' | 'capture-check';
 const sounds: Partial<Record<Sound, HTMLAudioElement>> = {};
 
@@ -10,7 +12,7 @@ function soundFor(san: string): Sound {
 
 /** Each clip includes the impact so even a checking capture needs just one playback. */
 export function playMoveSound(san: string): void {
-  if (typeof Audio === 'undefined') return;
+  if (!isSoundEnabled() || typeof Audio === 'undefined') return;
   const kind = soundFor(san);
   try {
     const sound = (sounds[kind] ??= new Audio(`${import.meta.env.BASE_URL}sounds/felt/${kind}.wav`));

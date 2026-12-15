@@ -21,6 +21,8 @@ export {
   Monitor as SystemThemeIcon,
   Sun as LightThemeIcon,
   Moon as DarkThemeIcon,
+  Volume2 as SoundOnIcon,
+  VolumeX as SoundOffIcon,
   MoreHorizontal as MoreIcon,
   X as CloseIcon,
   Info as InfoIcon,

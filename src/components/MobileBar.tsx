@@ -6,6 +6,7 @@ import { paths } from '../lib/paths.ts';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 import { shellMessages } from './messages.ts';
 import { activeNavItem, NAV_ITEMS } from './nav.ts';
+import { SoundToggle } from './SoundToggle.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { AnalysisIcon, Button, DataIcon, Dialog, IconButton, MoreIcon } from './ui/index.ts';
 
@@ -53,6 +54,7 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
             <AnalysisIcon size={20} aria-hidden="true" />
             {m.nav.analysis}
           </NavLink>
+          <SoundToggle />
           <ThemeSwitcher variant="segmented" />
           <LanguageSwitcher />
           <Button variant="secondary" icon={DataIcon} onClick={openData}>

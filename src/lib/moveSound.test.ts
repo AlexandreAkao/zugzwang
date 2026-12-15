@@ -26,3 +26,14 @@ it('reuses the local sound and retries from the beginning after autoplay is bloc
   expect(audio.currentTime).toBe(0);
   expect(play).toHaveBeenCalledTimes(2);
 });
+
+it('does not load or play a clip when move sounds were muted before reload', async () => {
+  localStorage.setItem('zugzwang:settings:sound', 'false');
+  vi.resetModules();
+  const { playMoveSound } = await import('./moveSound.ts');
+  const Audio = vi.fn();
+  vi.stubGlobal('Audio', Audio);
+  playMoveSound('Qxf7#');
+  expect(Audio).not.toHaveBeenCalled();
+  localStorage.removeItem('zugzwang:settings:sound');
+});
