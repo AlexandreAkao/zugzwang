@@ -1,8 +1,17 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
-import { setLocale } from '../../i18n/index.ts';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { dismissToast, ToastHost } from '../../components/ui/index.ts';
+import { setLocale, type Locale } from '../../i18n/index.ts';
+import { START_FEN } from '../../lib/chess.ts';
+import { setMediaQuery } from '../../test/matchMedia.ts';
+import { LABELS } from '../review/labels.ts';
+import { GAME } from '../review/messages.ts';
+import type { OpeningBook } from '../review/book.ts';
 import AnalysisPage from './AnalysisPage.tsx';
+import { currentFen, parseInput } from './line.ts';
+import { analysisMessages } from './messages.ts';
 
 const analyze = vi.hoisted(() => vi.fn());
 vi.mock('../../engine/index.ts', async (importOriginal) => ({
@@ -10,7 +19,32 @@ vi.mock('../../engine/index.ts', async (importOriginal) => ({
   getEngine: () => ({ analyze }),
 }));
 
-afterEach(cleanup);
+const book = vi.hoisted(() => ({ current: null as OpeningBook | null }));
+vi.mock('../review/useBook.ts', () => ({ useBook: () => book.current }));
+
+const DESKTOP = '(min-width: 1024px)';
+
+beforeEach(() => {
+  // The engine stays busy unless a test resolves it.
+  analyze.mockReturnValue(new Promise(() => {}));
+});
+
+afterEach(() => {
+  cleanup();
+  act(() => dismissToast());
+  analyze.mockReset();
+  book.current = null;
+  vi.unstubAllGlobals();
+});
+
+function renderAt(url: string, extra?: ReactNode) {
+  return render(
+    <MemoryRouter initialEntries={[url]}>
+      <AnalysisPage />
+      {extra}
+    </MemoryRouter>,
+  );
+}
 
 it('retries live analysis of the current position and replaces the error with results', async () => {
   setLocale('en');
@@ -19,11 +53,7 @@ it('retries live analysis of the current position and replaces the error with re
     fen, depth: 10, bestMove: 'e8d8',
     lines: [{ multipv: 1, depth: 10, score: { type: 'cp', value: 500 }, pv: ['e8d8'] }],
   });
-  render(
-    <MemoryRouter initialEntries={['/analysis?fen=' + encodeURIComponent(fen)]}>
-      <AnalysisPage />
-    </MemoryRouter>,
-  );
+  renderAt('/analysis?fen=' + encodeURIComponent(fen));
   expect(await screen.findByText('offline')).toBeInTheDocument();
   const retry = screen.getByRole('button', { name: 'Try again' });
   fireEvent.click(retry);
@@ -32,6 +62,106 @@ it('retries live analysis of the current position and replaces the error with re
   expect(analyze).toHaveBeenLastCalledWith(fen, expect.objectContaining({ multiPv: 3 }));
   expect(screen.queryByText('offline')).toBeNull();
   expect(retry).not.toBeInTheDocument();
-  expect(screen.getByText(fen)).toHaveClass('text-zinc-500');
-  expect(screen.getByRole('textbox')).toHaveClass('placeholder:text-zinc-500');
+  expect(screen.getByText(fen)).toHaveClass('text-fg-muted');
+  expect(screen.getByRole('textbox')).toHaveClass('placeholder:text-fg-muted');
+});
+
+it('owns shortcuts only outside controls', () => {
+  setMediaQuery(DESKTOP, true);
+  const m = analysisMessages['pt-BR'];
+  const fen = currentFen(parseInput('1. e4 e5')!);
+  renderAt(
+    '/analysis?pgn=1.%20e4%20e5',
+    <>
+      <dialog>
+        <button type="button">native dialog</button>
+      </dialog>
+      <div role="dialog">
+        <button type="button">aria dialog</button>
+      </div>
+      <div role="radiogroup">
+        <button type="button">radio group</button>
+      </div>
+      <div role="tablist">
+        <button type="button">tab list</button>
+      </div>
+    </>,
+  );
+  const unchanged = () => {
+    expect(screen.getByText(fen)).toBeInTheDocument();
+    expect(analyze).toHaveBeenCalledTimes(1);
+  };
+  unchanged();
+
+  const engineTab = screen.getByRole('tab', { name: m.engine });
+  engineTab.focus();
+  fireEvent.keyDown(engineTab, { key: 'ArrowRight' });
+  expect(screen.getByRole('tab', { name: m.moves })).toHaveFocus();
+  unchanged();
+
+  fireEvent.keyDown(screen.getByRole('tab', { name: m.moves }), { key: 'Home' });
+  expect(engineTab).toHaveFocus();
+  unchanged();
+
+  for (const name of ['native dialog', 'aria dialog', 'radio group', 'tab list']) {
+    fireEvent.keyDown(screen.getByText(name), { key: 'Home' });
+    unchanged();
+  }
+
+  const prevented = new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true });
+  prevented.preventDefault();
+  act(() => {
+    document.body.dispatchEvent(prevented);
+  });
+  unchanged();
+
+  fireEvent.keyDown(document.body, { key: 'Home', ctrlKey: true });
+  unchanged();
+
+  const bottom = screen.getByRole('meter').firstElementChild;
+  fireEvent.keyDown(screen.getByRole('textbox', { hidden: true }), { key: 'f' });
+  expect(bottom).toHaveStyle({ bottom: '0px' });
+  unchanged();
+
+  fireEvent.keyDown(document.body, { key: 'Home' });
+  expect(analyze).toHaveBeenLastCalledWith(START_FEN, expect.anything());
+  fireEvent.keyDown(document.body, { key: 'End' });
+  expect(analyze).toHaveBeenLastCalledWith(fen, expect.anything());
+});
+
+it.each<Locale>(['pt-BR', 'en'])('connects a book move, verdict and square badge (%s)', (locale) => {
+  setLocale(locale);
+  setMediaQuery(DESKTOP, true);
+  book.current = { size: 1, has: () => true };
+  const m = analysisMessages[locale];
+  const l = LABELS[locale];
+  renderAt('/analysis?pgn=' + encodeURIComponent('1. e4'));
+  fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+
+  expect(screen.getByTestId('move-class')).toHaveTextContent(l.classSentence.book('e4'));
+  expect(screen.getByTestId('square-badge')).toHaveAttribute('data-square', 'e4');
+  expect(document.querySelector('[data-class="book"] svg')).not.toBeNull();
+  expect(screen.getByText(GAME[locale].legend).closest('details')).not.toHaveAttribute('open');
+  const live = document.querySelector('[aria-live="polite"]');
+  expect(live).toHaveTextContent(m.blackTurn);
+  expect(live).toHaveTextContent(l.classSentence.book('e4'));
+});
+
+it('keeps load errors inline and copies via toast', async () => {
+  const m = analysisMessages['pt-BR'];
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  renderAt('/analysis?fen=invalid', <ToastHost />);
+
+  expect(screen.getByRole('alert')).toHaveTextContent(m.urlError);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'abc' } });
+  fireEvent.click(screen.getByRole('button', { name: m.loadButton }));
+  expect(screen.getByRole('alert')).toHaveTextContent(m.urlError);
+  expect(screen.getByRole('alert')).toHaveTextContent(m.invalidInput);
+  expect(screen.getByRole('textbox')).toHaveValue('abc');
+
+  fireEvent.click(screen.getByRole('button', { name: m.copyFen }));
+  expect(writeText).toHaveBeenCalledWith(START_FEN);
+  const copied = await screen.findByText(m.copied('FEN'));
+  expect(copied.closest('[role="status"]')).not.toBeNull();
 });

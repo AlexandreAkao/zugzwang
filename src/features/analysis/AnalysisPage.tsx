@@ -1,9 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
+import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
+import { BOARD_ARROW } from '../../components/boardTheme.ts';
 import { EvalBar } from '../../components/EvalBar.tsx';
-import { Button, Card, FeedbackBox, PageHeader, Spinner } from '../../components/ui.tsx';
+import {
+  Badge,
+  Button,
+  Checkbox,
+  FeedbackBox,
+  FirstIcon,
+  FlipIcon,
+  IconButton,
+  LastIcon,
+  NextIcon,
+  PageHeader,
+  PrevIcon,
+  ProgressBar,
+  Spinner,
+  toast,
+} from '../../components/ui.tsx';
 import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -16,6 +33,7 @@ import { ClassGlyph } from '../review/ClassGlyph.tsx';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
 import { loadProfile } from '../review/store.ts';
+import { GAME } from '../review/messages.ts';
 import { ClassLegend } from '../review/ui.tsx';
 import { useBook } from '../review/useBook.ts';
 import {
@@ -34,10 +52,28 @@ import { analysisMessages, type AnalysisMessages } from './messages.ts';
 /** Status line text, resolved at render time so it follows the current locale. */
 type StatusMessage = { text: (m: AnalysisMessages) => string; tone: 'error' | 'ok' };
 
+/** The Load section's outcome: what failed, or how many moves the last successful load brought. */
+type LoadStatus = { urlError: boolean; inputError: boolean; loaded: number | null };
+
+type Section = 'engine' | 'moves' | 'load';
+
 const ANALYSIS_DEPTH = 22;
 const MULTI_PV = 3;
-const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
-const LINE_COLORS = ['rgba(16, 185, 129, 0.85)', 'rgba(56, 189, 248, 0.7)', 'rgba(250, 204, 21, 0.6)'];
+/** Arrow and side-bar tone of each engine line, by `multipv`: best, second, third. */
+const LINE_COLORS = [BOARD_ARROW.success, BOARD_ARROW.info, BOARD_ARROW.accent] as const;
+
+function lineColor(multipv: number): string {
+  return LINE_COLORS[Math.min(Math.max(multipv, 1), LINE_COLORS.length) - 1];
+}
+
+/** Text fields and composite widgets with their own arrow, Home and End keys. */
+const KEY_OWNERS =
+  'input, select, textarea, [contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="tablist"], [role="radiogroup"]';
+
+function ownsKeys(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return (target instanceof HTMLElement && target.isContentEditable) || target.closest(KEY_OWNERS) !== null;
+}
 
 function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean } {
   const raw = params.get(QUERY.pgn) ?? params.get(QUERY.fen);
@@ -57,6 +93,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const locale = useLocale();
   const m = useMessages(analysisMessages);
   const l = useMessages(LABELS);
+  const g = useMessages(GAME);
   const navigate = useNavigate();
   const book = useBook();
   /** Engine results per position, for move classification (live analysis + batch). */
@@ -75,9 +112,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const [engineError, setEngineError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [input, setInput] = useState('');
-  const [message, setMessage] = useState<StatusMessage | null>(
-    init.error ? { text: (t) => t.urlError, tone: 'error' } : null,
-  );
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>({ urlError: init.error, inputError: false, loaded: null });
+  /** The label ('FEN' or 'PGN') of a copy that failed, until the next copy succeeds. */
+  const [copyError, setCopyError] = useState<string | null>(null);
+  /** The outcome of classifying or opening the full review, shown in the Moves section. */
+  const [batchNote, setBatchNote] = useState<StatusMessage | null>(null);
+  const [section, setSection] = useState<Section>(init.error ? 'load' : 'engine');
 
   const fen = currentFen(line);
   const gameOver = useMemo(() => {
@@ -128,22 +168,28 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     setAttempt((n) => n + 1);
   }
 
-  // Keyboard navigation.
+  // Keyboard shortcuts, only where no control owns the key; a key with nothing to do is left alone.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-      if (e.key === 'ArrowLeft') setLine((l) => goTo(l, l.index - 1));
-      else if (e.key === 'ArrowRight') setLine((l) => goTo(l, l.index + 1));
-      else if (e.key === 'Home') setLine((l) => goTo(l, 0));
-      else if (e.key === 'End') setLine((l) => goTo(l, l.plies.length));
-      else if (e.key === 'f') setOrientation((o) => (o === 'white' ? 'black' : 'white'));
-      else return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || ownsKeys(e.target)) return;
+      if (e.key === 'f') {
+        setOrientation((o) => (o === 'white' ? 'black' : 'white'));
+        e.preventDefault();
+        return;
+      }
+      const to =
+        e.key === 'ArrowLeft' ? line.index - 1
+        : e.key === 'ArrowRight' ? line.index + 1
+        : e.key === 'Home' ? 0
+        : e.key === 'End' ? line.plies.length
+        : null;
+      if (to === null || to < 0 || to > line.plies.length || to === line.index) return;
+      setLine(goTo(line, to));
       e.preventDefault();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [line]);
 
   const current = engineOn && analysis && analysis.fen === fen ? analysis : null;
   const topScore = current?.lines[0]?.score ?? null;
@@ -152,11 +198,11 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     if (!current || !showArrows) return [];
     return current.lines
       .filter((l) => l.pv.length > 0)
-      .map((l, i) => {
+      .sort((a, b) => b.multipv - a.multipv) // draw the best line last (on top)
+      .map((l) => {
         const mv = uciToMove(l.pv[0]);
-        return { from: mv.from, to: mv.to, color: LINE_COLORS[i] ?? LINE_COLORS[2] };
-      })
-      .reverse(); // draw the best line last (on top)
+        return { from: mv.from, to: mv.to, color: lineColor(l.multipv) };
+      });
   }, [current, showArrows]);
 
   const lastPly = line.index > 0 ? line.plies[line.index - 1] : null;
@@ -190,7 +236,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     stopBatch();
     const targets = positionsToAnalyze(line, evals);
     if (targets.length === 0) {
-      setMessage({ text: (t) => t.classifyDone, tone: 'ok' });
+      setBatchNote({ text: (t) => t.classifyDone, tone: 'ok' });
       return;
     }
     const ctrl = new AbortController();
@@ -198,7 +244,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     const run = { ctrl, engine };
     batchRun.current = run;
     setBatch({ done: 0, total: targets.length });
-    setMessage(null);
+    setBatchNote(null);
     analyzePositions(targets.map((t) => t.fen), engine, BATCH_SETTINGS, {
       signal: ctrl.signal,
       histories: targets.map((t) => t.history),
@@ -209,12 +255,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       },
     })
       .then(() => {
-        if (batchRun.current === run) setMessage({ text: (t) => t.classifyDone, tone: 'ok' });
+        if (batchRun.current === run) setBatchNote({ text: (t) => t.classifyDone, tone: 'ok' });
       })
       .catch((err: Error) => {
         if (batchRun.current === run && err.name !== 'AbortError') {
           const detail = err.message;
-          setMessage({ text: (t) => t.classifyError(detail), tone: 'error' });
+          setBatchNote({ text: (t) => t.classifyError(detail), tone: 'error' });
         }
       })
       .finally(() => {
@@ -229,7 +275,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   function cancelBatch() {
     stopBatch();
     setBatch(null);
-    setMessage({ text: (t) => t.classifyCancelled, tone: 'ok' });
+    setBatchNote({ text: (t) => t.classifyCancelled, tone: 'ok' });
   }
 
   /** "Revisar partida completa": save the line as a game and open its full review. */
@@ -248,9 +294,9 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         opening: cand.opening,
       });
       if (game) navigate(paths.reviewGame(game.id));
-      else setMessage({ text: (t) => t.saveFailed, tone: 'error' });
+      else setBatchNote({ text: (t) => t.saveFailed, tone: 'error' });
     } catch {
-      setMessage({ text: (t) => t.invalidInput, tone: 'error' });
+      setBatchNote({ text: (t) => t.invalidInput, tone: 'error' });
     }
   }
 
@@ -271,23 +317,218 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   function loadInput() {
     const parsed = parseInput(input);
     if (!parsed) {
-      setMessage({ text: (t) => t.invalidInput, tone: 'error' });
+      setLoadStatus((st) => ({ ...st, inputError: true, loaded: null }));
       return;
     }
     setLine(parsed);
     setInput('');
-    const n = parsed.plies.length;
-    setMessage({ text: (t) => (n ? t.loadedGame(n) : t.loadedPosition), tone: 'ok' });
+    setLoadStatus({ urlError: false, inputError: false, loaded: parsed.plies.length });
   }
 
   async function copy(text: string, label: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setMessage({ text: (t) => t.copied(label), tone: 'ok' });
+      setCopyError(null);
+      toast(m.copied(label));
     } catch {
-      setMessage({ text: (t) => t.copyFailed(label), tone: 'error' });
+      setCopyError(label);
     }
   }
+
+  const flip = () => setOrientation((o) => (o === 'white' ? 'black' : 'white'));
+  const atStart = line.index === 0;
+  const atEnd = line.index >= line.plies.length;
+
+  // The cursor's position: whose turn it is, or how the game ended.
+  const status = gameOver
+    ? `${gameOver.reason}${gameOver.checkmate ? (fen.split(' ')[1] === 'w' ? m.blackWon : m.whiteWon) : ''}`
+    : fen.split(' ')[1] === 'w'
+      ? m.whiteTurn
+      : m.blackTurn;
+  // Plain SAN for screen readers; a deeper search re-reads the line only if it changes the class.
+  const announcement = lastPly
+    ? `${lastClass ? l.classSentence[lastClass.classification](lastPly.san) : lastPly.san}. ${status}`
+    : status;
+
+  let feedback: ReactNode = null;
+  if (lastPly && lastClass) {
+    const cls = lastClass.classification;
+    feedback = (
+      <div className="flex flex-col items-start gap-1">
+        <p
+          className="inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-sm font-semibold tabular-nums"
+          style={{ backgroundColor: CLASS_COLOR[cls], color: 'var(--zz-class-fg)' }}
+          data-testid="move-class"
+        >
+          <ClassGlyph cls={cls} />
+          <span>{l.classSentence[cls](displaySan(lastPly.san))}</span>
+        </p>
+        <p className="text-xs text-fg-muted">{l.classHelp[cls]}</p>
+      </div>
+    );
+  } else if (lastPly) {
+    feedback = <p className="text-sm font-semibold text-fg tabular-nums">{displaySan(lastPly.san)}</p>;
+  }
+
+  const controls = (
+    <>
+      <IconButton icon={FirstIcon} aria-label={m.nav.start} variant="secondary" onClick={() => setLine((l) => goTo(l, 0))} disabled={atStart} />
+      <IconButton icon={PrevIcon} aria-label={m.nav.prev} variant="secondary" onClick={() => setLine((l) => goTo(l, l.index - 1))} disabled={atStart} />
+      <IconButton icon={NextIcon} aria-label={m.nav.next} variant="secondary" onClick={() => setLine((l) => goTo(l, l.index + 1))} disabled={atEnd} />
+      <IconButton icon={LastIcon} aria-label={m.nav.end} variant="secondary" onClick={() => setLine((l) => goTo(l, l.plies.length))} disabled={atEnd} />
+      <IconButton icon={FlipIcon} aria-label={m.flip} title={`${m.flip}. ${m.flipHint}`} aria-keyshortcuts="F" onClick={flip} />
+    </>
+  );
+
+  let engineBody: ReactNode;
+  if (!engineOn) engineBody = <p className="text-sm text-fg-muted">{m.engineOff}</p>;
+  else if (engineError !== null) {
+    engineBody = (
+      <FeedbackBox
+        tone="danger"
+        role="alert"
+        title={engineError || m.engineError}
+        actions={<Button size="sm" onClick={retryAnalysis}>{m.retry}</Button>}
+      />
+    );
+  } else if (gameOver) engineBody = <p className="text-sm text-fg">{status}</p>;
+  else if (!current || current.lines.length === 0) {
+    engineBody = (
+      <div className="flex items-center gap-2 text-sm text-fg-muted">
+        {/* The text says the same; the spinner is only seen. */}
+        <span aria-hidden="true" className="flex">
+          <Spinner size="sm" />
+        </span>
+        {m.calculating}
+      </div>
+    );
+  } else {
+    engineBody = (
+      <div className="flex flex-col gap-2">
+        <div className="flex items-baseline justify-between text-xs text-fg-muted">
+          <span>{m.engineName}</span>
+          <span data-testid="engine-depth" className="tabular-nums">{m.depth(current.depth)}</span>
+        </div>
+        <ul className="flex flex-col gap-1.5">
+          {current.lines.map((pvLine) => {
+            const sans = pvToSan(fen, pvLine.pv, 12).map((san) => displaySan(san));
+            return (
+              <li key={pvLine.multipv}>
+                <button
+                  type="button"
+                  onClick={() => pvLine.pv[0] && playUci(pvLine.pv[0])}
+                  className="flex w-full items-start gap-2 rounded-control border-l-[3px] px-2 py-1.5 text-left transition-colors duration-150 hover:bg-surface-2"
+                  style={{ borderLeftColor: lineColor(pvLine.multipv) }}
+                  title={m.playFirstMove}
+                >
+                  <Badge size="sm" className="mt-0.5 shrink-0 tabular-nums">
+                    {formatScore(pvLine.score)}
+                  </Badge>
+                  <span className="min-w-0 flex-1 break-words text-sm text-fg tabular-nums">{formatSanLine(fen, sans)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
+
+  const enginePanel = (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-4">
+        <Checkbox label={m.arrows} checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} />
+        <Checkbox label={m.stockfish} checked={engineOn} onChange={(e) => setEngineOn(e.target.checked)} />
+      </div>
+      {engineBody}
+    </div>
+  );
+
+  const movesPanel = (
+    <div className="flex flex-col gap-3">
+      <MoveList line={line} classes={classes} onSelect={(i) => setLine((l) => goTo(l, i))} />
+      {line.plies.length > 0 && (
+        <div className="flex flex-col gap-3 border-t border-line pt-3">
+          {batch ? (
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="flex">
+                <Spinner size="sm" />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="text-xs text-fg-muted tabular-nums">
+                  {m.classifying(Math.min(batch.done + 1, batch.total), batch.total)}
+                </span>
+                <ProgressBar value={batch.done} max={batch.total} aria-label={m.classify} showValue size="sm" />
+              </div>
+              <Button size="sm" variant="danger" onClick={cancelBatch}>
+                {m.cancel}
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={classifyAll} title={m.classifyHint}>
+                {m.classify}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={fullReview} title={m.fullReviewHint}>
+                {m.fullReview}
+              </Button>
+            </div>
+          )}
+          {batchNote &&
+            (batchNote.tone === 'error' ? (
+              <FeedbackBox tone="danger" role="alert" title={batchNote.text(m)} />
+            ) : (
+              <p className="text-sm text-fg-muted">{batchNote.text(m)}</p>
+            ))}
+          <details className="text-sm">
+            <summary className="cursor-pointer text-fg-muted">{g.legend}</summary>
+            <ClassLegend />
+          </details>
+        </div>
+      )}
+    </div>
+  );
+
+  const loadPanel = (
+    <div className="flex flex-col gap-3">
+      <textarea
+        aria-label={m.load}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        placeholder={m.placeholder}
+        rows={3}
+        className="w-full resize-y rounded-control border border-line bg-surface p-2 font-mono text-xs text-fg placeholder:text-fg-muted focus:border-line-strong"
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="primary" onClick={loadInput} disabled={!input.trim()}>
+          {m.loadButton}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => copy(fen, 'FEN')}>
+          {m.copyFen}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => copy(linePgn(line), 'PGN')} disabled={line.plies.length === 0}>
+          {m.copyPgn}
+        </Button>
+      </div>
+      {(loadStatus.urlError || loadStatus.inputError) && (
+        <FeedbackBox tone="danger" role="alert">
+          {loadStatus.urlError && <p>{m.urlError}</p>}
+          {loadStatus.inputError && <p>{m.invalidInput}</p>}
+        </FeedbackBox>
+      )}
+      {copyError && <FeedbackBox tone="danger" role="alert" title={m.copyFailed(copyError)} />}
+      {loadStatus.loaded !== null && (
+        <p className="text-sm text-fg-muted">{loadStatus.loaded ? m.loadedGame(loadStatus.loaded) : m.loadedPosition}</p>
+      )}
+      <p className="break-all font-mono text-xs text-fg-muted">{fen}</p>
+    </div>
+  );
+
+  const sections: WorkspaceSection<Section>[] = [
+    { key: 'engine', label: m.engine, content: enginePanel },
+    { key: 'moves', label: m.moves, content: movesPanel },
+    { key: 'load', label: m.loadTab, content: loadPanel },
+  ];
 
   return (
     <div>
@@ -295,198 +536,23 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         title={m.title}
         subtitle={m.subtitle}
         actions={
-          <>
-            <Button size="sm" onClick={() => setOrientation((o) => (o === 'white' ? 'black' : 'white'))} title={m.flipHint}>
-              {m.flip}
-            </Button>
-            <Button size="sm" onClick={() => setLine(newLine())}>
-              {m.newAnalysis}
-            </Button>
-          </>
+          <Button size="sm" onClick={() => setLine(newLine())}>
+            {m.newAnalysis}
+          </Button>
         }
       />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="w-full" style={{ maxWidth: BOARD_MAX_WIDTH }}>
-          <div className="flex gap-2">
-            {engineOn && <EvalBar score={topScore} orientation={orientation} className="self-stretch" />}
-            <div className="min-w-0 flex-1">
-              <Board fen={fen} orientation={orientation} onMove={onMove} arrows={arrows} lastMove={lastPly} squareBadge={badge} />
-            </div>
-          </div>
-          <div>
-            <div className="mt-3 flex items-center justify-center gap-2">
-              <NavButton label={m.nav.start} onClick={() => setLine((l) => goTo(l, 0))} disabled={line.index === 0}>⏮</NavButton>
-              <NavButton label={m.nav.prev} onClick={() => setLine((l) => goTo(l, l.index - 1))} disabled={line.index === 0}>◀</NavButton>
-              <NavButton label={m.nav.next} onClick={() => setLine((l) => goTo(l, l.index + 1))} disabled={line.index >= line.plies.length}>▶</NavButton>
-              <NavButton label={m.nav.end} onClick={() => setLine((l) => goTo(l, l.plies.length))} disabled={line.index >= line.plies.length}>⏭</NavButton>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card
-            title={m.engine}
-            actions={
-              <div className="flex items-center gap-3 text-xs text-zinc-400">
-                <label className="flex cursor-pointer items-center gap-1.5">
-                  <input type="checkbox" checked={showArrows} onChange={(e) => setShowArrows(e.target.checked)} className="accent-emerald-500" />
-                  {m.arrows}
-                </label>
-                <label className="flex cursor-pointer items-center gap-1.5">
-                  <input type="checkbox" checked={engineOn} onChange={(e) => setEngineOn(e.target.checked)} className="accent-emerald-500" />
-                  Stockfish
-                </label>
-              </div>
-            }
-          >
-            {!engineOn ? (
-              <p className="text-sm text-zinc-500">{m.engineOff}</p>
-            ) : engineError !== null ? (
-              <FeedbackBox
-                tone="danger"
-                role="alert"
-                title={engineError || m.engineError}
-                actions={<Button size="sm" onClick={retryAnalysis}>{m.retry}</Button>}
-              />
-            ) : gameOver ? (
-              <p className="text-sm text-zinc-300">
-                {gameOver.reason}
-                {gameOver.checkmate && (fen.split(' ')[1] === 'w' ? m.blackWon : m.whiteWon)}
-              </p>
-            ) : !current || current.lines.length === 0 ? (
-              <div className="flex items-center gap-2 text-sm text-zinc-400">
-                <Spinner className="h-4 w-4" /> {m.calculating}
-              </div>
-            ) : (
-              <div>
-                <div className="mb-2 flex items-baseline justify-between text-xs text-zinc-500">
-                  <span>Stockfish 19 · lite</span>
-                  <span data-testid="engine-depth">{m.depth(current.depth)}</span>
-                </div>
-                <ul className="space-y-1.5">
-                  {current.lines.map((l, i) => {
-                    const sans = pvToSan(fen, l.pv, 12).map((san) => displaySan(san));
-                    return (
-                      <li key={l.multipv}>
-                        <button
-                          type="button"
-                          onClick={() => l.pv[0] && playUci(l.pv[0])}
-                          className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-800"
-                          title={m.playFirstMove}
-                        >
-                          <span
-                            className={cn(
-                              'mt-0.5 min-w-14 rounded px-1.5 py-0.5 text-center font-mono text-xs font-semibold',
-                              l.score.type === 'mate' || Math.abs(l.score.value) >= 50
-                                ? l.score.value >= 0
-                                  ? 'bg-neutral-100 text-neutral-900'
-                                  : 'bg-neutral-900 text-neutral-100 ring-1 ring-zinc-700'
-                                : 'bg-zinc-700 text-zinc-100',
-                            )}
-                            style={{ borderLeft: `3px solid ${LINE_COLORS[i] ?? LINE_COLORS[2]}` }}
-                          >
-                            {formatScore(l.score)}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate font-mono text-sm text-zinc-300" title={formatSanLine(fen, sans)}>
-                            {formatSanLine(fen, sans)}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </Card>
-
-          <Card title={m.moves}>
-            {lastPly && lastClass && (
-              <p
-                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold"
-                style={{ backgroundColor: CLASS_COLOR[lastClass.classification], color: 'var(--zz-class-fg)' }}
-                data-testid="move-class"
-                title={l.classHelp[lastClass.classification]}
-              >
-                <ClassGlyph cls={lastClass.classification} />
-                <span>{l.classSentence[lastClass.classification](displaySan(lastPly.san))}</span>
-              </p>
-            )}
-            <MoveList line={line} classes={classes} onSelect={(i) => setLine((l) => goTo(l, i))} />
-            {line.plies.length > 0 && (
-              <div className="mt-3 border-t border-zinc-800 pt-3">
-                {batch ? (
-                  <div className="flex items-center gap-3">
-                    <Spinner className="h-4 w-4" />
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex justify-between text-xs text-zinc-400">
-                        <span>{m.classifying(Math.min(batch.done + 1, batch.total), batch.total)}</span>
-                        <span>{batch.total ? Math.round((batch.done / batch.total) * 100) : 0}%</span>
-                      </div>
-                      <div
-                        className="h-1.5 overflow-hidden rounded-full bg-zinc-800"
-                        role="progressbar"
-                        aria-valuenow={batch.total ? Math.round((batch.done / batch.total) * 100) : 0}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                      >
-                        <div className="h-full bg-accent-500 transition-[width]" style={{ width: `${batch.total ? (batch.done / batch.total) * 100 : 0}%` }} />
-                      </div>
-                    </div>
-                    <Button size="sm" variant="danger" onClick={cancelBatch}>
-                      {m.cancel}
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="secondary" onClick={classifyAll} title={m.classifyHint}>
-                      {m.classify}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={fullReview} title={m.fullReviewHint}>
-                      {m.fullReview}
-                    </Button>
-                  </div>
-                )}
-                <ClassLegend />
-              </div>
-            )}
-          </Card>
-
-          <Card title={m.load}>
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={m.placeholder}
-              rows={3}
-              className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 placeholder:text-zinc-500 focus:border-accent-500 focus:outline-none"
-            />
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button size="sm" variant="primary" onClick={loadInput} disabled={!input.trim()}>
-                {m.loadButton}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => copy(fen, 'FEN')}>
-                {m.copyFen}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={() => copy(linePgn(line), 'PGN')} disabled={line.plies.length === 0}>
-                {m.copyPgn}
-              </Button>
-            </div>
-            {message && (
-              <p className={cn('mt-2 text-xs', message.tone === 'error' ? 'text-red-400' : 'text-accent-400')}>{message.text(m)}</p>
-            )}
-            <p className="mt-2 break-all font-mono text-[11px] text-zinc-500">{fen}</p>
-          </Card>
-        </div>
-      </div>
+      <BoardWorkspace
+        board={<Board fen={fen} orientation={orientation} onMove={onMove} arrows={arrows} lastMove={lastPly} squareBadge={badge} />}
+        evalBar={engineOn ? <EvalBar score={topScore} orientation={orientation} /> : undefined}
+        controls={controls}
+        feedback={feedback}
+        announcement={announcement}
+        panelLabel={m.title}
+        sections={sections}
+        active={section}
+        onChange={setSection}
+      />
     </div>
-  );
-}
-
-function NavButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
-  return (
-    <Button size="sm" variant="secondary" onClick={onClick} disabled={disabled} aria-label={label} title={label} className="w-12">
-      {children}
-    </Button>
   );
 }
 
@@ -501,7 +567,7 @@ function MoveList({
 }) {
   const m = useMessages(analysisMessages);
   const l = useMessages(LABELS);
-  if (line.plies.length === 0) return <p className="text-sm text-zinc-500">{m.makeAMove}</p>;
+  if (line.plies.length === 0) return <p className="text-sm text-fg-muted">{m.makeAMove}</p>;
   const fenParts = line.startFen.split(' ');
   const blackFirst = fenParts[1] === 'b';
   const firstNo = Number(fenParts[5]) || 1;
@@ -515,7 +581,7 @@ function MoveList({
   });
 
   const cell = (i: number | null) => {
-    if (i === null) return <span className="px-2 text-zinc-600">…</span>;
+    if (i === null) return <span className="px-2 text-fg-muted">…</span>;
     const cls = classes[i]?.classification;
     return (
       <button
@@ -523,15 +589,15 @@ function MoveList({
         data-ply={i + 1}
         onClick={() => onSelect(i + 1)}
         className={cn(
-          'flex items-center justify-between gap-1 rounded px-2 py-0.5 text-left font-mono text-sm',
-          line.index === i + 1 ? 'bg-accent-500/20 text-accent-300' : 'text-zinc-200 hover:bg-zinc-800',
+          'flex items-center justify-between gap-1 rounded-control px-2 py-0.5 text-left text-sm tabular-nums transition-colors duration-150',
+          line.index === i + 1 ? 'bg-accent-soft text-accent-on-soft' : 'text-fg hover:bg-surface-2',
         )}
       >
         <span>{displaySan(line.plies[i].san)}</span>
         {cls && cls !== 'good' && (
           <span
-            className="text-xs font-bold"
-            style={{ color: CLASS_TEXT[cls] }}
+            className={cn('text-xs', cls === 'book' ? 'text-fg-muted' : 'font-bold')}
+            style={cls === 'book' ? undefined : { color: CLASS_TEXT[cls] }}
             role="img"
             title={l.classLabel[cls]}
             aria-label={l.classLabel[cls]}
@@ -545,16 +611,14 @@ function MoveList({
   };
 
   return (
-    <div className="max-h-64 overflow-y-auto">
-      <ol className="grid grid-cols-[2.5rem_1fr_1fr] gap-y-0.5">
-        {rows.map((r) => (
-          <li key={r.no} className="contents">
-            <span className="py-0.5 text-right font-mono text-sm text-zinc-500">{r.no}.</span>
-            {cell(r.white)}
-            {cell(r.black)}
-          </li>
-        ))}
-      </ol>
-    </div>
+    <ol className="grid grid-cols-[2.5rem_1fr_1fr] gap-y-0.5">
+      {rows.map((r) => (
+        <li key={r.no} className="contents">
+          <span className="py-0.5 text-right text-sm text-fg-muted tabular-nums">{r.no}.</span>
+          {cell(r.white)}
+          {cell(r.black)}
+        </li>
+      ))}
+    </ol>
   );
 }
