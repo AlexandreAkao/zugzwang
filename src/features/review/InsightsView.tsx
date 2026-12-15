@@ -355,7 +355,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
         </span>
       </p>
       {firstReason && <p className="text-xs text-fg-muted">{fig(renderReason(firstReason, locale))}</p>}
-      <p className="truncate text-xs text-fg-muted" title={opening}>
+      <p className="text-xs text-fg-muted">
         {t.versus(playerName(w.opponent, locale))} · {l.phase[w.phase]} · {opening}
         {w.playedAt ? ` · ${formatDate(w.playedAt, locale)}` : ''}
       </p>
