@@ -281,6 +281,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     setLine(next);
   }
 
+  /** "Nova análise": an empty board, and the Load section forgets the last load's outcome. */
+  function startNewAnalysis() {
+    replaceLine(newLine());
+    setLoadStatus({ urlError: false, inputError: false, loaded: null });
+  }
+
   function cancelBatch() {
     stopBatch();
     setBatch(null);
@@ -355,9 +361,9 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       ? m.whiteTurn
       : m.blackTurn;
   // Plain SAN for screen readers; a deeper search re-reads the line only if it changes the class.
-  const announcement = lastPly
-    ? `${lastClass ? l.classSentence[lastClass.classification](lastPly.san) : lastPly.san}. ${status}`
-    : status;
+  // "Nf3 é brilhante!!" already ends its sentence; anything else gets a period.
+  const moveSentence = lastPly && (lastClass ? l.classSentence[lastClass.classification](lastPly.san) : lastPly.san);
+  const announcement = moveSentence ? `${moveSentence}${/[.!?]$/.test(moveSentence) ? '' : '.'} ${status}` : status;
 
   let feedback: ReactNode = null;
   if (lastPly && lastClass) {
@@ -547,7 +553,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         title={m.title}
         subtitle={m.subtitle}
         actions={
-          <Button size="sm" onClick={() => replaceLine(newLine())}>
+          <Button size="sm" onClick={startNewAnalysis}>
             {m.newAnalysis}
           </Button>
         }

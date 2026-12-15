@@ -9,6 +9,7 @@ import { setMediaQuery } from '../../test/matchMedia.ts';
 import { LABELS } from '../review/labels.ts';
 import { GAME } from '../review/messages.ts';
 import type { OpeningBook } from '../review/book.ts';
+import type { MoveClass } from '../review/types.ts';
 import AnalysisPage from './AnalysisPage.tsx';
 import { currentFen, parseInput } from './line.ts';
 import { analysisMessages } from './messages.ts';
@@ -31,6 +32,19 @@ vi.mock('../review/analyze.ts', async (importOriginal) => ({
 const book = vi.hoisted(() => ({ current: null as OpeningBook | null }));
 vi.mock('../review/useBook.ts', () => ({ useBook: () => book.current }));
 
+// Forces one class on every move, for classes the engine cannot be made to produce here.
+const forcedClass = vi.hoisted(() => ({ current: null as MoveClass | null }));
+vi.mock('./classify.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./classify.ts')>();
+  return {
+    ...actual,
+    classifyLine: (...args: Parameters<typeof actual.classifyLine>) => {
+      const cls = forcedClass.current;
+      return cls ? args[0].plies.map(() => ({ classification: cls, winLoss: null })) : actual.classifyLine(...args);
+    },
+  };
+});
+
 const DESKTOP = '(min-width: 64rem)';
 
 beforeEach(() => {
@@ -45,6 +59,7 @@ afterEach(() => {
   analyzePositions.mockReset();
   batchEngine.dispose.mockClear();
   book.current = null;
+  forcedClass.current = null;
   vi.unstubAllGlobals();
 });
 
@@ -156,6 +171,27 @@ it.each<Locale>(['pt-BR', 'en'])('connects a book move, verdict and square badge
   const live = document.querySelector('[aria-live="polite"]');
   expect(live).toHaveTextContent(m.blackTurn);
   expect(live).toHaveTextContent(l.classSentence.book('e4'));
+});
+
+describe.each<Locale>(['pt-BR', 'en'])('the move announcement (%s)', (locale) => {
+  const m = analysisMessages[locale];
+  const l = LABELS[locale];
+
+  it.each(['brilliant', 'great'] as const)('keeps the closing punctuation of a %s move', (cls) => {
+    setLocale(locale);
+    forcedClass.current = cls;
+    renderAt('/analysis?pgn=' + encodeURIComponent('1. e4'));
+    const sentence = l.classSentence[cls]('e4');
+    expect(sentence).toMatch(/[!?]$/);
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(`${sentence} ${m.blackTurn}`, { normalizeWhitespace: false });
+  });
+
+  it('ends a plain class sentence with a period', () => {
+    setLocale(locale);
+    forcedClass.current = 'best';
+    renderAt('/analysis?pgn=' + encodeURIComponent('1. e4'));
+    expect(document.querySelector('[aria-live="polite"]')).toHaveTextContent(`${l.classSentence.best('e4')}. ${m.blackTurn}`, { normalizeWhitespace: false });
+  });
 });
 
 it('keeps load errors inline and copies via toast', async () => {
@@ -277,6 +313,27 @@ describe('replacing the whole line', () => {
     expect(await screen.findByText(m.copyFailed('FEN'))).toBeInTheDocument();
     await replace();
     expect(screen.queryByText(m.copyFailed('FEN'))).toBeNull();
+  });
+
+  it('clears the load status on a new analysis', async () => {
+    renderAt(LONG_PGN);
+    loadGame(OTHER_PGN);
+    expect(screen.getByText(m.loadedGame(3))).toBeInTheDocument();
+    await newAnalysisAndE4();
+    expect(screen.queryByText(m.loadedGame(3))).toBeNull();
+
+    loadGame('abc');
+    expect(screen.getByRole('alert')).toHaveTextContent(m.invalidInput);
+    await newAnalysisAndE4();
+    expect(screen.queryByText(m.invalidInput)).toBeNull();
+  });
+
+  it('clears an invalid URL alert on a new analysis', async () => {
+    renderAt('/analysis?fen=invalid');
+    expect(screen.getByRole('alert')).toHaveTextContent(m.urlError);
+    await newAnalysisAndE4();
+    expect(screen.queryByText(m.urlError)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps the note through an invalid input, a move and navigation', async () => {
