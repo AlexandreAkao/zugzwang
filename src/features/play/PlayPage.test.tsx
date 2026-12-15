@@ -1,9 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardMessages } from '../../components/messages.ts';
 import { ConfirmHost } from '../../components/ui/index.ts';
+import { setLocale, type Locale } from '../../i18n/index.ts';
+import { setMediaQuery } from '../../test/matchMedia.ts';
 import { listGames } from '../../lib/games.ts';
 import { saveJSON } from '../../lib/storage.ts';
+import { playMessages } from './messages.ts';
 import PlayPage from './PlayPage.tsx';
 
 const engine = vi.hoisted(() => ({ replies: [] as ((uci: string) => void)[], bestMove: vi.fn() }));
@@ -15,10 +19,27 @@ vi.mock('../../engine/index.ts', () => ({
   }),
 }));
 
-/** Longer than the bot's minimum reply delay. */
-const botDelay = () => act(() => new Promise((r) => setTimeout(r, 450)));
+const DESKTOP = '(min-width: 1024px)';
+/** The bot's minimum reply delay. */
+const BOT_DELAY_MS = 350;
+const LOCALES: Locale[] = ['pt-BR', 'en'];
+
+/** Runs the fake clock forward, settling the promises in between. */
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const live = () => document.querySelector('[aria-live="polite"]')!;
+const square = (name: string) => document.querySelector(`[data-square="${name}"]`)!;
+
+function renderPage() {
+  render(
+    <MemoryRouter>
+      <PlayPage />
+      <ConfirmHost />
+    </MemoryRouter>,
+  );
+}
 
 beforeEach(() => {
+  vi.useFakeTimers();
   localStorage.clear();
   engine.replies = [];
   engine.bestMove.mockReset().mockImplementation(() => new Promise<string>((resolve) => engine.replies.push(resolve)));
@@ -30,18 +51,21 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 it('retries the failed bot move in the same game and clears the error', async () => {
   engine.bestMove.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce('b8c6');
   render(<MemoryRouter><PlayPage /></MemoryRouter>);
-  expect(await screen.findByText('offline')).toBeInTheDocument();
+  await advance(0);
+  expect(screen.getByRole('alert')).toHaveTextContent('offline');
   const retry = screen.getByRole('button', { name: 'Tentar de novo' });
   expect(screen.queryByText('Stockfish está pensando…')).toBeNull();
   vi.mocked(Math.random).mockReturnValue(0); // retry the engine even at levels with random moves
   fireEvent.click(retry);
-  expect(await screen.findByText('Sua vez')).toBeInTheDocument();
+  await advance(BOT_DELAY_MS);
+  expect(screen.getByTestId('turn-status')).toHaveTextContent('Sua vez');
   expect(engine.bestMove).toHaveBeenCalledTimes(2);
   expect(engine.bestMove.mock.calls[1]).toEqual(engine.bestMove.mock.calls[0]);
   expect(screen.queryByText('offline')).toBeNull();
@@ -49,55 +73,122 @@ it('retries the failed bot move in the same game and clears the error', async ()
 });
 
 describe('PlayPage confirmations', () => {
-  it.each([
-    ['Desistir', 'Desistir'],
-    ['Nova partida', 'Nova partida'],
-  ])('holds the bot while the "%s" confirmation is open, and resumes on cancel', async (trigger) => {
-    render(
-      <MemoryRouter>
-        <PlayPage />
-        <ConfirmHost />
-      </MemoryRouter>,
-    );
-    await waitFor(() => expect(engine.replies).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: trigger }));
-    const dialog = await screen.findByRole('dialog', { name: trigger });
+  describe.each(LOCALES)('in %s', (locale) => {
+    const m = playMessages[locale];
 
-    engine.replies[0]('d8h4');
-    await botDelay();
-    expect(listGames()).toHaveLength(0);
-    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('game-verdict')).toBeNull();
+    it.each(['resign', 'newGame'] as const)('holds even a mating reply while confirming (%s)', async (trigger) => {
+      setLocale(locale);
+      renderPage();
+      await advance(0);
+      expect(engine.replies).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: m[trigger] }));
+      await advance(0);
+      const dialog = screen.getByRole('dialog', { name: m[trigger] });
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
-    await waitFor(() => expect(engine.replies).toHaveLength(2));
-    engine.replies[1]('d8h4');
-    await botDelay();
-    expect(listGames()).toHaveLength(1);
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/check.wav');
-    expect(screen.getByTestId('game-verdict')).toBeInTheDocument();
+      engine.replies[0]('d8h4');
+      await advance(BOT_DELAY_MS);
+      expect(listGames()).toHaveLength(0);
+      expect(live()).not.toHaveTextContent('Qh4#');
+      expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('game-verdict')).toBeNull();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: locale === 'en' ? 'Cancel' : 'Cancelar' }));
+      await advance(0);
+      expect(engine.replies).toHaveLength(2);
+      engine.replies[1]('d8h4');
+      await advance(BOT_DELAY_MS - 1);
+      expect(screen.queryByTestId('game-verdict')).toBeNull();
+      expect(listGames()).toHaveLength(0);
+
+      await advance(1);
+      expect(listGames()).toHaveLength(1);
+      expect(live()).toHaveTextContent(m.botPlayed('Qh4#'));
+      expect(live()).toHaveTextContent(m.lost);
+      expect(live()).not.toHaveTextContent(m.yourTurn);
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(HTMLMediaElement.prototype.play).mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/check.wav');
+      expect(screen.getByTestId('game-verdict')).toHaveTextContent(m.lost);
+    });
+  });
+});
+
+describe('PlayPage workspace', () => {
+  describe.each(LOCALES)('in %s', (locale) => {
+    const m = playMessages[locale];
+
+    it('configures one panel and switches to moves', async () => {
+      localStorage.clear();
+      setLocale(locale);
+      setMediaQuery(DESKTOP, true);
+      renderPage();
+
+      expect(screen.getByRole('img', { name: boardMessages[locale].label })).toBeVisible();
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getByRole('heading', { name: m.newGame })).toBeVisible();
+      expect(within(screen.getByRole('radiogroup', { name: m.level })).getAllByRole('radio')).toHaveLength(8);
+      expect(screen.getByRole('radio', { name: m.colors.white })).toHaveAttribute('aria-checked', 'true');
+      expect(within(screen.getByRole('radiogroup', { name: m.level })).getByRole('radio', { checked: true })).toHaveAccessibleName(/^3\./);
+
+      fireEvent.click(screen.getByRole('button', { name: m.start }));
+      await advance(0);
+      expect(screen.getByRole('group', { name: boardMessages[locale].label })).toBeVisible();
+      fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+      expect(screen.getByRole('tabpanel', { name: m.moves })).toHaveTextContent(m.firstMove);
+      expect(engine.bestMove).not.toHaveBeenCalled();
+    });
+
+    it('shows a win even on the moves tab', async () => {
+      setLocale(locale);
+      setMediaQuery(DESKTOP, true);
+      saveJSON('play:current', { playerColor: 'black', levelId: 3, moves: ['f2f3', 'e7e5', 'g2g4'], startedAt: '2026-12-13T12:00:00.000Z' });
+      renderPage();
+      expect(live()).toHaveTextContent(m.botPlayed('g4'));
+
+      fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+      fireEvent.click(square('d8'));
+      fireEvent.click(square('h4'));
+      await advance(0);
+
+      expect(screen.getByTestId('game-verdict')).toHaveTextContent(m.won);
+      expect(screen.getByTestId('game-verdict').closest('.bg-success-soft')).not.toBeNull();
+      for (const name of [m.reviewGame, m.openInAnalysis, m.newGame]) expect(screen.getByRole('button', { name })).toBeVisible();
+      expect(screen.getByRole('tabpanel', { name: m.moves })).toBeVisible();
+      expect(live()).toHaveTextContent(m.played('Qh4#'));
+      expect(live()).toHaveTextContent(m.won);
+      expect(listGames()).toHaveLength(1);
+    });
+  });
+
+  it('announces the result and reason of a resignation without a new bot move', async () => {
+    const m = playMessages['pt-BR'];
+    renderPage();
+    await advance(0);
+    fireEvent.click(screen.getByRole('button', { name: m.resign }));
+    await advance(0);
+    fireEvent.click(within(screen.getByRole('dialog', { name: m.resign })).getByRole('button', { name: m.resign }));
+    await advance(0);
+    engine.replies[0]?.('d8h4');
+    await advance(BOT_DELAY_MS);
+
+    expect(live()).toHaveTextContent(m.lost);
+    expect(live()).toHaveTextContent('Desistência');
+    expect(live()).not.toHaveTextContent('Qh4');
+    expect(screen.getByTestId('game-verdict').closest('.bg-danger-soft')).not.toBeNull();
   });
 });
 
 describe('PlayPage confirmed actions', () => {
-  function renderPage() {
-    render(
-      <MemoryRouter>
-        <PlayPage />
-        <ConfirmHost />
-      </MemoryRouter>,
-    );
-  }
-
   it('resigning after confirmation saves the game as a loss and clears the current game', async () => {
     renderPage();
-    await waitFor(() => expect(engine.replies).toHaveLength(1));
+    await advance(0);
+    expect(engine.replies).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Desistir' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Desistir' });
+    await advance(0);
+    const dialog = screen.getByRole('dialog', { name: 'Desistir' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Desistir' }));
+    await advance(0);
 
-    await waitFor(() => expect(listGames()).toHaveLength(1));
+    expect(listGames()).toHaveLength(1);
     const [saved] = listGames();
     expect(saved).toMatchObject({ result: '0-1', playerColor: 'white', source: 'bot' });
     expect(saved.pgn).toContain('1. f3 e5 2. g4');
@@ -108,17 +199,21 @@ describe('PlayPage confirmed actions', () => {
 
   it('a confirmed new game abandons the current one unsaved and starts a fresh one', async () => {
     renderPage();
-    await waitFor(() => expect(engine.replies).toHaveLength(1));
+    await advance(0);
+    expect(engine.replies).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Nova partida' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Nova partida' });
+    await advance(0);
+    const dialog = screen.getByRole('dialog', { name: 'Nova partida' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Nova partida' }));
+    await advance(0);
 
-    const start = await screen.findByRole('button', { name: 'Começar partida' });
+    const start = screen.getByRole('button', { name: 'Começar partida' });
     expect(localStorage.getItem('zugzwang:play:current')).toBeNull();
     expect(listGames()).toHaveLength(0);
 
     fireEvent.click(start);
-    await waitFor(() => expect(localStorage.getItem('zugzwang:play:current')).not.toBeNull());
+    await advance(0);
+    expect(localStorage.getItem('zugzwang:play:current')).not.toBeNull();
     const current = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
     expect(current).toMatchObject({ playerColor: 'white', levelId: 3, moves: [] });
     expect(current.startedAt).not.toBe('2026-12-13T12:00:00.000Z');
@@ -130,13 +225,14 @@ describe('PlayPage confirmed actions', () => {
     saveJSON('play:current', { playerColor: 'white', levelId: 3, moves: ['e2e4', 'd7d5'], startedAt: '2026-12-13T12:00:00.000Z' });
     renderPage();
     const play = vi.mocked(HTMLMediaElement.prototype.play);
-    fireEvent.click(document.querySelector('[data-square="e4"]')!);
+    fireEvent.click(square('e4'));
     expect(play).not.toHaveBeenCalled();
-    fireEvent.click(document.querySelector('[data-square="d5"]')!);
+    fireEvent.click(square('d5'));
     expect(play).toHaveBeenCalledTimes(1);
     expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/capture.wav');
+    await advance(0);
     engine.replies[0]('d8d5');
-    await botDelay();
+    await advance(BOT_DELAY_MS);
     expect(play).toHaveBeenCalledTimes(2);
     expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/capture.wav');
   });

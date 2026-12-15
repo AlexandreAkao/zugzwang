@@ -1,7 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Board, type BoardMove } from '../../components/Board.tsx';
-import { Button, Card, FeedbackBox, PageHeader, requestConfirm, Spinner } from '../../components/ui.tsx';
+import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
+import {
+  Button,
+  FeedbackBox,
+  PageHeader,
+  Radio,
+  requestConfirm,
+  SegmentedControl,
+  Spinner,
+  type FeedbackBoxProps,
+  type SegmentedOption,
+} from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -28,7 +39,6 @@ import { gameMessages, playMessages } from './messages.ts';
 const CURRENT_KEY = 'play:current';
 const PREFS_KEY = 'play:prefs';
 const MIN_BOT_DELAY_MS = 350;
-const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
 
 type ColorChoice = PlayerColor | 'random';
 
@@ -79,6 +89,7 @@ export default function PlayPage() {
 }
 
 function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
+  const locale = useLocale();
   const m = useMessages(playMessages);
   const [prefs, setPrefs] = useState<Prefs>(() => loadJSON<Prefs>(PREFS_KEY, { color: 'white', levelId: 3 }));
 
@@ -88,71 +99,68 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
     onStart({ playerColor, levelId: prefs.levelId, moves: [], startedAt: new Date().toISOString() });
   }
 
-  const colorOptions: Array<{ value: ColorChoice; label: string; icon: string }> = [
-    { value: 'white', label: m.colors.white, icon: '♔' },
-    { value: 'random', label: m.colors.random, icon: '⚄' },
-    { value: 'black', label: m.colors.black, icon: '♚' },
+  const colorOptions: SegmentedOption<ColorChoice>[] = [
+    { value: 'white', label: m.colors.white },
+    { value: 'random', label: m.colors.random },
+    { value: 'black', label: m.colors.black },
   ];
+
+  const setup = (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-fg-muted">{m.playAs}</p>
+        <SegmentedControl<ColorChoice>
+          aria-label={m.color}
+          options={colorOptions}
+          value={prefs.color}
+          onChange={(color) => setPrefs((p) => ({ ...p, color }))}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm text-fg-muted">{m.level}</p>
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={m.level}>
+          {BOT_LEVELS.map((l) => {
+            const selected = prefs.levelId === l.id;
+            return (
+              <div
+                key={l.id}
+                className={cn(
+                  'rounded-control border px-3 py-2 transition-colors duration-150',
+                  selected ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
+                )}
+              >
+                <Radio
+                  name="level"
+                  value={l.id}
+                  checked={selected}
+                  onChange={() => setPrefs((p) => ({ ...p, levelId: l.id }))}
+                  label={`${l.id}. ${tx(l.name, locale)}`}
+                  description={<span className="tabular-nums">{l.rating}</span>}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div>
       <PageHeader title={m.title} subtitle={m.setupSubtitle} />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="pointer-events-none opacity-60" style={{ maxWidth: BOARD_MAX_WIDTH }}>
-          <Board fen={START_FEN} orientation={prefs.color === 'black' ? 'black' : 'white'} />
-        </div>
-        <Card title={m.newGame}>
-          <p className="mb-2 text-sm text-zinc-400">{m.playAs}</p>
-          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label={m.color}>
-            {colorOptions.map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                role="radio"
-                aria-checked={prefs.color === o.value}
-                onClick={() => setPrefs((p) => ({ ...p, color: o.value }))}
-                className={cn(
-                  'flex flex-col items-center gap-1 rounded-lg border px-3 py-3 text-sm transition-colors',
-                  prefs.color === o.value
-                    ? 'border-accent-500 bg-accent-500/10 text-fg'
-                    : 'border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700',
-                )}
-              >
-                <span className="text-2xl leading-none">{o.icon}</span>
-                {o.label}
-              </button>
-            ))}
-          </div>
-
-          <p className="mb-2 mt-5 text-sm text-zinc-400">{m.level}</p>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="radiogroup" aria-label={m.level}>
-            {BOT_LEVELS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                role="radio"
-                aria-checked={prefs.levelId === l.id}
-                onClick={() => setPrefs((p) => ({ ...p, levelId: l.id }))}
-                className={cn(
-                  'rounded-lg border px-3 py-2 text-left transition-colors',
-                  prefs.levelId === l.id
-                    ? 'border-accent-500 bg-accent-500/10'
-                    : 'border-zinc-800 bg-zinc-950 hover:border-zinc-700',
-                )}
-              >
-                <span className="block text-sm font-medium text-zinc-100">
-                  {l.id}. {tx(l.name)}
-                </span>
-                <span className="block text-xs text-zinc-500">{l.rating}</span>
-              </button>
-            ))}
-          </div>
-
-          <Button variant="primary" className="mt-6 w-full" onClick={start}>
+      <BoardWorkspace
+        board={<Board fen={START_FEN} orientation={prefs.color === 'black' ? 'black' : 'white'} />}
+        announcement=""
+        actions={
+          <Button variant="primary" onClick={start}>
             {m.start}
           </Button>
-        </Card>
-      </div>
+        }
+        panelLabel={m.title}
+        sections={[{ key: 'setup', label: m.newGame, content: setup }]}
+        active="setup"
+        onChange={() => {}}
+      />
     </div>
   );
 }
@@ -165,10 +173,18 @@ interface MatchProps {
   onNewGame: () => void;
 }
 
+type MatchSection = 'game' | 'moves';
+
+const VERDICT_TONE = { win: 'success', loss: 'danger', draw: 'neutral' } as const satisfies Record<
+  ReturnType<typeof verdict>,
+  FeedbackBoxProps['tone']
+>;
+
 function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const navigate = useNavigate();
   const locale = useLocale();
   const m = useMessages(playMessages);
+  const [section, setSection] = useState<MatchSection>('game');
   const [engineFailure, setEngineFailure] = useState<{ message: string } | 'retry' | null>(null);
   const retrying = engineFailure === 'retry';
   const engineError = retrying ? null : engineFailure;
@@ -291,28 +307,131 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   }
 
   const sans = history.map((h) => displaySan(h.san));
-  const v = finished ? verdict(finished.result, game.playerColor) : null;
-  // The saved reason is in the locale of the moment the game ended; re-derive it for display.
-  const finishedReason = finished
-    ? finished.resigned
+  const turnText = botTurn ? m.thinking : `${m.yourTurn}${chess.inCheck() ? m.check : ''}`;
+  /** The last committed move, said by whoever played it: plain SAN for screen readers, figurines on screen. */
+  const moveText = (san: string) => (last?.color === game.playerColor[0] ? m.played(san) : m.botPlayed(san));
+
+  // The live line reads the last move and whose turn it is, or the result; a resignation adds no move.
+  let announcement: string;
+  let feedback: ReactNode = null;
+  if (finished) {
+    const v = verdict(finished.result, game.playerColor);
+    const verdictText = v === 'win' ? m.won : v === 'loss' ? m.lost : m.draw;
+    // The saved reason is in the locale of the moment the game ended; re-derive it for display.
+    const reason = finished.resigned
       ? gameMessages[locale].resignation
-      : (gameOverReason(chess, locale) ?? finished.reason)
-    : null;
+      : (gameOverReason(chess, locale) ?? finished.reason);
+    const result = `${verdictText} — ${reason}`;
+    announcement = last && !finished.resigned ? `${moveText(last.san)} ${result}` : result;
+    feedback = (
+      <FeedbackBox
+        size="lg"
+        tone={VERDICT_TONE[v]}
+        title={<span data-testid="game-verdict">{verdictText}</span>}
+        actions={
+          <>
+            {finished.gameId ? (
+              <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
+                {m.reviewGame}
+              </Button>
+            ) : (
+              <p role="alert" className="w-full text-sm text-danger-text">
+                {m.saveFailed}
+              </p>
+            )}
+            <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
+            <Button variant="ghost" onClick={onNewGame}>
+              {m.newGame}
+            </Button>
+          </>
+        }
+      >
+        <p className="tabular-nums">
+          {m.gameOver(finished.result)} · {reason}
+        </p>
+      </FeedbackBox>
+    );
+  } else {
+    announcement = last ? `${moveText(last.san)} ${turnText}` : turnText;
+    // While the engine has failed, the alert in the Game section speaks for the bot's turn.
+    const turn = engineError ? null : turnText;
+    const title = last ? moveText(displaySan(last.san)) : turn;
+    if (title) {
+      feedback = (
+        <FeedbackBox tone="neutral" title={title} className="tabular-nums">
+          {last && turn && <p>{turn}</p>}
+        </FeedbackBox>
+      );
+    }
+  }
+
+  const tip = (
+    <p className="text-xs text-fg-muted">
+      {m.tipBefore}{' '}
+      <Link to={paths.review()} className="text-accent-text hover:underline">
+        {m.tipLink}
+      </Link>
+      .
+    </p>
+  );
+
+  const gamePanel = finished ? (
+    tip
+  ) : (
+    <div className="flex flex-col gap-3">
+      <div className="flex min-h-8 items-center gap-2 text-sm" data-testid="turn-status">
+        {engineError ? (
+          <Button size="sm" onClick={() => setEngineFailure('retry')}>
+            {m.retry}
+          </Button>
+        ) : botTurn ? (
+          <>
+            {/* The live line already speaks for the wait; the spinner is only seen. */}
+            <span aria-hidden="true" className="flex">
+              <Spinner size="sm" />
+            </span>
+            <span className="text-fg-muted">{m.thinking}</span>
+          </>
+        ) : (
+          <span className="font-medium text-accent-text">{turnText}</span>
+        )}
+      </div>
+      {engineError && <FeedbackBox tone="danger" role="alert" title={engineError.message || m.engineError} />}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={takeback} disabled={!undo} title={m.takebackHint}>
+          {m.takeback}
+        </Button>
+        <Button size="sm" variant="danger" onClick={resign} disabled={game.moves.length < 2}>
+          {m.resign}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={newGame}>
+          {m.newGame}
+        </Button>
+      </div>
+      {tip}
+    </div>
+  );
+
+  const movesPanel =
+    sans.length === 0 ? (
+      <p className="text-sm text-fg-muted">{playerTurn ? m.firstMove : m.waiting}</p>
+    ) : (
+      <p className="text-reading leading-relaxed text-fg tabular-nums">{formatSanLine(START_FEN, sans)}</p>
+    );
+
+  const sections: WorkspaceSection<MatchSection>[] = [
+    { key: 'game', label: m.game, content: gamePanel },
+    { key: 'moves', label: m.moves, content: movesPanel },
+  ];
 
   return (
     <div>
       <PageHeader
         title={m.title}
         subtitle={m.matchSubtitle(game.playerColor, level.id, tx(level.name, locale), level.rating)}
-        actions={
-          <Button size="sm" onClick={newGame}>
-            {m.newGame}
-          </Button>
-        }
       />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div style={{ maxWidth: BOARD_MAX_WIDTH }} className="w-full">
-          <PlayerTag name={game.playerColor === 'white' ? names.black : names.white} active={!finished && chess.turn() !== game.playerColor[0]} thinking={botTurn && !engineError} />
+      <BoardWorkspace
+        board={
           <Board
             fen={fen}
             orientation={game.playerColor}
@@ -320,75 +439,22 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
             interactive={!finished && playerTurn}
             lastMove={last ? { from: last.from, to: last.to } : null}
           />
-          <PlayerTag name={game.playerColor === 'white' ? names.white : names.black} active={!finished && playerTurn} />
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          {finished ? (
-            <Card className={cn(v === 'win' && 'border-accent-500/60', v === 'loss' && 'border-red-500/50')}>
-              <p className="text-xs uppercase tracking-wide text-zinc-500">{m.gameOver(finished.result)}</p>
-              <h2 className="mt-1 text-2xl font-semibold" data-testid="game-verdict">
-                {v === 'win' ? m.won : v === 'loss' ? m.lost : m.draw}
-              </h2>
-              <p className="mt-1 text-sm text-zinc-400">{finishedReason}</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {finished.gameId ? (
-                  <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
-                    {m.reviewGame}
-                  </Button>
-                ) : (
-                  <p role="alert" className="w-full text-sm text-danger">{m.saveFailed}</p>
-                )}
-                <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
-                <Button variant="ghost" onClick={onNewGame}>
-                  {m.newGame}
-                </Button>
-              </div>
-            </Card>
-          ) : (
-            <Card>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-sm" data-testid="turn-status">
-                  {engineError ? (
-                    <Button size="sm" onClick={() => setEngineFailure('retry')}>{m.retry}</Button>
-                  ) : botTurn ? (
-                    <>
-                      <Spinner className="h-4 w-4" /> <span className="text-zinc-300">{m.thinking}</span>
-                    </>
-                  ) : (
-                    <span className="font-medium text-accent-400">{m.yourTurn}{chess.inCheck() ? m.check : ''}</span>
-                  )}
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={takeback} disabled={!undo} title={m.takebackHint}>
-                    {m.takeback}
-                  </Button>
-                  <Button size="sm" variant="danger" onClick={resign} disabled={game.moves.length < 2}>
-                    {m.resign}
-                  </Button>
-                </div>
-              </div>
-              {engineError && <FeedbackBox className="mt-2" tone="danger" role="alert" title={engineError.message || m.engineError} />}
-            </Card>
-          )}
-
-          <Card title={m.moves}>
-            {sans.length === 0 ? (
-              <p className="text-sm text-zinc-500">{playerTurn ? m.firstMove : m.waiting}</p>
-            ) : (
-              <p className="max-h-72 overflow-y-auto font-mono text-sm leading-relaxed text-zinc-300">{formatSanLine(START_FEN, sans)}</p>
-            )}
-          </Card>
-
-          <p className="text-xs text-zinc-500">
-            {m.tipBefore}{' '}
-            <Link to={paths.review()} className="text-accent-400 hover:underline">
-              {m.tipLink}
-            </Link>
-            .
-          </p>
-        </div>
-      </div>
+        }
+        topPlayer={
+          <PlayerTag
+            name={game.playerColor === 'white' ? names.black : names.white}
+            active={!finished && !playerTurn}
+            thinking={botTurn && !engineError}
+          />
+        }
+        bottomPlayer={<PlayerTag name={game.playerColor === 'white' ? names.white : names.black} active={!finished && playerTurn} />}
+        feedback={feedback}
+        announcement={announcement}
+        panelLabel={m.title}
+        sections={sections}
+        active={section}
+        onChange={setSection}
+      />
     </div>
   );
 }
@@ -396,10 +462,10 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
 function PlayerTag({ name, active, thinking }: { name: string; active: boolean; thinking?: boolean }) {
   const m = useMessages(playMessages);
   return (
-    <div className="flex items-center gap-2 py-2 text-sm">
-      <span className={cn('h-2 w-2 rounded-full', active ? 'bg-accent-400' : 'bg-zinc-700')} />
-      <span className={cn('font-medium', active ? 'text-zinc-100' : 'text-zinc-400')}>{name}</span>
-      {thinking && <span className="text-xs text-zinc-500">{m.tagThinking}</span>}
+    <div className="flex items-center gap-2 text-sm">
+      <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', active ? 'bg-accent' : 'bg-line-strong')} />
+      <span className={cn('font-medium', active ? 'text-fg' : 'text-fg-muted')}>{name}</span>
+      {thinking && <span className="text-xs text-fg-muted">{m.tagThinking}</span>}
     </div>
   );
 }
