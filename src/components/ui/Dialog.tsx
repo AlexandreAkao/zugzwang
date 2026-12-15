@@ -29,6 +29,29 @@ function focusIfConnected(element: Element | null): void {
   if (element instanceof HTMLElement && element.isConnected) element.focus();
 }
 
+const FOCUSABLE = 'a[href], area[href], button, input, select, textarea, iframe, summary, [tabindex], [contenteditable]';
+
+/**
+ * Controls that Tab can reach inside `root`, in document order: enabled, in the tab order, visible
+ * and outside `[inert]`. A native radio group is one stop, its checked radio or else its first.
+ */
+function tabStops(root: HTMLElement): HTMLElement[] {
+  const reachable = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) =>
+      !el.matches(':disabled') &&
+      el.tabIndex >= 0 &&
+      // jsdom has no checkVisibility.
+      (typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true })) &&
+      !el.closest('[inert]'),
+  );
+  const isRadio = (el: HTMLElement): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'radio' && el.name !== '';
+  return reachable.filter((el) => {
+    if (!isRadio(el)) return true;
+    const group = reachable.filter(isRadio).filter((other) => other.name === el.name && other.form === el.form);
+    return el === (group.find((radio) => radio.checked) ?? group[0]);
+  });
+}
+
 /**
  * Modal on the native `<dialog>`. To focus something other than the first focusable element,
  * mark it with `data-autofocus`: React's `autoFocus` runs before the dialog is shown.
@@ -92,8 +115,22 @@ export function Dialog({
 
   // Keys stay inside the modal: React delegates at the root, so stopping here keeps the native
   // event from the pages' window-level shortcuts. Handlers on descendants have already run.
+  // Tab wraps at the ends instead of leaving for the browser's own controls; no sentinel
+  // elements, since each would be an empty Tab stop.
   function handleKeyDown(e: KeyboardEvent<HTMLDialogElement>) {
     e.stopPropagation();
+    if (e.key !== 'Tab' || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const stops = tabStops(e.currentTarget);
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    let target: HTMLElement | null = null;
+    if (e.shiftKey && (active === first || active === e.currentTarget)) target = last;
+    else if (!e.shiftKey && active === last) target = first;
+    if (!target) return;
+    e.preventDefault();
+    target.focus();
   }
 
   return (
@@ -125,7 +162,7 @@ export function Dialog({
                 </div>
               )}
             </div>
-            <IconButton icon={CloseIcon} label={t.close} size="sm" className="shrink-0" onClick={onClose} />
+            <IconButton icon={CloseIcon} aria-label={t.close} size="sm" className="shrink-0" onClick={onClose} />
           </div>
           <div className="px-5 py-4">{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}

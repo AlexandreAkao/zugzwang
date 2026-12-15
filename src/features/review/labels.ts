@@ -1,13 +1,11 @@
 import { defineMessages, msg, type Locale } from '../../i18n/index.ts';
 import type { Color, Motif, MoveClass, Phase, PieceKind } from './types';
 
-/** Short glyph shown next to moves and on the board (chess.com style). */
-export const CLASS_SYMBOL: Record<MoveClass, string> = {
-  book: '📖',
+/** Text glyph of each class shown next to moves and on the board; book and excellent use icons (ClassGlyph). */
+export const CLASS_SYMBOL: Record<Exclude<MoveClass, 'book' | 'excellent'>, string> = {
   brilliant: '!!',
   great: '!',
   best: '★',
-  excellent: '👍',
   good: '✓',
   inaccuracy: '?!',
   mistake: '?',
@@ -15,6 +13,11 @@ export const CLASS_SYMBOL: Record<MoveClass, string> = {
   blunder: '??',
   forced: '□',
 };
+
+/** Classes whose two-character glyph needs the compact square badge; book and excellent are icons. */
+export function hasCompactGlyph(c: MoveClass): boolean {
+  return c !== 'book' && c !== 'excellent' && CLASS_SYMBOL[c].length === 2;
+}
 
 /** Hex colors (also used for board arrows and badges). */
 export const CLASS_COLOR: Record<MoveClass, string> = {
@@ -29,6 +32,21 @@ export const CLASS_COLOR: Record<MoveClass, string> = {
   miss: '#f472b6',
   blunder: '#ef4444',
   forced: '#a1a1aa',
+};
+
+/** Text color of each class, per theme (CLASS_COLOR is for fills and board drawings). */
+export const CLASS_TEXT: Record<MoveClass, string> = {
+  book: 'var(--zz-class-book-text)',
+  brilliant: 'var(--zz-class-brilliant-text)',
+  great: 'var(--zz-class-great-text)',
+  best: 'var(--zz-class-best-text)',
+  excellent: 'var(--zz-class-excellent-text)',
+  good: 'var(--zz-class-good-text)',
+  inaccuracy: 'var(--zz-class-inaccuracy-text)',
+  mistake: 'var(--zz-class-mistake-text)',
+  miss: 'var(--zz-class-miss-text)',
+  blunder: 'var(--zz-class-blunder-text)',
+  forced: 'var(--zz-class-forced-text)',
 };
 
 interface LabelSet {

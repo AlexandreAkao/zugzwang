@@ -36,7 +36,7 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
           <img src="/favicon.svg?v=3" width="28" height="28" alt="" />
           <span className="font-semibold">{section ? m.nav[section.key] : 'Zugzwang'}</span>
         </div>
-        <IconButton icon={MoreIcon} label={m.more} onClick={() => setMoreOpen(true)} />
+        <IconButton icon={MoreIcon} aria-label={m.more} onClick={() => setMoreOpen(true)} />
       </header>
 
       <Dialog variant="sheet" open={moreOpen} onClose={() => setMoreOpen(false)} title={m.moreTitle}>

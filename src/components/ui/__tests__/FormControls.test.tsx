@@ -83,11 +83,35 @@ describe('Checkbox', () => {
     rerender(<Checkbox label="Todas" indeterminate={false} readOnly checked={false} />);
     expect(el.indeterminate).toBe(false);
   });
+
+  it('keeps descriptions separate', () => {
+    render(
+      <>
+        <p id="ext">C</p>
+        <Checkbox label="A" description="B" aria-describedby="ext" />
+      </>,
+    );
+    const input = screen.getByRole('checkbox');
+    expect(input).toHaveAccessibleName('A');
+    expect(input).toHaveAccessibleDescription('C B');
+  });
 });
 
 describe('Radio', () => {
   it('Radio renders a native radio with its label', () => {
     render(<Radio name="side" value="white" label="Brancas" />);
     expect(screen.getByRole('radio', { name: 'Brancas' })).toHaveAttribute('value', 'white');
+  });
+
+  it('keeps descriptions separate', () => {
+    render(
+      <>
+        <p id="ext">C</p>
+        <Radio name="side" value="white" label="A" description="B" aria-describedby="ext" />
+      </>,
+    );
+    const input = screen.getByRole('radio');
+    expect(input).toHaveAccessibleName('A');
+    expect(input).toHaveAccessibleDescription('C B');
   });
 });

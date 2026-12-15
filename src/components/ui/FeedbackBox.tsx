@@ -22,10 +22,10 @@ const ROOT_TONE: Record<FeedbackBoxProps['tone'], string> = {
 };
 
 const TITLE_TONE: Record<FeedbackBoxProps['tone'], string> = {
-  success: 'text-success',
-  danger: 'text-danger',
-  warning: 'text-warning',
-  info: 'text-info',
+  success: 'text-success-text',
+  danger: 'text-danger-text',
+  warning: 'text-warning-text',
+  info: 'text-info-text',
   neutral: 'text-fg',
 };
 

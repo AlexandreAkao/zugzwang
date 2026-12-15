@@ -16,7 +16,8 @@ import { fenTurn, formatScore, opposite, positionWhiteWin, sameMove } from './cl
 import { formatClock, replayClocks } from './clocks.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { renderReasons } from './explain.ts';
-import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
+import { ClassGlyph } from './ClassGlyph.tsx';
+import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from './labels.ts';
 import { COMMON, GAME } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
@@ -181,7 +182,13 @@ function GameReview({ game }: { game: StoredGame }) {
   }
   const badge =
     move && plyInfo && !showBefore
-      ? { square: plyInfo.to, icon: CLASS_SYMBOL[move.classification], color: CLASS_COLOR[move.classification], label: l.classLabel[move.classification] }
+      ? {
+          square: plyInfo.to,
+          icon: <ClassGlyph cls={move.classification} />,
+          color: CLASS_COLOR[move.classification],
+          label: l.classLabel[move.classification],
+          compact: hasCompactGlyph(move.classification),
+        }
       : null;
 
   const markers: GraphMarker[] = review
@@ -460,7 +467,7 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
                 <td
                   key={s.color}
                   className="py-1 text-right tabular-nums text-zinc-200"
-                  style={review.counts[s.color][c] > 0 ? { color: CLASS_COLOR[c] } : undefined}
+                  style={review.counts[s.color][c] > 0 ? { color: CLASS_TEXT[c] } : undefined}
                 >
                   {review.counts[s.color][c]}
                 </td>
@@ -523,12 +530,12 @@ function MovePanel(props: {
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-semibold">{label}</span>
         <span
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-neutral-900"
-          style={{ backgroundColor: color }}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold"
+          style={{ backgroundColor: color, color: 'var(--zz-class-fg)' }}
           data-testid="move-class"
           title={l.classHelp[move.classification]}
         >
-          <span>{CLASS_SYMBOL[move.classification]}</span>
+          <ClassGlyph cls={move.classification} />
           <span>{l.classSentence[move.classification](fig(move.san))}</span>
         </span>
         {move.missedMate !== null && (
@@ -631,12 +638,13 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
         {showSymbol && (
           <span
             className="text-xs font-bold"
-            style={{ color: CLASS_COLOR[cls] }}
+            style={{ color: CLASS_TEXT[cls] }}
+            role="img"
             title={l.classLabel[cls]}
             aria-label={l.classLabel[cls]}
             data-class={cls}
           >
-            {CLASS_SYMBOL[cls]}
+            <ClassGlyph cls={cls} />
           </span>
         )}
       </button>

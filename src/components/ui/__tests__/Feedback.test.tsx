@@ -1,11 +1,26 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { EmptyState, FeedbackBox } from '../index.ts';
+import { Badge, EmptyState, FeedbackBox, Spinner } from '../index.ts';
 import { InfoIcon } from '../icons.ts';
 
 afterEach(cleanup);
 
 describe('Feedback', () => {
+  it('Spinner is a named status, or only seen when decorative', () => {
+    const { container } = render(
+      <>
+        <Spinner />
+        <Spinner size="sm" decorative />
+      </>,
+    );
+    expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument();
+    const decorative = container.children[1];
+    expect(decorative).not.toHaveAttribute('role');
+    expect(decorative).not.toHaveAttribute('aria-label');
+    expect(decorative).toHaveAttribute('aria-hidden', 'true');
+    expect(decorative).toHaveClass('h-4', 'w-4', 'animate-spin');
+  });
+
   it('FeedbackBox forwards role and renders the title', () => {
     render(
       <FeedbackBox tone="danger" role="alert" title="Fora do repertório">
@@ -51,6 +66,22 @@ describe('Feedback', () => {
     const svg = container.querySelector('svg');
     expect(svg).not.toBeNull();
     expect(svg).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('uses the tint ink for badge and feedback', () => {
+    render(
+      <>
+        <Badge tone="danger">Erro</Badge>
+        <FeedbackBox tone="danger" title="Fora do repertório">
+          1...e5 não é o lance.
+        </FeedbackBox>
+      </>,
+    );
+    const badge = screen.getByText('Erro');
+    const title = screen.getByText('Fora do repertório');
+    expect(badge).toHaveClass('text-danger-text');
+    expect(title).toHaveClass('text-danger-text');
+    expect(screen.getByText('1...e5 não é o lance.')).not.toHaveClass('text-danger-text');
   });
 
   it('EmptyState renders title, description and actions', () => {

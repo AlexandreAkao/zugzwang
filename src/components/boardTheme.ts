@@ -20,6 +20,7 @@ export const SQUARE_STYLES: {
   check: CSSProperties;
   targetEmpty: CSSProperties;
   targetCapture: CSSProperties;
+  hint: CSSProperties;
 } = {
   lastMove: { backgroundColor: 'rgba(224, 138, 60, 0.42)' },
   selected: { backgroundColor: 'rgba(224, 138, 60, 0.30)' },
@@ -28,6 +29,8 @@ export const SQUARE_STYLES: {
   },
   targetEmpty: { backgroundImage: 'radial-gradient(circle, rgba(224, 138, 60, 0.55) 22%, transparent 23%)' },
   targetCapture: { backgroundImage: 'radial-gradient(circle, transparent 58%, rgba(224, 138, 60, 0.5) 59%)' },
+  /** Tactics' hint: a ring around the piece to move. */
+  hint: { boxShadow: 'inset 0 0 0 4px var(--zz-accent)' },
 };
 
 /** Literals: the bar stands for the piece colours, not for the theme. */

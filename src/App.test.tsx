@@ -15,7 +15,8 @@ it('updates the tab title on language and route changes without stealing focus',
   const previous = document.title;
   const { unmount } = visit('/openings');
   await screen.findByRole('heading', { name: 'Aberturas e Defesas' });
-  expect(document.title).toBe('Aberturas e Defesas · Zugzwang');
+  // A lazy page's heading is in the DOM a task before its title effect runs, so wait for both.
+  await waitFor(() => expect(document.title).toBe('Aberturas e Defesas · Zugzwang'));
   fireEvent.click(screen.getByRole('button', { name: 'English' }));
   expect(document.title).toBe('Openings and Defenses · Zugzwang');
   const sidebar = within(screen.getByRole('complementary'));
@@ -24,7 +25,7 @@ it('updates the tab title on language and route changes without stealing focus',
   fireEvent.click(today);
   await screen.findByRole('heading', { name: 'Welcome to Zugzwang' });
   expect(today).toHaveFocus();
-  expect(document.title).toBe('Zugzwang');
+  await waitFor(() => expect(document.title).toBe('Zugzwang'));
   unmount();
   expect(document.title).toBe(previous);
 });

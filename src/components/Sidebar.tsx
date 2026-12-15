@@ -38,8 +38,8 @@ export function Sidebar({ onOpenData }: { onOpenData: () => void }) {
       <div className="mt-auto flex flex-col items-center gap-2">
         <SoundToggle />
         <ThemeSwitcher variant="cycle" />
-        <LanguageSwitcher />
-        <IconButton icon={DataIcon} label={m.data.title} onClick={onOpenData} />
+        <LanguageSwitcher className="flex-col" />
+        <IconButton icon={DataIcon} aria-label={m.data.title} onClick={onOpenData} />
       </div>
     </aside>
   );

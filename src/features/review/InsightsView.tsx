@@ -12,7 +12,7 @@ import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFi
 import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, percent, playerName } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
-import { CLASS_COLOR, LABELS } from './labels.ts';
+import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
 import { MOVE_CLASSES } from './types.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
 import { displayOpening } from './openings.ts';
@@ -156,10 +156,10 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
                 </div>
                 <Bar value={p.seriousPer100 ?? 0} max={maxPhase} />
                 <div className="mt-1 text-xs text-zinc-500">
-                  <span style={{ color: CLASS_COLOR.blunder }}>{t.nBlunders(p.blunders)}</span> ·{' '}
-                  <span style={{ color: CLASS_COLOR.miss }}>{t.nMisses(p.misses)}</span> ·{' '}
-                  <span style={{ color: CLASS_COLOR.mistake }}>{t.nMistakes(p.mistakes)}</span> ·{' '}
-                  <span style={{ color: CLASS_COLOR.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> ·{' '}
+                  <span style={{ color: CLASS_TEXT.blunder }}>{t.nBlunders(p.blunders)}</span> ·{' '}
+                  <span style={{ color: CLASS_TEXT.miss }}>{t.nMisses(p.misses)}</span> ·{' '}
+                  <span style={{ color: CLASS_TEXT.mistake }}>{t.nMistakes(p.mistakes)}</span> ·{' '}
+                  <span style={{ color: CLASS_TEXT.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> ·{' '}
                   {t.nMoves(p.moves)}
                 </div>
                 <RedoLink puzzles={puzzles} filter={{ phase: p.phase }} />
@@ -237,7 +237,7 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
                         {o.wins}/{o.draws}/{o.losses}
                       </td>
                       <td className="py-1.5 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
-                      <td className="py-1.5 text-right tabular-nums" style={{ color: o.seriousPerGame >= 1 ? CLASS_COLOR.blunder : undefined }}>
+                      <td className="py-1.5 text-right tabular-nums" style={{ color: o.seriousPerGame >= 1 ? CLASS_TEXT.blunder : undefined }}>
                         {fixed(o.seriousPerGame, 1, locale)}
                       </td>
                     </tr>
@@ -312,9 +312,9 @@ function WorstCard({ w }: { w: WorstPosition }) {
         <div className="flex items-center justify-between gap-2">
           <span className="font-semibold">
             {t.youPlayed}
-            <span style={{ color: CLASS_COLOR[w.classification] }}>{moveLabel}</span>
+            <span style={{ color: CLASS_TEXT[w.classification] }}>{moveLabel}</span>
           </span>
-          <span className="rounded px-1.5 py-0.5 text-xs font-semibold text-neutral-900" style={{ backgroundColor: CLASS_COLOR[w.classification] }}>
+          <span className="rounded px-1.5 py-0.5 text-xs font-semibold" style={{ backgroundColor: CLASS_COLOR[w.classification], color: 'var(--zz-class-fg)' }}>
             {l.classLabel[w.classification]}
           </span>
         </div>
@@ -402,7 +402,7 @@ function ClassBreakdown({ counts, moves }: { counts: Insights['counts']; moves: 
             <ClassIcon cls={c} className="mr-1.5" />
             <span className="text-zinc-300">{l.classLabel[c]}</span>
           </span>
-          <span className="tabular-nums" style={{ color: counts[c] > 0 ? CLASS_COLOR[c] : undefined }}>
+          <span className="tabular-nums" style={{ color: counts[c] > 0 ? CLASS_TEXT[c] : undefined }}>
             {counts[c] ?? 0}
             {moves > 0 && <span className="ml-1 text-xs text-zinc-500">({percent(((counts[c] ?? 0) / moves) * 100, 0, locale)})</span>}
           </span>

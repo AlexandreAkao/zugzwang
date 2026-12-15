@@ -23,9 +23,19 @@ describe('Button', () => {
     expect(btn).toHaveAttribute('aria-busy', 'true');
     expect(within(btn).getByRole('status', { name: 'Carregando' })).toBeInTheDocument();
   });
-  it('IconButton exposes the label as name and title', () => {
-    render(<IconButton icon={CloseIcon} label="Fechar" />);
+  it('uses danger ink on both button states', () => {
+    render(<Button variant="danger">Excluir</Button>);
+    expect(screen.getByRole('button')).toHaveClass('text-danger-text', 'hover:text-danger-fg');
+  });
+  it('IconButton exposes its aria-label as name and title', () => {
+    render(<IconButton icon={CloseIcon} aria-label="Fechar" />);
     expect(screen.getByRole('button', { name: 'Fechar' })).toHaveAttribute('title', 'Fechar');
+  });
+  it('IconButton requires an aria-label by type, not a label', () => {
+    const neverRendered = () =>
+      // @ts-expect-error an IconButton has no visible label, so it takes aria-label
+      <IconButton icon={CloseIcon} aria-label="Fechar" label="Fechar" />;
+    expect(neverRendered).toBeTypeOf('function');
   });
   it('the legacy barrel still exports Button, Spinner, Card and PageHeader', async () => {
     const legacy = await import('../../ui.tsx');

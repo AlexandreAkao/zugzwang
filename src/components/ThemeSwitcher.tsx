@@ -19,7 +19,7 @@ export function ThemeSwitcher({ variant, className }: { variant: 'cycle' | 'segm
     return (
       <IconButton
         icon={ICONS[setting]}
-        label={`${m.theme.label}: ${m.theme[setting]}`}
+        aria-label={`${m.theme.label}: ${m.theme[setting]}`}
         className={className}
         onClick={() => setThemeSetting(next)}
       />
@@ -28,7 +28,7 @@ export function ThemeSwitcher({ variant, className }: { variant: 'cycle' | 'segm
 
   return (
     <SegmentedControl
-      label={m.theme.label}
+      aria-label={m.theme.label}
       options={THEME_SETTINGS.map((value) => ({ value, label: m.theme[value], icon: ICONS[value] }))}
       value={setting}
       onChange={setThemeSetting}

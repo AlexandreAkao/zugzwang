@@ -2,15 +2,20 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react';
 import type { ChessboardOptions } from 'react-chessboard';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LABELS } from '../features/review/labels.ts';
+import { setLocale } from '../i18n/index.ts';
 import { START_FEN } from '../lib/chess.ts';
-import { Board } from './Board.tsx';
+import { Board, type BoardProps } from './Board.tsx';
+import { boardMessages } from './messages.ts';
 
 // Drive the real Board handlers without emulating pointer coordinates in jsdom.
+// Like the library, one square box holds the piece, and `squareRenderer` replaces that box.
 let board: ChessboardOptions;
 vi.mock('react-chessboard', () => ({
   Chessboard: ({ options }: { options: ChessboardOptions }) => {
     board = options;
-    return null;
+    const piece = <button type="button">piece</button>;
+    return options.squareRenderer?.({ piece: { pieceType: 'wP' }, square: 'e2', children: piece }) || <div>{piece}</div>;
   },
   defaultPieces: {},
 }));
@@ -94,5 +99,63 @@ describe('Board move sound', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cavalo' }));
     expect(onMove).toHaveBeenCalledWith({ from: 'a7', to: 'a8', promotion: 'n' });
     expect(play).toHaveBeenCalledTimes(accepted ? 1 : 0);
+  });
+});
+
+describe('Board read-only state', () => {
+  const readOnly = { 'without a callback': {}, 'with interactive={false}': { onMove: () => true, interactive: false } };
+  it.each([
+    { locale: 'pt-BR', mode: 'without a callback', orientation: 'white' },
+    { locale: 'pt-BR', mode: 'with interactive={false}', orientation: 'white' },
+    { locale: 'en', mode: 'without a callback', orientation: 'white' },
+    { locale: 'en', mode: 'with interactive={false}', orientation: 'white' },
+    { locale: 'pt-BR', mode: 'without a callback', orientation: 'black' },
+    { locale: 'en', mode: 'with interactive={false}', orientation: 'black' },
+  ] as const)('names the inert image without swallowing the badge ($locale, $mode, $orientation)', ({ locale, mode, orientation }) => {
+    const props: Partial<BoardProps> = readOnly[mode];
+    act(() => setLocale(locale));
+    const label = boardMessages[locale].label;
+    render(
+      <Board
+        fen={START_FEN}
+        orientation={orientation}
+        {...props}
+        squareBadge={{ square: 'h8', icon: <svg aria-hidden="true" />, color: '#a88865', label: LABELS[locale].classLabel.book }}
+      />,
+    );
+    const piece = screen.getByRole('button', { name: 'piece' });
+    const badge = screen.getByTestId('square-badge');
+    const image = screen.getByRole('img', { name: label });
+    expect(image).toContainElement(piece.closest('[inert]') as HTMLElement | null);
+    expect(image).not.toHaveAttribute('inert');
+    expect(board.allowDragging).toBe(false);
+    expect(badge.querySelector('svg')).not.toBeNull();
+    expect(badge.closest('[inert]')).toBeNull();
+    expect(badge).toHaveAccessibleName(LABELS[locale].classLabel.book);
+    // h8 is the top-right square for White and the bottom-left one for Black. jsdom's CSS parser
+    // mangles min() and max(), so only the square's own calc() terms are compared.
+    const [left, top] = orientation === 'white' ? ['calc(100% - 3.6cqw)', 'calc(0% - 1.8cqw)'] : ['calc(12.5% - 3.6cqw)', 'calc(87.5% - 1.8cqw)'];
+    expect(badge.style.left).toContain(left);
+    expect(badge.style.top).toContain(top);
+  });
+
+  it('locks a pending promotion', () => {
+    const fen = '7k/P7/8/8/8/8/8/7K w - - 0 1';
+    const label = boardMessages['pt-BR'].label;
+    const onMove = vi.fn(() => true);
+    const view = render(<Board fen={fen} onMove={onMove} />);
+    expect(drop('a7', 'a8')).toBe(false);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: label })).not.toHaveAttribute('inert');
+    const piece = screen.getByRole('button', { name: 'piece' });
+    expect(piece.closest('[inert]')).toBeNull();
+
+    view.rerender(<Board fen={fen} onMove={onMove} interactive={false} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(piece.closest('[inert]')).not.toBeNull();
+
+    view.rerender(<Board fen={fen} onMove={onMove} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onMove).not.toHaveBeenCalled();
   });
 });
