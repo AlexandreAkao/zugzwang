@@ -32,6 +32,8 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 
 // The board's side: 640px at most, and short enough to fit the viewport under the page chrome.
 const BOARD_SIDE = 'min(640px, 100vh - 220px)';
+// Player tags make the column taller: with 220px, Play at 1024×768 overflowed by 29px.
+const BOARD_SIDE_WITH_PLAYERS = 'min(640px, 100vh - 256px)';
 const GAP = 24;
 const PANEL_MIN = 320;
 const PANEL_MAX = 440;
@@ -39,10 +41,14 @@ const PANEL_MAX = 440;
 // The board track takes its full side first and gives way only to keep the panel at 320px; the
 // panel takes the rest, up to 440px. With `minmax(0, side)` the grid would grow both tracks
 // evenly, shrinking the board to make room for a wider panel.
-const DESKTOP_GRID: CSSProperties = {
-  gridTemplateColumns: `min(${BOARD_SIDE}, 100% - ${GAP + PANEL_MIN}px) minmax(${PANEL_MIN}px, ${PANEL_MAX}px)`,
-  maxWidth: `calc(${BOARD_SIDE} + ${GAP + PANEL_MAX}px)`,
-};
+function desktopGrid(side: string): CSSProperties {
+  return {
+    gridTemplateColumns: `min(${side}, 100% - ${GAP + PANEL_MIN}px) minmax(${PANEL_MIN}px, ${PANEL_MAX}px)`,
+    maxWidth: `calc(${side} + ${GAP + PANEL_MAX}px)`,
+  };
+}
+const DESKTOP_GRID = desktopGrid(BOARD_SIDE);
+const DESKTOP_GRID_WITH_PLAYERS = desktopGrid(BOARD_SIDE_WITH_PLAYERS);
 const PANEL_STYLE: CSSProperties = { maxHeight: BOARD_SIDE };
 
 const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto p-4';
@@ -73,11 +79,12 @@ export function BoardWorkspace<K extends string>({
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const id = useId();
   const single = sections.length === 1;
+  const grid = topPlayer || bottomPlayer ? DESKTOP_GRID_WITH_PLAYERS : DESKTOP_GRID;
 
   return (
     <div
       className={desktop ? 'mx-auto grid w-full gap-6' : 'flex flex-col gap-4'}
-      style={desktop ? DESKTOP_GRID : undefined}
+      style={desktop ? grid : undefined}
     >
       <div className="flex min-w-0 flex-col gap-3">
         {topPlayer}

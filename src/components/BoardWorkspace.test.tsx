@@ -117,4 +117,28 @@ describe('BoardWorkspace', () => {
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByRole('heading', { name: 'A' })).toBeVisible();
   });
+
+  it.each([
+    ['without player tags', {}, 'min(640px, 100vh - 220px)'],
+    ['with a top player tag', { topPlayer: <p>bot</p> }, 'min(640px, 100vh - 256px)'],
+    ['with a bottom player tag', { bottomPlayer: <p>você</p> }, 'min(640px, 100vh - 256px)'],
+  ])('sizes the board column %s and keeps the panel height', (_, players, side) => {
+    setMediaQuery(DESKTOP, true);
+    const { container } = render(
+      <BoardWorkspace
+        board={<div>tabuleiro</div>}
+        {...players}
+        announcement=""
+        panelLabel="Painel"
+        sections={sections()}
+        active="a"
+        onChange={() => {}}
+      />,
+    );
+    const grid = container.firstElementChild as HTMLElement;
+    expect(grid.style.gridTemplateColumns).toBe(`min(${side}, 100% - 344px) minmax(320px, 440px)`);
+    expect(grid.style.maxWidth).toBe(`calc(${side} + 464px)`);
+    const panel = screen.getByRole('tablist').closest<HTMLElement>('.rounded-card');
+    expect(panel?.style.maxHeight).toBe('min(640px, 100vh - 220px)');
+  });
 });
