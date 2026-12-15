@@ -32,6 +32,7 @@ import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
 import { ClassGlyph } from '../review/ClassGlyph.tsx';
+import { asSentence } from '../review/format.ts';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
 import { loadProfile } from '../review/store.ts';
@@ -354,9 +355,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       ? m.whiteTurn
       : m.blackTurn;
   // Plain SAN for screen readers; a deeper search re-reads the line only if it changes the class.
-  // "Nf3 é brilhante!!" already ends its sentence; anything else gets a period.
   const moveSentence = lastPly && (lastClass ? l.classSentence[lastClass.classification](lastPly.san) : lastPly.san);
-  const announcement = moveSentence ? `${moveSentence}${/[.!?]$/.test(moveSentence) ? '' : '.'} ${status}` : status;
+  const announcement = moveSentence ? `${asSentence(moveSentence)} ${status}` : status;
 
   let feedback: ReactNode = null;
   if (lastPly && lastClass) {

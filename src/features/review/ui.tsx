@@ -100,7 +100,7 @@ export function ClassLegend() {
   const t = useMessages(GAME);
   const l = useMessages(LABELS);
   return (
-    <div className="mt-2 text-xs text-zinc-500" aria-label={t.legend}>
+    <div className="mt-2 text-xs text-fg-muted" aria-label={t.legend}>
       {MOVE_CLASSES.map((c) => (
         <span key={c} className="mr-3 inline-block whitespace-nowrap" title={l.classHelp[c]}>
           <span className="font-bold" style={{ color: CLASS_TEXT[c] }}>

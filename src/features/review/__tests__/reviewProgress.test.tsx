@@ -142,7 +142,7 @@ describe('progressive review', () => {
     expect(within(white).getByText('3:00')).toBeInTheDocument();
 
     const move = screen.getByRole('button', { name: /^e4/ });
-    const list = screen.getByRole('region', { name: 'Lances' });
+    const list = move.closest('ol')!;
     Object.defineProperty(list, 'clientHeight', { value: 40 });
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 150, 40));
     vi.spyOn(move, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 130, 50, 20));

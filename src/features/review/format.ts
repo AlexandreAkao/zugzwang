@@ -1,9 +1,10 @@
 import { formatDate as formatLocaleDate, formatNumber, msg, type Locale } from '../../i18n/index.ts';
 import { displaySan, formatSanLine } from '../../lib/chess.ts';
 import { displayPlayerName } from '../../lib/games.ts';
+import { sameMove } from './classify.ts';
 import { LABELS } from './labels.ts';
 import { ERRORS } from './messages.ts';
-import type { Color } from './types.ts';
+import type { Color, MoveClass, MoveReview } from './types.ts';
 
 /** "05/03/2024" (pt-BR) / "03/05/2024" (en), or '' when unknown/invalid. Accepts ISO and PGN ("2024.03.05") dates. */
 export function formatDate(iso: string | null | undefined, locale?: Locale): string {
@@ -68,4 +69,30 @@ export function fig(text: string): string {
 /** Numbered SAN line in figurine notation. */
 export function figLine(fen: string, sans: string[]): string {
   return formatSanLine(fen, sans.map((s) => displaySan(s)));
+}
+
+/** Adds a period unless the sentence already ends in . ! or ? ("Nf3 é brilhante!!" keeps its own). */
+export function asSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+const SCORES: Record<string, string> = { '1-0': '1-0', '0-1': '0-1', '1/2-1/2': '½-½' };
+
+/** "Alice 1-0 Bob", "Alice ½-½ Bob"; "Ana × Bia" while the result is unknown ('*'). */
+export function gameTitle(white: string, black: string, result: string): string {
+  const score = SCORES[result];
+  return score ? `${white} ${score} ${black}` : `${white} × ${black}`;
+}
+
+/** "3. Nf3" or "3... Nf6"; the caller gives the SAN as it should read (figurines or plain). */
+export function moveLabel(move: { moveNumber: number; color: Color }, san: string): string {
+  return `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${san}`;
+}
+
+/** Classes whose move needs no "best line" (the move was as good as it gets). */
+const TOP_CLASSES: MoveClass[] = ['brilliant', 'great', 'best', 'forced'];
+
+/** Was the played move the engine's own choice? Then there is no better move to show. */
+export function playedBest(m: MoveReview): boolean {
+  return TOP_CLASSES.includes(m.classification) || (!!m.bestMove && sameMove(m.uci, m.bestMove));
 }
