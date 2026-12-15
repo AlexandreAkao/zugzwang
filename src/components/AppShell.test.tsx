@@ -41,13 +41,15 @@ describe('AppShell', () => {
   it('shares the persisted move sound preference between the sidebar and the More sheet', () => {
     renderShell();
     const sidebar = within(screen.getByRole('complementary'));
-    fireEvent.click(sidebar.getByRole('button', { name: 'Som dos lances ativado', pressed: true }));
+    fireEvent.click(sidebar.getByRole('button', { name: 'Som dos lances', pressed: true }));
+    expect(sidebar.getByRole('button', { name: 'Som dos lances', pressed: false })).toBeInTheDocument();
     expect(localStorage.getItem('zugzwang:settings:sound')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     const sheet = within(screen.getByRole('dialog'));
-    fireEvent.click(sheet.getByRole('button', { name: 'Move sounds off', pressed: false }));
-    expect(sidebar.getByRole('button', { name: 'Move sounds on', pressed: true })).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole('button', { name: 'Move sounds', pressed: false }));
+    expect(sheet.getByRole('button', { name: 'Move sounds', pressed: true })).toBeInTheDocument();
+    expect(sidebar.getByRole('button', { name: 'Move sounds', pressed: true })).toBeInTheDocument();
     expect(localStorage.getItem('zugzwang:settings:sound')).toBe('true');
   });
 

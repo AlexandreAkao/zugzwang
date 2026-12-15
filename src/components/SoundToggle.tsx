@@ -9,7 +9,7 @@ export function SoundToggle() {
   return (
     <IconButton
       icon={enabled ? SoundOnIcon : SoundOffIcon}
-      label={enabled ? m.soundOn : m.soundOff}
+      label={m.moveSounds}
       aria-pressed={enabled}
       onClick={() => setSoundEnabled(!enabled)}
     />
