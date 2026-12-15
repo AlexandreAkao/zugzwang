@@ -159,6 +159,29 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     release();
   });
 
+  it('gives up the strip’s height from the board while the strip shows', async () => {
+    setLocale(locale);
+    act(() => setMediaQuery(DESKTOP, true));
+    const boardTrack = () => document.querySelector<HTMLElement>('[style*="grid-template-columns"]')?.style.gridTemplateColumns;
+    const { release } = gatedEngine();
+    const game = saveGame({
+      pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', source: 'pgn', playedAt: null, result: '1-0', playerColor: 'black',
+    })!;
+    const view = openGame(game.id);
+    // 220px of chrome, 52px of player tags, 72px of the page and 60px of the strip with its margin.
+    await screen.findByRole('region', { name: t.analysis });
+    expect(boardTrack()).toContain('clamp(320px, 100vh - 404px, 640px)');
+    release();
+    await screen.findByText(t.done);
+    expect(boardTrack()).toContain('clamp(320px, 100vh - 404px, 640px)');
+    view.unmount();
+
+    // A saved review opens without the strip.
+    openGame(game.id);
+    expect(screen.queryByRole('region', { name: t.analysis })).toBeNull();
+    expect(boardTrack()).toContain('clamp(320px, 100vh - 344px, 640px)');
+  });
+
   it('shows the strip with the storage warning when the analysis could not be saved', async () => {
     setLocale(locale);
     scholarEngine();

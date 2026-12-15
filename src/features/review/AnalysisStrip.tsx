@@ -2,7 +2,7 @@ import { Button, ProgressBar } from '../../components/ui.tsx';
 import { useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { GAME } from './messages.ts';
-import type { RunStatus } from './useReviewRunner.ts';
+import { analysisStripShown, type RunStatus } from './useReviewRunner.ts';
 
 interface AnalysisStripProps {
   status: RunStatus;
@@ -16,6 +16,9 @@ interface AnalysisStripProps {
   onCancel: () => void;
 }
 
+/** Height in px the strip takes when it shows: its 44px line and the 16px under it. */
+export const ANALYSIS_STRIP_HEIGHT = 60;
+
 /**
  * The engine's state above the workspace: progress and Pause while it runs, the outcome and the
  * button that starts it otherwise. A saved review opens without it; Resumo then holds Reanalisar.
@@ -23,7 +26,7 @@ interface AnalysisStripProps {
 export function AnalysisStrip(props: AnalysisStripProps) {
   const t = useMessages(GAME);
   const { status, progress, hasReview } = props;
-  if (status === 'done' && progress.total === 0 && !props.storageWarning) return null;
+  if (!analysisStripShown(props)) return null;
 
   const running = status === 'running';
   // The state sentence; the counter and the percentage stay out of the status node, so the

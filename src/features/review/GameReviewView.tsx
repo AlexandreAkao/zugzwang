@@ -25,7 +25,7 @@ import { getGame, type StoredGame } from '../../lib/games.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
-import { AnalysisStrip } from './AnalysisStrip.tsx';
+import { ANALYSIS_STRIP_HEIGHT, AnalysisStrip } from './AnalysisStrip.tsx';
 import { isMistakeMove } from './analyze.ts';
 import { ClassGlyph } from './ClassGlyph.tsx';
 import { fenTurn, formatScore, opposite, positionWhiteWin } from './classify.ts';
@@ -43,7 +43,7 @@ import { ReviewSummary } from './ReviewSummary.tsx';
 import { loadSettings, saveSettings } from './store.ts';
 import type { Color, MoveClass, MoveReview, ReviewSettings } from './types.ts';
 import { ResultBadge } from './ui.tsx';
-import { useReviewRunner } from './useReviewRunner.ts';
+import { analysisStripShown, useReviewRunner } from './useReviewRunner.ts';
 
 /** Moves marked on the eval graph (chess.com marks the key moments). */
 const GRAPH_CLASSES: MoveClass[] = ['brilliant', 'great', 'miss', 'mistake', 'blunder'];
@@ -391,8 +391,9 @@ function GameReview({ game }: { game: StoredGame }) {
         announcement={announcement}
         actions={actions}
         below={below}
-        // 29px of the back link, 43px of the controls and a two-line verdict.
-        extraHeight={72}
+        // 29px of the back link, 43px of the controls and a two-line verdict, and the analysis
+        // strip while it shows, so the controls stay in the window during an analysis.
+        extraHeight={72 + (analysisStripShown(runner) ? ANALYSIS_STRIP_HEIGHT : 0)}
         panelLabel={t.panel}
         sections={sections}
         active={section}
