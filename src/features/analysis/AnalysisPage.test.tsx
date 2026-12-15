@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, ToastHost } from '../../components/ui/index.ts';
 import { setLocale, type Locale } from '../../i18n/index.ts';
 import { START_FEN } from '../../lib/chess.ts';
@@ -14,9 +14,18 @@ import { currentFen, parseInput } from './line.ts';
 import { analysisMessages } from './messages.ts';
 
 const analyze = vi.hoisted(() => vi.fn());
+const batchEngine = vi.hoisted(() => ({ dispose: vi.fn() }));
 vi.mock('../../engine/index.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../engine/index.ts')>(),
   getEngine: () => ({ analyze }),
+  createEngine: () => batchEngine,
+}));
+
+// "Classificar lances" runs through this; each test decides when the batch ends.
+const analyzePositions = vi.hoisted(() => vi.fn());
+vi.mock('../review/analyze.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../review/analyze.ts')>(),
+  analyzePositions,
 }));
 
 const book = vi.hoisted(() => ({ current: null as OpeningBook | null }));
@@ -33,6 +42,8 @@ afterEach(() => {
   cleanup();
   act(() => dismissToast());
   analyze.mockReset();
+  analyzePositions.mockReset();
+  batchEngine.dispose.mockClear();
   book.current = null;
   vi.unstubAllGlobals();
 });
@@ -215,4 +226,95 @@ it('scrolls only the panel body to the selected move on desktop, also when the M
   fireEvent.click(ply(3));
   expect(panel.scrollTop).toBe(10);
   expect(scrollIntoView).not.toHaveBeenCalled();
+});
+
+describe('replacing the whole line', () => {
+  const m = analysisMessages['pt-BR'];
+  const OTHER_PGN = '1. d4 d5 2. c4';
+  // A played move makes a sound, which jsdom cannot play.
+  beforeEach(() => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  function loadGame(text: string) {
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: m.loadButton }));
+  }
+  // The moves panel hides its notes while the line is empty: 1. e4 brings them back into view.
+  // The board library places the new pieces after its move animation.
+  async function newAnalysisAndE4() {
+    fireEvent.click(screen.getByRole('button', { name: m.newAnalysis }));
+    await waitFor(() => expect(document.querySelector('[data-square="e2"] [data-piece="wP"]')).not.toBeNull());
+    fireEvent.click(document.querySelector('[data-square="e2"]')!);
+    fireEvent.click(document.querySelector('[data-square="e4"]')!);
+    expect(ply(1)).toHaveTextContent('e4');
+  }
+  const replacements: [string, () => void | Promise<void>][] = [
+    ['loading another game', () => loadGame(OTHER_PGN)],
+    ['a new analysis', newAnalysisAndE4],
+  ];
+
+  async function classified() {
+    analyzePositions.mockResolvedValue([]);
+    renderAt(LONG_PGN);
+    fireEvent.click(screen.getByRole('button', { name: m.classify }));
+    expect(await screen.findByText(m.classifyDone)).toBeInTheDocument();
+  }
+
+  it.each(replacements)('clears the classification note on %s', async (_, replace) => {
+    await classified();
+    await replace();
+    expect(screen.queryByText(m.classifyDone)).toBeNull();
+  });
+
+  it.each(replacements)('clears a copy error on %s', async (_, replace) => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
+    renderAt(LONG_PGN);
+    fireEvent.click(screen.getByRole('button', { name: m.copyFen }));
+    expect(await screen.findByText(m.copyFailed('FEN'))).toBeInTheDocument();
+    await replace();
+    expect(screen.queryByText(m.copyFailed('FEN'))).toBeNull();
+  });
+
+  it('keeps the note through an invalid input, a move and navigation', async () => {
+    await classified();
+    loadGame('abc');
+    expect(screen.getByText(m.invalidInput)).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    fireEvent.click(screen.getByRole('button', { name: m.nav.end }));
+    fireEvent.click(document.querySelector('[data-square="f1"]')!);
+    fireEvent.click(document.querySelector('[data-square="c4"]')!);
+    expect(ply(5)).toHaveTextContent('c4');
+    expect(screen.getByText(m.classifyDone)).toBeInTheDocument();
+  });
+
+  it('stops a running classification when another game is loaded', async () => {
+    let finish = () => {};
+    let progress: (p: { done: number; total: number; position: unknown }) => void = () => {};
+    let signal: AbortSignal | undefined;
+    analyzePositions.mockImplementation((_fens, _engine, _settings, opts) => {
+      signal = opts.signal;
+      progress = opts.onProgress;
+      return new Promise<never[]>((resolve) => {
+        finish = () => resolve([]);
+      });
+    });
+    renderAt(LONG_PGN);
+    fireEvent.click(screen.getByRole('button', { name: m.classify }));
+    act(() => progress({ done: 1, total: 5, position: { fen: START_FEN, depth: 0, lines: [], score: { type: 'cp', value: 0 }, bestMove: null } }));
+    expect(screen.getByRole('progressbar', { name: m.classify })).toBeInTheDocument();
+
+    loadGame(OTHER_PGN);
+    expect(signal?.aborted).toBe(true);
+    expect(batchEngine.dispose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('progressbar', { name: m.classify })).toBeNull();
+
+    act(() => progress({ done: 2, total: 5, position: { fen: START_FEN, depth: 0, lines: [], score: { type: 'cp', value: 0 }, bestMove: null } }));
+    await act(async () => finish());
+    expect(screen.queryByRole('progressbar', { name: m.classify })).toBeNull();
+    expect(screen.queryByText(m.classifyDone)).toBeNull();
+  });
 });

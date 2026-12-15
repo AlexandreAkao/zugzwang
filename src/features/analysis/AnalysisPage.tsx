@@ -272,6 +272,15 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       });
   }
 
+  /** A whole new line: the old one's notes and any classification still running go with it. */
+  function replaceLine(next: MoveLine) {
+    stopBatch();
+    setBatch(null);
+    setBatchNote(null);
+    setCopyError(null);
+    setLine(next);
+  }
+
   function cancelBatch() {
     stopBatch();
     setBatch(null);
@@ -320,7 +329,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       setLoadStatus((st) => ({ ...st, inputError: true, loaded: null }));
       return;
     }
-    setLine(parsed);
+    replaceLine(parsed);
     setInput('');
     setLoadStatus({ urlError: false, inputError: false, loaded: parsed.plies.length });
   }
@@ -538,7 +547,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         title={m.title}
         subtitle={m.subtitle}
         actions={
-          <Button size="sm" onClick={() => setLine(newLine())}>
+          <Button size="sm" onClick={() => replaceLine(newLine())}>
             {m.newAnalysis}
           </Button>
         }
@@ -574,9 +583,10 @@ function MoveList({
   const l = useMessages(LABELS);
   const ref = useRef<HTMLOListElement>(null);
   const { index } = line;
-  // Keep the selected move in view. Below lg the list is its own box; from lg up only the panel body
-  // scrolls, so the scroller is the tab panel around the list. Only that element scrolls:
-  // scrollIntoView would also move the page.
+  // Keep the selected move in view. Below 1024px the list is its own box; from 1024px up only the
+  // panel body scrolls, so the scroller is the tab panel around the list. Only that element scrolls:
+  // scrollIntoView would also move the page. The breakpoint is BoardWorkspace's fixed 1024px, not
+  // `lg`, which follows the browser's font size.
   useEffect(() => {
     const list = ref.current;
     if (!list) return;
@@ -637,7 +647,7 @@ function MoveList({
   };
 
   return (
-    <ol ref={ref} className="grid max-h-64 grid-cols-[2.5rem_1fr_1fr] gap-y-0.5 overflow-y-auto lg:max-h-none lg:overflow-visible">
+    <ol ref={ref} className="grid max-h-64 grid-cols-[2.5rem_1fr_1fr] gap-y-0.5 overflow-y-auto min-[1024px]:max-h-none min-[1024px]:overflow-visible">
       {rows.map((r) => (
         <li key={r.no} className="contents">
           <span className="py-0.5 text-right text-sm text-fg-muted tabular-nums">{r.no}.</span>
