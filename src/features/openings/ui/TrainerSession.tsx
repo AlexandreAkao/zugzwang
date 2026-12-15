@@ -287,7 +287,7 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
     </>
   ) : (
     <>
-      <Button size="sm" icon={HintIcon} onClick={() => help(revealHint)} disabled={!userTurn || state.hintShown}>
+      <Button size="sm" icon={HintIcon} onClick={() => help(revealHint)} disabled={!userTurn || state.hintShown || state.solutionShown}>
         {m.hint}
       </Button>
       <Button size="sm" icon={SolutionIcon} onClick={() => help(revealSolution)} disabled={!userTurn || state.solutionShown}>

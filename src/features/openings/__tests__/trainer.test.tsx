@@ -156,6 +156,17 @@ describe('openings trainer', () => {
     ).toBeInTheDocument();
   });
 
+  it('turns off Hint once the solution is shown', async () => {
+    startTraining();
+    await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 });
+    const hint = screen.getByRole('button', { name: 'Hint' });
+    expect(hint).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show solution' }));
+    expect(screen.getByRole('button', { name: 'Show solution' })).toBeDisabled();
+    expect(hint).toBeDisabled();
+  });
+
   it('shows hint and solution only on request', async () => {
     startTraining();
     await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 });
