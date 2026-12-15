@@ -28,7 +28,14 @@ describe('DataDisplay', () => {
     const stat = container.firstElementChild as HTMLElement;
     expect(stat).not.toHaveClass('border');
     expect(stat).toHaveClass('bg-surface-2', 'p-3');
-    expect(within(stat).getByText('0').tagName).toBe('SPAN');
+    expect(within(stat).getByText('0').tagName).toBe('DIV');
+  });
+  it('Stat holds block content in its hint', () => {
+    render(<Stat label="Revisadas" value="3/5" hint={<ProgressBar aria-label="Progresso do dia" value={3} max={5} />} />);
+    const hint = screen.getByRole('progressbar', { name: 'Progresso do dia' }).closest<HTMLElement>('.mt-1')!;
+    // A div, so the bar's div is valid inside it; the hint keeps its look.
+    expect(hint.tagName).toBe('DIV');
+    expect(hint).toHaveClass('mt-1', 'block', 'text-xs', 'text-fg-muted');
   });
   it('Badge with an arbitrary color sets inline styles', () => {
     render(<Badge color="#ef4444">??</Badge>);
