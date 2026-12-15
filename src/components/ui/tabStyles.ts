@@ -12,11 +12,14 @@ const TAB_BASE =
 const LIST_BASE = 'max-w-full overflow-x-auto p-1';
 
 const TAB_VARIANTS: Record<TabVariant, { list: string; tab: string; active: string; inactive: string }> = {
+  // The baseline and the active bar are painted inside the list's padding box, where the scroll
+  // container does not clip them: a 1px line at its bottom edge, and a 2px bar that reaches down
+  // through the 4px padding to cover it.
   underline: {
-    list: 'flex gap-1 border-b border-line',
-    tab: '',
-    active: 'border-b-2 border-accent text-fg',
-    inactive: 'border-b-2 border-transparent text-fg-muted hover:text-fg',
+    list: 'flex gap-1 bg-[linear-gradient(to_top,var(--color-line)_1px,transparent_1px)]',
+    tab: 'relative after:absolute after:inset-x-0 after:-bottom-1 after:h-0.5',
+    active: 'text-fg after:bg-accent',
+    inactive: 'text-fg-muted hover:text-fg',
   },
   segmented: {
     list: 'inline-flex rounded-control bg-surface-2',
