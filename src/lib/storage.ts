@@ -47,24 +47,34 @@ export function useStorageFailure() {
   return useSyncExternalStore(subscribeStorageFailure, () => failed);
 }
 
-/** A quota recovery callback may free space for another attempt. */
-export function saveJSON<T>(
-  key: string,
-  value: T,
-  s: KeyValueStore | null = storage(),
-  freeSpace?: () => boolean,
-): boolean {
+// Each step releases one cache entry. A single write only scans the cache once.
+type StorageReclaimer = (key: string, store: KeyValueStore) => Iterator<void>;
+let reclaim: StorageReclaimer | null = null;
+
+export function setStorageReclaimer(reclaimer: StorageReclaimer | null) {
+  reclaim = reclaimer;
+}
+
+function quotaExceeded(error: unknown): boolean {
+  return (error instanceof DOMException || error instanceof Error) &&
+    (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED');
+}
+
+export function saveJSON<T>(key: string, value: T, s: KeyValueStore | null = storage()): boolean {
   try {
     if (s) {
       const json = JSON.stringify(value);
-      do {
+      let attempts: Iterator<void> | undefined;
+      for (;;) {
         try {
           s.setItem(STORAGE_PREFIX + key, json);
           return true;
         } catch (error) {
-          if (!(error instanceof DOMException || error instanceof Error) || error.name !== 'QuotaExceededError') break;
+          if (!reclaim || !quotaExceeded(error)) break;
+          attempts ??= reclaim(key, s);
+          if (attempts.next().done) break;
         }
-      } while (freeSpace?.());
+      }
     }
   } catch {
     // Serialization or storage access during recovery can also fail.

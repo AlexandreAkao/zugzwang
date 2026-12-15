@@ -12,6 +12,7 @@ export const shellMessages = defineMessages({
     },
     navLabel: 'Navegação principal',
     homeLink: 'Zugzwang — início',
+    analysesRemoved: 'Removemos as análises mais antigas para liberar espaço. Suas partidas continuam salvas e podem ser analisadas de novo.',
     storageFull: 'O armazenamento do navegador está cheio ou indisponível. As alterações recentes não estão sendo salvas.',
     routeError: {
       title: 'Não foi possível abrir esta página',
@@ -69,6 +70,7 @@ export const shellMessages = defineMessages({
     },
     navLabel: 'Main navigation',
     homeLink: 'Zugzwang — home',
+    analysesRemoved: 'Older analyses were removed to free up space. Your games are still saved and can be analyzed again.',
     storageFull: 'Browser storage is full or unavailable. Recent changes aren’t being saved.',
     routeError: {
       title: 'This page couldn’t load',

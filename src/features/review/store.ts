@@ -1,19 +1,11 @@
-import { appKeys } from '../../lib/backup';
 import { getGame, type StoredGame } from '../../lib/games';
-import { loadJSON, removeKey, saveJSON, STORAGE_PREFIX } from '../../lib/storage';
+import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
+import { KEYS } from './keys';
 import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
-/** Storage keys (auto-prefixed with 'zugzwang:' by the storage module). */
-export const KEYS = {
-  analysis: (gameId: string) => `review:analysis:${gameId}`,
-  draft: (gameId: string) => `review:draft:${gameId}`,
-  index: 'review:index',
-  settings: 'review:settings',
-  profile: 'review:profile',
-  drills: 'review:drills',
-} as const;
+export { KEYS } from './keys';
 
 export interface ReviewProfile {
   /** Usernames/names that identify the user in PGN tags (for playerColor detection). */
@@ -107,40 +99,22 @@ export function loadAnalysis(gameId: string): StoredAnalysis | null {
 
 const reviewCache = new Map<string, GameReview>();
 
-/** The index can outlive raw analyses or be missing after a failed index write. */
-function evictionCandidates(except: string): string[] {
-  const prefix = STORAGE_PREFIX + KEYS.analysis('');
-  const candidates: { id: string; analyzedAt: string }[] = [];
-  for (const key of appKeys()) {
-    if (!key.startsWith(prefix)) continue;
-    const id = key.slice(prefix.length);
-    if (id === except) continue;
-    const analysis = loadAnalysis(id);
-    if (analysis) candidates.push({ id, analyzedAt: analysis.analyzedAt });
-  }
-  return candidates.sort((a, b) => Date.parse(a.analyzedAt) - Date.parse(b.analyzedAt)).map(({ id }) => id);
-}
-
 /**
- * Persist an analysis and its index entry. Returns false when the raw analysis
- * could not be stored (quota) — the index entry is still saved so insights work.
+ * Keep the last successful review on a failed replacement. For a new review,
+ * try to save at least the index entry so insights and drills remain available.
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
-  let candidates: string[] | undefined;
-  const stored = saveJSON(KEYS.analysis(game.id), analysis, undefined, () => {
-    candidates ??= evictionCandidates(game.id);
-    const oldest = candidates.shift();
-    if (!oldest) return false;
-    removeKey(KEYS.analysis(oldest));
-    return true;
-  });
+  const stored = saveJSON(KEYS.analysis(game.id), analysis);
+  // Writing the replacement index could evict the very analysis we just protected.
+  if (!stored && loadAnalysis(game.id)) return { review, stored };
   if (stored) removeKey(KEYS.draft(game.id));
   const idx = loadIndex();
   idx[game.id] = toIndexEntry(review);
   saveIndex(idx);
   reviewCache.set(cacheKey(game, analysis), review);
-  return { review, stored };
+  // The index write can itself reclaim the raw analysis.
+  return { review, stored: stored && loadAnalysis(game.id) !== null };
 }
 
 function cacheKey(game: StoredGame, a: StoredAnalysis): string {
