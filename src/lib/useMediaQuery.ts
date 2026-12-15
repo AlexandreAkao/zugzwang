@@ -6,6 +6,9 @@ export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 // both follow the browser's default font size and never disagree.
 export const DESKTOP_QUERY = '(min-width: 64rem)';
 
+/** Tailwind's `sm` (40rem), where a phone layout can widen for a tablet. */
+export const TABLET_QUERY = '(min-width: 40rem)';
+
 function mediaQueryList(query: string): MediaQueryList | null {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' ? null : window.matchMedia(query);
 }

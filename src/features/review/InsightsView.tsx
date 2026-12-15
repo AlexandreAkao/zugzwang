@@ -16,6 +16,7 @@ import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { listGames } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import type { Opening } from '../openings/model/types.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { formatScore } from './classify.ts';
@@ -215,51 +216,7 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {/* min-w-0: a grid item would otherwise grow to the table's width instead of letting it scroll. */}
-        <Card title={t.byOpening} className="min-w-0">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="text-left text-fg-muted">
-                <tr>
-                  <th className="pb-2 font-medium">{t.colOpening}</th>
-                  <th className="pb-2 pl-3 text-right font-medium">{t.colGames}</th>
-                  <th className="pb-2 pl-3 text-right font-medium">{t.colWdl}</th>
-                  <th className="pb-2 pl-3 text-right font-medium">{t.colAccuracy}</th>
-                  <th className="pb-2 pl-3 text-right font-medium" title={t.colSeriousTitle}>
-                    {t.colSerious}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line border-t border-line">
-                {ins.byOpening.map((o) => {
-                  const course = courses.get(o.key);
-                  return (
-                    <tr key={o.key}>
-                      <td className="py-2 pr-2">
-                        {o.name}
-                        {course && (
-                          <div>
-                            <TrainLink to={paths.opening(course.id)} title={t.courseTitle}>
-                              {t.course(tx(course.name, locale))}
-                            </TrainLink>
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2 pl-3 text-right tabular-nums">{o.games}</td>
-                      <td className="py-2 pl-3 text-right tabular-nums text-fg-muted">
-                        {o.wins}/{o.draws}/{o.losses}
-                      </td>
-                      <td className="py-2 pl-3 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
-                      <td className={cn('py-2 pl-3 text-right tabular-nums', o.seriousPerGame >= 1 && 'text-danger-text')}>
-                        {fixed(o.seriousPerGame, 1, locale)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Card>
+        <OpeningBreakdown ins={ins} courses={courses} />
 
         <Card title={t.byPiece}>
           {ins.byPiece.length === 0 ? (
@@ -309,6 +266,104 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+/**
+ * Games, results, accuracy and serious errors per opening: a table from `lg`, and below it one
+ * item per opening in the same card, its figures in two columns.
+ */
+function OpeningBreakdown({ ins, courses }: { ins: Insights; courses: Map<string, Opening> }) {
+  const t = useMessages(INSIGHTS);
+  const locale = useLocale();
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const courseLink = (key: string) => {
+    const course = courses.get(key);
+    return (
+      course && (
+        <div>
+          <TrainLink to={paths.opening(course.id)} title={t.courseTitle}>
+            {t.course(tx(course.name, locale))}
+          </TrainLink>
+        </div>
+      )
+    );
+  };
+  const serious = (v: number) => cn('tabular-nums', v >= 1 && 'text-danger-text');
+  return (
+    // min-w-0: a grid item would otherwise grow to the table's width instead of letting it scroll.
+    <Card title={t.byOpening} className="min-w-0">
+      {desktop ? (
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="text-left text-fg-muted">
+              <tr>
+                <th className="pb-2 font-medium">{t.colOpening}</th>
+                <th className="pb-2 pl-3 text-right font-medium">{t.colGames}</th>
+                <th className="pb-2 pl-3 text-right font-medium">{t.colWdl}</th>
+                <th className="pb-2 pl-3 text-right font-medium">{t.colAccuracy}</th>
+                <th className="pb-2 pl-3 text-right font-medium" title={t.colSeriousTitle}>
+                  {t.colSerious}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line border-t border-line">
+              {ins.byOpening.map((o) => (
+                <tr key={o.key}>
+                  <td className="py-2 pr-2">
+                    {o.name}
+                    {courseLink(o.key)}
+                  </td>
+                  <td className="py-2 pl-3 text-right tabular-nums">{o.games}</td>
+                  <td className="py-2 pl-3 text-right tabular-nums text-fg-muted">
+                    {o.wins}/{o.draws}/{o.losses}
+                  </td>
+                  <td className="py-2 pl-3 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
+                  <td className={cn('py-2 pl-3 text-right', serious(o.seriousPerGame))}>{fixed(o.seriousPerGame, 1, locale)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <ul className="divide-y divide-line">
+          {ins.byOpening.map((o) => (
+            <li key={o.key} className="py-3 first:pt-0 last:pb-0">
+              <p className="font-medium">{o.name}</p>
+              {courseLink(o.key)}
+              <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
+                <OpeningFigure label={t.colGames}>
+                  <span className="tabular-nums">{o.games}</span>
+                </OpeningFigure>
+                <OpeningFigure label={t.colWdl}>
+                  <span className="tabular-nums">
+                    {o.wins}/{o.draws}/{o.losses}
+                  </span>
+                </OpeningFigure>
+                <OpeningFigure label={t.colAccuracy}>
+                  <span className="tabular-nums">{percent(o.avgAccuracy, 0, locale)}</span>
+                </OpeningFigure>
+                <OpeningFigure label={t.colSerious} title={t.colSeriousTitle}>
+                  <span className={serious(o.seriousPerGame)}>{fixed(o.seriousPerGame, 1, locale)}</span>
+                </OpeningFigure>
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** One figure of an opening's item: its muted label over the value. */
+function OpeningFigure({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-fg-muted" title={title}>
+        {label}
+      </dt>
+      <dd>{children}</dd>
     </div>
   );
 }

@@ -1,11 +1,12 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_ARROW } from '../../../components/boardTheme.ts';
 import { msg } from '../../../i18n/index.ts';
 import { paths } from '../../../lib/paths.ts';
+import { saveGame } from '../../../lib/games.ts';
 import { saveJSON } from '../../../lib/storage.ts';
-import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
+import { DESKTOP_QUERY, TABLET_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import type { TrendPoint } from '../insights.ts';
 import InsightsView from '../InsightsView.tsx';
@@ -92,6 +93,59 @@ describe('InsightsView', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
   });
 
+  /** Adds a won, mistake-free Italian game to the review index `seedMistakes` saved: a second opening. */
+  function seedItalian() {
+    const game = saveGame({
+      pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 *', white: 'Eu', black: 'Bia', result: '1-0', playerColor: 'white',
+      source: 'pgn', playedAt: null, opening: 'Italian Game',
+    })!;
+    saveJSON(KEYS.index, {
+      ...loadIndex(),
+      [game.id]: { mistakes: [], counts: {}, phaseMoves: { white: { opening: 3, middlegame: 0, endgame: 0 } }, accuracy: {} },
+    });
+  }
+
+  it('lists the openings as cards on a phone', () => {
+    seedMistakes(4, true);
+    seedItalian();
+    setMediaQuery(DESKTOP_QUERY, false);
+    const phone = renderView();
+
+    const section = () => screen.getByRole('heading', { level: 2, name: 'Por abertura' }).closest('section')!;
+    expect(section().querySelector('table')).toBeNull();
+    const items = within(section()).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    // Sorted by serious errors: the unknown opening's 3 mistakes first, then the clean Italian game.
+    expect(items[0]).toHaveTextContent('Abertura desconhecida');
+    expect(items[1]).toHaveTextContent('Abertura Italiana');
+    expect(within(section()).getAllByText('Erros graves/part.')).toHaveLength(2);
+    for (const label of ['Partidas', 'V/E/D', 'Precisão']) {
+      expect(within(section()).getAllByText(label)).toHaveLength(2);
+    }
+    expect(within(items[1]).getByRole('link')).toHaveAttribute('href', paths.opening('italian'));
+    expect(within(items[1]).getByText('1/0/0')).toBeInTheDocument();
+    // From one serious error per game the figure is in danger, as in the table.
+    expect(within(items[0]).getByText('3,0')).toHaveClass('text-danger-text');
+    expect(within(items[1]).getByText('0,0')).not.toHaveClass('text-danger-text');
+    for (const value of [within(items[0]).getByText('3,0'), within(items[1]).getByText('1/0/0')]) {
+      expect(value).toHaveClass('tabular-nums');
+    }
+    phone.unmount();
+
+    setMediaQuery(DESKTOP_QUERY, true);
+    renderView();
+    const table = section().querySelector('table');
+    expect(table).not.toBeNull();
+    expect(within(table!).getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Abertura',
+      'Partidas',
+      'V/E/D',
+      'Precisão',
+      'Erros graves/part.',
+    ]);
+    expect(within(section()).queryByRole('listitem')).toBeNull();
+  });
+
   /** The x where the axis labels end, i.e. the room they have left of it. */
   const axisLabelRoom = (svg: Element) => Math.min(...[...svg.querySelectorAll('text')].map((t) => Number(t.getAttribute('x'))));
 
@@ -131,7 +185,7 @@ describe('InsightsView', () => {
     phone.unmount();
 
     // From 640px the phone canvas would stretch its 14-unit labels to about 27px: a wider one keeps them near 14px.
-    setMediaQuery('(min-width: 40rem)', true);
+    setMediaQuery(TABLET_QUERY, true);
     const tablet = chart(false);
     const middle = screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' });
     expect(middle).toHaveAttribute('viewBox', '0 0 720 220');
@@ -144,7 +198,7 @@ describe('InsightsView', () => {
     expect(axisLabelRoom(wide)).toBeGreaterThanOrEqual(40);
     desktop.unmount();
 
-    setMediaQuery('(min-width: 40rem)', false);
+    setMediaQuery(TABLET_QUERY, false);
     setMediaQuery(DESKTOP_QUERY, false);
     render(
       <MemoryRouter>

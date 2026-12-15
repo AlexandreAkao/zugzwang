@@ -16,9 +16,6 @@ interface AnalysisStripProps {
   onCancel: () => void;
 }
 
-/** Height in px the strip takes when it shows: its 44px line and the 16px under it. */
-export const ANALYSIS_STRIP_HEIGHT = 60;
-
 /**
  * The engine's state above the workspace: progress and Pause while it runs, the outcome and the
  * button that starts it otherwise. A saved review opens without it; Resumo then holds Reanalisar.

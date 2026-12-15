@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { BoardWorkspace } from '../../components/BoardWorkspace.tsx';
+import { PAGE_ROWS } from '../../components/boardLayout.ts';
 import { BOARD_ARROW, SQUARE_STYLES } from '../../components/boardTheme.ts';
 import {
   AnalyzeIcon,
@@ -466,8 +467,7 @@ function DrillWorkspace({
       announcementKey={run.errors}
       actions={actions}
       below={below}
-      // The games area's tabs and the description line above the workspace.
-      extraHeight={76}
+      extraHeight={PAGE_ROWS.tabsAndIntro}
       panelLabel={t.title}
       sections={[{ key: 'puzzle', label: t.puzzle, content: details }]}
       active="puzzle"

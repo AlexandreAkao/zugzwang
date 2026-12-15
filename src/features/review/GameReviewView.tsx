@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow } from '../../components/Board.tsx';
 import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
+import { PAGE_ROWS } from '../../components/boardLayout.ts';
 import { BOARD_ARROW } from '../../components/boardTheme.ts';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import {
@@ -25,7 +26,7 @@ import { getGame, type StoredGame } from '../../lib/games.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
-import { ANALYSIS_STRIP_HEIGHT, AnalysisStrip } from './AnalysisStrip.tsx';
+import { AnalysisStrip } from './AnalysisStrip.tsx';
 import { isMistakeMove } from './analyze.ts';
 import { ClassGlyph } from './ClassGlyph.tsx';
 import { fenTurn, formatScore, opposite, positionWhiteWin } from './classify.ts';
@@ -394,9 +395,10 @@ function GameReview({ game }: { game: StoredGame }) {
         announcement={announcement}
         actions={actions}
         below={below}
-        // 29px of the back link, 43px of the controls and a two-line verdict, and the analysis
-        // strip while it shows, so the controls stay in the window during an analysis.
-        extraHeight={72 + (analysisStripShown(runner) ? ANALYSIS_STRIP_HEIGHT : 0)}
+        // The analysis strip counts only while it shows, so the controls stay in the window during an analysis.
+        extraHeight={
+          PAGE_ROWS.backLink + PAGE_ROWS.twoLineFeedback + (analysisStripShown(runner) ? PAGE_ROWS.analysisStrip : 0)
+        }
         panelLabel={t.panel}
         sections={sections}
         active={section}
