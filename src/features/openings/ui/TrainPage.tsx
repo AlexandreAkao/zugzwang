@@ -60,7 +60,10 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
     if (pool.length === 0) return;
     saveSelection(opening.id, selection);
     const first = pickNextLine(pool, { progress: loadProgress(), today: todayISO() });
-    if (first) setSession({ first, pool });
+    if (!first) return;
+    setSession({ first, pool });
+    // On a phone Start sits under the long setup card: open the session at the top, with the board in view.
+    window.scrollTo(0, 0);
   }
 
   const header = (

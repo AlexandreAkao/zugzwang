@@ -15,6 +15,9 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new Event('close')); };
 }
 
+// jsdom logs "Not implemented" for window.scrollTo; the pages call it when a session starts.
+if (typeof window !== 'undefined') window.scrollTo = () => {};
+
 // Existing assertions are written in pt-BR; tests that need English set it explicitly.
 beforeEach(() => {
   setLocale('pt-BR');

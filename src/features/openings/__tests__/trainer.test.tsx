@@ -83,6 +83,14 @@ function play(move: Move): boolean {
 }
 
 describe('openings trainer', () => {
+  it('brings the session to the top of the page', async () => {
+    // On a phone Start training sits under the long setup card, so the page is scrolled when the board appears.
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    startTraining();
+    expect(screen.getByTestId('board')).toBeInTheDocument();
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
   it('returns to the position after a wrong move without the answer', async () => {
     startTraining();
     await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 });
