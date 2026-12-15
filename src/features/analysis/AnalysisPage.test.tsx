@@ -161,14 +161,19 @@ it.each<Locale>(['pt-BR', 'en'])('connects a book move, verdict and square badge
   book.current = { size: 1, has: () => true };
   const m = analysisMessages[locale];
   const l = LABELS[locale];
-  renderAt('/analysis?pgn=' + encodeURIComponent('1. e4'));
+  const { container } = renderAt('/analysis?pgn=' + encodeURIComponent('1. e4'));
   fireEvent.click(screen.getByRole('tab', { name: m.moves }));
 
   expect(screen.getByTestId('move-class')).toHaveTextContent(l.classSentence.book('e4'));
   expect(screen.getByTestId('square-badge')).toHaveAttribute('data-square', 'e4');
+  expect(screen.getByTestId('square-badge').querySelector('svg')).not.toBeNull();
   expect(document.querySelector('[data-class="book"] svg')).not.toBeNull();
   expect(screen.getByText(GAME[locale].legend).closest('details')).not.toHaveAttribute('open');
-  const live = document.querySelector('[aria-live="polite"]');
+  // The page renders here without the shell, so its container stands for `main`. The board
+  // library adds its own assertive region next to the board (ruling D3); every other one is ours.
+  const lives = [...container.querySelectorAll('[aria-live]')].filter((n) => !n.id.startsWith('DndLiveRegion'));
+  expect(lives).toHaveLength(1);
+  const [live] = lives;
   expect(live).toHaveTextContent(m.blackTurn);
   expect(live).toHaveTextContent(l.classSentence.book('e4'));
 });

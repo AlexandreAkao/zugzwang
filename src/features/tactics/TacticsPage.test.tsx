@@ -175,7 +175,10 @@ describe('wrong moves', () => {
       expect(region).toHaveTextContent('h3');
       expect(region).toHaveTextContent(m.feedback.wrong);
       expect(region).toHaveTextContent(m.feedback.yourTurn('white'));
+      // Neither the figurines on screen nor the plain SAN the live line uses, nor a hint square.
       expect(document.body.textContent).not.toContain(displaySan('Rxa8#'));
+      expect(document.body.textContent).not.toContain('Rxa8');
+      expect(props().squareStyles).toBeUndefined();
       expect(screen.queryByTestId('puzzle-solution')).toBeNull();
       expect(trainer.loadStats()).toMatchObject({ played: 1, solved: 0, streak: 0, reviews: [{ id: 'back-rank', box: 1, due: '2027-01-02' }] });
       expect(screen.queryByText(m.review)).toBeNull();

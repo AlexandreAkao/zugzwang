@@ -132,6 +132,11 @@ describe('Board read-only state', () => {
     expect(badge.querySelector('svg')).not.toBeNull();
     expect(badge.closest('[inert]')).toBeNull();
     expect(badge).toHaveAccessibleName(LABELS[locale].classLabel.book);
+    // h8 is the top-right square for White and the bottom-left one for Black. jsdom's CSS parser
+    // mangles min() and max(), so only the square's own calc() terms are compared.
+    const [left, top] = orientation === 'white' ? ['calc(100% - 3.6cqw)', 'calc(0% - 1.8cqw)'] : ['calc(12.5% - 3.6cqw)', 'calc(87.5% - 1.8cqw)'];
+    expect(badge.style.left).toContain(left);
+    expect(badge.style.top).toContain(top);
   });
 
   it('locks a pending promotion', () => {

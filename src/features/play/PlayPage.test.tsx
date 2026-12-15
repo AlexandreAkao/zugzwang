@@ -137,6 +137,24 @@ describe('PlayPage workspace', () => {
       expect(engine.bestMove).not.toHaveBeenCalled();
     });
 
+    it('plays Black when Black is picked, and remembers the choice', async () => {
+      localStorage.clear();
+      setLocale(locale);
+      renderPage();
+      // The setup preview is White's view.
+      expect(document.querySelector('[data-square]')).toHaveAttribute('data-square', 'a8');
+
+      fireEvent.click(screen.getByRole('radio', { name: m.colors.black }));
+      fireEvent.click(screen.getByRole('button', { name: m.start }));
+      await advance(0);
+
+      expect(JSON.parse(localStorage.getItem('zugzwang:play:prefs') ?? 'null')).toMatchObject({ color: 'black' });
+      expect(JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null')).toMatchObject({ playerColor: 'black' });
+      // Black at the bottom: the board's first square is h1 instead of a8.
+      expect(document.querySelector('[data-square]')).toHaveAttribute('data-square', 'h1');
+      expect(engine.replies).toHaveLength(1);
+    });
+
     it('shows a win even on the moves tab', async () => {
       setLocale(locale);
       setMediaQuery(DESKTOP, true);
@@ -235,7 +253,8 @@ describe('PlayPage workspace', () => {
     await advance(0);
     fireEvent.click(within(screen.getByRole('dialog', { name: m.resign })).getByRole('button', { name: m.resign }));
     await advance(0);
-    engine.replies[0]?.('d8h4');
+    expect(engine.replies).toHaveLength(1);
+    engine.replies[0]('d8h4');
     await advance(BOT_DELAY_MS);
 
     expect(live()).toHaveTextContent(m.lost);

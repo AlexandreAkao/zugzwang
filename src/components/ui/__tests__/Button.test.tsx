@@ -34,7 +34,7 @@ describe('Button', () => {
   it('IconButton requires an aria-label by type, not a label', () => {
     const neverRendered = () =>
       // @ts-expect-error an IconButton has no visible label, so it takes aria-label
-      <IconButton icon={CloseIcon} label="Fechar" />;
+      <IconButton icon={CloseIcon} aria-label="Fechar" label="Fechar" />;
     expect(neverRendered).toBeTypeOf('function');
   });
   it('the legacy barrel still exports Button, Spinner, Card and PageHeader', async () => {

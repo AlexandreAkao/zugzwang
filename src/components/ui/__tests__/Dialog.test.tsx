@@ -213,10 +213,6 @@ describe('Dialog', () => {
     it('skips disabled, unreachable and unchecked controls at the ends', () => {
       const { close } = renderDialog(
         <>
-          <fieldset aria-label="Lado">
-            <input type="radio" name="lado" aria-label="Brancas" />
-            <input type="radio" name="lado" aria-label="Pretas" defaultChecked />
-          </fieldset>
           <button>Cancelar</button>
           <button disabled>Salvar</button>
           <button tabIndex={-1}>Ajuda</button>
@@ -228,9 +224,22 @@ describe('Dialog', () => {
       expect(close).toHaveFocus();
       expect(tab(true)).toBe(false);
       expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
-      // Only the checked radio of a native group is a Tab stop.
-      screen.getByRole('radio', { name: 'Pretas' }).focus();
-      expect(tab()).toBe(true);
+    });
+
+    it('treats the checked radio of a last native group as the last stop', () => {
+      // The unchecked radio comes last in the document, so only the group rule can skip it.
+      const { close } = renderDialog(
+        <fieldset aria-label="Lado">
+          <input type="radio" name="lado" aria-label="Brancas" defaultChecked />
+          <input type="radio" name="lado" aria-label="Pretas" />
+        </fieldset>,
+      );
+      screen.getByRole('radio', { name: 'Brancas' }).focus();
+      expect(tab()).toBe(false);
+      expect(close).toHaveFocus();
+      expect(tab(true)).toBe(false);
+      expect(screen.getByRole('radio', { name: 'Brancas' })).toHaveFocus();
+      expect(screen.getByRole('radio', { name: 'Pretas' })).not.toHaveFocus();
     });
 
     it('skips a last control hidden with visibility at the wrap', () => {
