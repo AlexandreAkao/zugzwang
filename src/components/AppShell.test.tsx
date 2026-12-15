@@ -5,7 +5,7 @@ import { getLocale } from '../i18n/index.ts';
 import { saveJSON } from '../lib/storage.ts';
 import { AppShell } from './AppShell.tsx';
 import { activeNavItem } from './nav.ts';
-import { requestConfirm } from './ui/index.ts';
+import { LightThemeIcon, requestConfirm, TodayIcon } from './ui/index.ts';
 
 afterEach(cleanup);
 
@@ -86,6 +86,16 @@ describe('AppShell', () => {
     expect(within(dialog).getByText('Seus dados ficam apenas neste navegador.')).toBeInTheDocument();
     expect(within(dialog).getByText(/Stockfish/)).toBeInTheDocument();
     expect(document.querySelector('footer')).toBeNull();
+  });
+
+  it('distinguishes Today from Light and stacks only rail languages', () => {
+    renderShell();
+    expect(TodayIcon).not.toBe(LightThemeIcon);
+    const rail = screen.getByRole('complementary');
+    fireEvent.click(screen.getByRole('button', { name: 'Mais' }));
+    const sheet = screen.getByRole('dialog', { name: 'Mais opções' });
+    expect(within(rail).getByRole('group', { name: 'Idioma' })).toHaveClass('flex-col');
+    expect(within(sheet).getByRole('group', { name: 'Idioma' })).not.toHaveClass('flex-col');
   });
 
   it('the "Mais" sheet offers Análise, theme and language', () => {

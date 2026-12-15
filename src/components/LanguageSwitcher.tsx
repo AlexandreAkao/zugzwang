@@ -28,7 +28,7 @@ export function LanguageSwitcher({ className }: { className?: string }) {
             onClick={() => setLocale(l)}
             className={cn(
               'rounded-md px-2 py-1 transition-colors',
-              active ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg',
+              active ? 'bg-surface text-fg' : 'text-fg-muted hover:text-fg',
             )}
           >
             {SHORT[l]}

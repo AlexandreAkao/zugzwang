@@ -1,6 +1,6 @@
 /** Semantic icon aliases: the only module that imports icons from lucide-react. */
 export {
-  Sun as TodayIcon,
+  CalendarDays as TodayIcon,
   BookOpen as OpeningsIcon,
   Target as TacticsIcon,
   Swords as PlayIcon,
