@@ -14,7 +14,7 @@
 /* The page functions below run in the browser through Runtime.evaluate. */
 /* global document, window, Node, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Chess } from 'chess.js';
@@ -1201,9 +1201,14 @@ async function liveAnalysis(locale) {
   const entry = newEntry(report.live, { step: 10, part: 'analysis', locale, theme: 'light', size: DESKTOP.join('x') });
   await openScene('analysis', 'light', locale, DESKTOP);
   await waitFor('move class', () => document.querySelector('[data-testid="move-class"]'));
-  // Wait for a class that holds for two seconds.
+  // Wait for a class that holds for two seconds; one that keeps changing fails the check.
   let pill = await call(() => document.querySelector('[data-testid="move-class"]').textContent.trim());
+  const started = Date.now();
   for (let stable = Date.now(); Date.now() - stable < 2000; ) {
+    if (Date.now() - started > TIMEOUT) {
+      check(entry, 'class settles for two seconds', `stable within ${TIMEOUT / 1000}s`, pill, false);
+      return;
+    }
     await sleep(250);
     const now = await call(() => document.querySelector('[data-testid="move-class"]').textContent.trim());
     if (now !== pill) {
@@ -1238,9 +1243,11 @@ async function liveAnalysis(locale) {
 // ------------------------------------------------------------------ main
 
 async function main() {
+  // Before the profile exists, so a missing Chrome leaves nothing behind.
+  const binary = chromeBinary();
   const profile = mkdtempSync(join(tmpdir(), 'zz-capture-chrome-'));
   const chrome = spawn(
-    chromeBinary(),
+    binary,
     [
       '--headless=new',
       '--remote-debugging-address=127.0.0.1',
@@ -1262,6 +1269,11 @@ async function main() {
     ],
     { stdio: 'ignore' },
   );
+  // A binary that cannot start emits 'error' instead of throwing; unheard, it would crash Node.
+  const failedToStart = new Promise((_, reject) => {
+    chrome.once('error', (error) => reject(new Error(`Chrome did not start: ${error.message}`)));
+  });
+  failedToStart.catch(() => {}); // read by the race below
   let ws;
   const abort = () => {
     chrome.kill('SIGTERM');
@@ -1270,7 +1282,7 @@ async function main() {
   };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, abort);
   try {
-    const [port] = (await waitForFile(join(profile, 'DevToolsActivePort'), TIMEOUT)).split('\n');
+    const [port] = (await Promise.race([waitForFile(join(profile, 'DevToolsActivePort'), TIMEOUT), failedToStart])).split('\n');
     const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
     report.chrome = version.Browser;
     // A page of our own, rather than the start page Chrome may still be replacing.
@@ -1319,7 +1331,8 @@ async function main() {
   } finally {
     ws?.close();
     // A Chrome that died from a signal has `signalCode` set and `exitCode` null, and its 'exit' has fired.
-    const exited = () => chrome.exitCode !== null || chrome.signalCode !== null;
+    // One that never started has no pid.
+    const exited = () => chrome.pid === undefined || chrome.exitCode !== null || chrome.signalCode !== null;
     if (!exited()) {
       const gone = new Promise((resolve) => chrome.once('exit', resolve));
       chrome.kill('SIGTERM');
@@ -1336,8 +1349,11 @@ async function main() {
     ...Object.keys(SCENES).flatMap((scene) => SIZES.map(([w]) => `${theme}-${scene}-${w}.png`)),
     `${theme}-wrong-390.png`,
   ]);
-  const missing = expectedFiles.filter((f) => !existsSync(join(outDir, f)));
-  report.images = { expected: expectedFiles.length, missing };
+  // Only images written by this run count: an old PNG left in the directory is stale, not present.
+  const startedAt = Date.parse(report.startedAt);
+  const stale = expectedFiles.filter((f) => existsSync(join(outDir, f)) && statSync(join(outDir, f)).mtimeMs < startedAt);
+  const missing = expectedFiles.filter((f) => !existsSync(join(outDir, f)) || stale.includes(f));
+  report.images = { expected: expectedFiles.length, missing, stale };
   if (missing.length) report.failures.push({ name: 'missing captures', expected: expectedFiles.length, observed: missing, pass: false });
 }
 

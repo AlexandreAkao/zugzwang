@@ -70,6 +70,16 @@ Os problemas de táticas ficam em `src/features/tactics/puzzles.json`, que é ge
 
 Os lances teóricos são consultados em `src/features/review/bookData.ts`, gerado por `node scripts/build-book.mjs` (passe uma pasta com `a.tsv` … `e.tsv` para não baixar). O script reproduz todas as linhas do conjunto `chess-openings` do Lichess e dos cursos do próprio app e guarda os hashes de 32 bits das posições alcançadas (cerca de 8.200 posições, 44 KB). O app carrega esse arquivo só quando precisa, num chunk separado.
 
+O script `scripts/capture-redesign.mjs` conduz um Chrome headless (defina `CHROME_BIN` se ele não estiver no lugar de costume) pelo build de produção. Ele salva capturas nos dois temas e confere layout, teclado e a região ao vivo. São três passos, em dois terminais:
+
+```bash
+mkdir -p /tmp/zz-shots && ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed  # dados de exemplo
+pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort                         # deixe rodando
+node scripts/capture-redesign.mjs http://127.0.0.1:4173 /tmp/zz-shots                         # PNGs + report.json
+```
+
+Ele sai com código 1 quando alguma verificação falha e lista as falhas; os detalhes ficam em `report.json`.
+
 Os arquivos do motor (`stockfish-19-lite-single.js` e `.wasm`, cerca de 1,9 MB) são copiados de `node_modules/stockfish` para `public/engine/` pelo script `scripts/copy-engine.mjs`, que roda sozinho no `install`, no `dev` e no `build`. A pasta fica fora do git. O build *single-thread* dispensa os cabeçalhos COOP/COEP, então funciona em qualquer hospedagem estática.
 
 ## Stack

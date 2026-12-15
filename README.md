@@ -69,6 +69,18 @@ pnpm test      # tests (Vitest)
 pnpm lint      # ESLint
 ```
 
+### Browser check
+
+`scripts/capture-redesign.mjs` drives a headless Chrome (set `CHROME_BIN` if it is not in the usual place) through the production build. It saves screenshots in both themes and checks layout, keyboard and the live region. Three steps, in two terminals:
+
+```bash
+mkdir -p /tmp/zz-shots && ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed  # seed data
+pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort                         # keep it running
+node scripts/capture-redesign.mjs http://127.0.0.1:4173 /tmp/zz-shots                         # PNGs + report.json
+```
+
+It exits 1 when a check fails and lists the failures; `report.json` has the details.
+
 ### Stockfish
 
 `scripts/copy-engine.mjs` copies the engine files (`stockfish-19-lite-single.js` and `.wasm`, about 1.9 MB) from `node_modules/stockfish` into `public/engine/`. It runs automatically on `install`, `dev` and `build`, and the folder is not tracked by git. Because the build is single-threaded, it doesn't need COOP/COEP headers and works on any static host.
@@ -108,6 +120,7 @@ scripts/
   copy-engine.mjs     copies the Stockfish build into public/engine/
   build-puzzles.mjs   builds the tactics puzzle set from the Lichess dump
   build-book.mjs      builds the opening book (hashed positions) for Book moves
+  capture-redesign.mjs  screenshots and browser checks of the redesign (see below)
 ```
 
 ## License
