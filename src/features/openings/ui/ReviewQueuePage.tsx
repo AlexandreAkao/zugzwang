@@ -65,7 +65,7 @@ export default function ReviewQueuePage() {
           icon={CheckIcon}
           title={m.nothingDue}
           action={
-            <LinkButton to={paths.openings()} icon={OpeningsIcon}>
+            <LinkButton to={paths.openings()} variant="primary" icon={OpeningsIcon}>
               {m.pickOpening}
             </LinkButton>
           }

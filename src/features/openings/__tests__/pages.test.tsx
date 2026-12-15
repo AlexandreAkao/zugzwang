@@ -84,7 +84,10 @@ describe('daily review queue', () => {
     const first = renderAt('/openings/review');
     expect(screen.getByRole('heading', { level: 1, name: 'Para revisar hoje' })).toBeInTheDocument();
     expect(screen.getByText('Nenhuma linha pendente para hoje.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Escolher uma abertura para treinar' })).toHaveAttribute('href', '/openings');
+    const pick = screen.getByRole('link', { name: 'Escolher uma abertura para treinar' });
+    expect(pick).toHaveAttribute('href', '/openings');
+    // As in every other empty state, the way out is the primary action.
+    expect(pick).toHaveClass('bg-accent', 'text-accent-fg');
     expect(screen.getByRole('link', { name: 'Todas as aberturas' })).toHaveAttribute('href', '/openings');
     expect(screen.queryByRole('button', { name: /Revisar/ })).not.toBeInTheDocument();
     first.unmount();
