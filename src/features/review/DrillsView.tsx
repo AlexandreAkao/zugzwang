@@ -41,7 +41,7 @@ import {
   recordDrillResult,
   type Puzzle,
 } from './drills.ts';
-import { asSentence, figLine, fixed, formatDate, moveLabel, playerName } from './format.ts';
+import { asSentence, figLine, fixed, formatDate, moveLabel, moveNumberLabel, playerName } from './format.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, DRILLS } from './messages.ts';
 import { displayOpening } from './openings.ts';
@@ -117,8 +117,7 @@ function verdictOf(run: DrillRun, t: DrillsText, color: string, locale: Locale, 
           : t.fbTryAnother;
         return { tone: 'danger', title: t.wrongTitle(san(wrong.san)), text: reason };
       }
-      const number = `${puzzle.moveNumber}${puzzle.color === 'white' ? '.' : '...'}`;
-      return { tone: 'neutral', title: t.toMove(color, number), text: run.hint ? t.hintText : t.findBest };
+      return { tone: 'neutral', title: t.toMove(color, moveNumberLabel(puzzle)), text: run.hint ? t.hintText : t.findBest };
     }
   }
 }

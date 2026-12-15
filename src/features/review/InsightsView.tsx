@@ -21,7 +21,7 @@ import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFilter, type Puzzle } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
-import { fig, fixed, formatDate, percent, playerName } from './format.ts';
+import { fig, fixed, formatDate, moveLabel, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
 import { computeInsights, type Insights, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
@@ -333,7 +333,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
   const opening = displayOpening(w.opening, locale);
   const arrows = [{ from: w.uci.slice(0, 2), to: w.uci.slice(2, 4), color: CLASS_COLOR[w.classification] }];
   if (w.bestMove && w.bestMove !== w.uci) arrows.push({ from: w.bestMove.slice(0, 2), to: w.bestMove.slice(2, 4), color: BOARD_ARROW.success });
-  const moveLabel = `${w.moveNumber}${w.color === 'white' ? '.' : '...'} ${fig(w.san)}`;
+  const label = moveLabel(w, fig(w.san));
   return (
     <Card as="div" padding="sm" className="flex h-full flex-col gap-2">
       <div className="mx-auto w-full max-w-[240px]">
@@ -343,7 +343,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
         <span className="font-semibold">
           {t.youPlayed}
           <span className="tabular-nums" style={{ color: CLASS_TEXT[w.classification] }}>
-            {moveLabel}
+            {label}
           </span>
         </span>
         <ClassBadge cls={w.classification} />

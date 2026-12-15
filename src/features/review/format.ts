@@ -84,9 +84,14 @@ export function gameTitle(white: string, black: string, result: string): string 
   return score ? `${white} ${score} ${black}` : `${white} × ${black}`;
 }
 
+/** "3." for White's move, "3..." for Black's. */
+export function moveNumberLabel(move: { moveNumber: number; color: Color }): string {
+  return `${move.moveNumber}${move.color === 'white' ? '.' : '...'}`;
+}
+
 /** "3. Nf3" or "3... Nf6"; the caller gives the SAN as it should read (figurines or plain). */
 export function moveLabel(move: { moveNumber: number; color: Color }, san: string): string {
-  return `${move.moveNumber}${move.color === 'white' ? '.' : '...'} ${san}`;
+  return `${moveNumberLabel(move)} ${san}`;
 }
 
 /** Classes whose move needs no "best line" (the move was as good as it gets). */
