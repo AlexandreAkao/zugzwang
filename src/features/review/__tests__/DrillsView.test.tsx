@@ -18,7 +18,7 @@ beforeEach(() => localStorage.clear());
 afterEach(cleanup);
 
 function seed(count: number, varied = false) {
-  const game = saveGame({ pgn: '1. d4 *', white: 'Eu', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null });
+  const game = saveGame({ pgn: '1. d4 *', white: 'Eu', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
   const mistakes = Array.from({ length: count }, (_, i) => ({
     ply: i * 2 + 1, moveNumber: i + 1, color: 'white', san: 'd4', uci: 'd2d4', classification: 'mistake',
     phase: 'opening', motifs: ['hanging_piece'], piece: 'p', allowedMate: null, winLoss: 12, evalBefore: { type: 'cp', value: 0 },
