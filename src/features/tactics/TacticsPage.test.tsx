@@ -24,7 +24,7 @@ vi.mock('../../components/Board.tsx', () => ({
 }));
 
 const FILTERS_KEY = `${STORAGE_PREFIX}tactics:filters`;
-const DESKTOP = '(min-width: 1024px)';
+const DESKTOP = '(min-width: 64rem)';
 
 const BACK_RANK: Puzzle = {
   id: 'back-rank',

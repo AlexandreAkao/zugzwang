@@ -28,7 +28,9 @@ export interface BoardWorkspaceProps<K extends string> {
   onChange: (key: K) => void;
 }
 
-const DESKTOP_QUERY = '(min-width: 1024px)';
+// The shell switches to the desktop rail at Tailwind's `lg` (64rem), so the workspace does too: in
+// rem, both follow the browser's default font size and never disagree.
+const DESKTOP_QUERY = '(min-width: 64rem)';
 
 // The board's side: 640px at most, and short enough to fit the viewport under the page chrome.
 const BOARD_SIDE = 'min(640px, 100vh - 220px)';
@@ -45,6 +47,7 @@ const PANEL_MAX = 440;
 function desktopGrid(side: string): CSSProperties {
   return {
     gridTemplateColumns: `min(${side}, 100% - ${GAP + PANEL_MIN}px) minmax(${PANEL_MIN}px, ${PANEL_MAX}px)`,
+    columnGap: GAP,
     maxWidth: `calc(${side} + ${GAP + PANEL_MAX}px)`,
   };
 }
@@ -84,7 +87,7 @@ export function BoardWorkspace<K extends string>({
 
   return (
     <div
-      className={desktop ? 'mx-auto grid w-full gap-6' : 'flex flex-col gap-4'}
+      className={desktop ? 'mx-auto grid w-full' : 'flex flex-col gap-4'}
       style={desktop ? grid : undefined}
     >
       <div className="flex min-w-0 flex-col gap-3">
@@ -109,7 +112,9 @@ export function BoardWorkspace<K extends string>({
         >
           <div className="border-b border-line p-3">
             {single ? (
-              <h2 className={SECTION_TITLE}>{sections[0].label}</h2>
+              <h2 id={`${id}-title`} className={SECTION_TITLE}>
+                {sections[0].label}
+              </h2>
             ) : (
               <Tabs
                 id={id}
@@ -122,7 +127,10 @@ export function BoardWorkspace<K extends string>({
             )}
           </div>
           {single ? (
-            <div className={PANEL_BODY}>{sections[0].content}</div>
+            // Focusable like a tab panel, so a keyboard user can scroll a long section.
+            <div role="region" aria-labelledby={`${id}-title`} tabIndex={0} className={PANEL_BODY}>
+              {sections[0].content}
+            </div>
           ) : (
             sections.map(({ key, content }) => (
               <TabPanel key={key} id={id} tabKey={key} activeKey={active} keepMounted className={PANEL_BODY}>

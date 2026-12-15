@@ -31,7 +31,7 @@ vi.mock('../review/analyze.ts', async (importOriginal) => ({
 const book = vi.hoisted(() => ({ current: null as OpeningBook | null }));
 vi.mock('../review/useBook.ts', () => ({ useBook: () => book.current }));
 
-const DESKTOP = '(min-width: 1024px)';
+const DESKTOP = '(min-width: 64rem)';
 
 beforeEach(() => {
   // The engine stays busy unless a test resolves it.

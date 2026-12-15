@@ -6,7 +6,7 @@ import { BoardWorkspace, type WorkspaceSection } from './BoardWorkspace.tsx';
 
 afterEach(cleanup);
 
-const DESKTOP = '(min-width: 1024px)';
+const DESKTOP = '(min-width: 64rem)';
 
 type Key = 'a' | 'b';
 
@@ -115,7 +115,45 @@ describe('BoardWorkspace', () => {
     );
 
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByRole('heading', { name: 'A' })).toBeVisible();
+    const heading = screen.getByRole('heading', { name: 'A' });
+    expect(heading).toBeVisible();
+    const body = screen.getByRole('region', { name: 'A' });
+    expect(body).toHaveAttribute('aria-labelledby', heading.id);
+    expect(body).toHaveAttribute('tabindex', '0');
+    expect(body).toHaveTextContent('conteúdo A');
+  });
+
+  it('renders the board, controls and actions once on desktop, with the actions on every tab', () => {
+    setMediaQuery(DESKTOP, true);
+    render(<Harness />);
+
+    for (const text of ['tabuleiro', 'controles', 'ações', 'retorno']) expect(screen.getAllByText(text)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('tab', { name: 'B' }));
+    expect(screen.getByRole('tabpanel', { name: 'B' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'ações' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'controles' })).toBeVisible();
+  });
+
+  it('puts the eval bar before the board, the top tag above and the bottom tag below', () => {
+    setMediaQuery(DESKTOP, true);
+    render(
+      <BoardWorkspace
+        board={<div>tabuleiro</div>}
+        evalBar={<div>barra</div>}
+        topPlayer={<p>bot</p>}
+        bottomPlayer={<p>você</p>}
+        announcement=""
+        panelLabel="Painel"
+        sections={sections()}
+        active="a"
+        onChange={() => {}}
+      />,
+    );
+
+    const order = ['bot', 'barra', 'tabuleiro', 'você'].map((text) => screen.getByText(text));
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
   it.each([
@@ -138,6 +176,7 @@ describe('BoardWorkspace', () => {
     const grid = container.firstElementChild as HTMLElement;
     expect(grid.style.gridTemplateColumns).toBe(`min(${side}, 100% - 344px) minmax(320px, 440px)`);
     expect(grid.style.maxWidth).toBe(`calc(${side} + 464px)`);
+    expect(grid.style.columnGap).toBe('24px');
     const panel = screen.getByRole('tablist').closest<HTMLElement>('.rounded-card');
     expect(panel?.style.maxHeight).toBe('min(640px, 100vh - 220px)');
   });

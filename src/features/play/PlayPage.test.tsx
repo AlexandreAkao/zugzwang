@@ -19,7 +19,7 @@ vi.mock('../../engine/index.ts', () => ({
   }),
 }));
 
-const DESKTOP = '(min-width: 1024px)';
+const DESKTOP = '(min-width: 64rem)';
 /** The bot's minimum reply delay. */
 const BOT_DELAY_MS = 350;
 const LOCALES: Locale[] = ['pt-BR', 'en'];
