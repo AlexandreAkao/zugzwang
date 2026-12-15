@@ -3,6 +3,7 @@ import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
+import { REDUCED_MOTION_QUERY } from '../../lib/useMediaQuery.ts';
 import { formatDate, playerName } from './format.ts';
 import { importGames, type ImportOutcome } from './importGames.ts';
 import { fetchChessComGames, fetchLichessGames, type RemoteGame } from './importers.ts';
@@ -26,6 +27,15 @@ export default function ImportView() {
   const [report, setReport] = useState<Report | null>(null);
   const [names, setNames] = useState(() => loadProfile().usernames.join(', '));
   const usernames = () => names.split(',').map((s) => s.trim()).filter(Boolean);
+
+  const reportRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = reportRef.current;
+    if (!element) return;
+    element.focus({ preventScroll: true });
+    const reducedMotion = window.matchMedia?.(REDUCED_MOTION_QUERY).matches;
+    element.scrollIntoView?.({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' });
+  }, [report]);
 
   function saveNames() {
     saveProfile({ ...loadProfile(), usernames: usernames() });
@@ -78,7 +88,11 @@ export default function ImportView() {
         />
       </div>
 
-      {report && <ImportReport report={report} />}
+      {report && (
+        <section ref={reportRef} tabIndex={-1} aria-label={t.resultTitle(report.source)} className="mt-6 scroll-mt-16">
+          <ImportReport report={report} />
+        </section>
+      )}
     </div>
   );
 }
@@ -204,10 +218,10 @@ function ImportReport({ report }: { report: Report }) {
   const locale = useLocale();
   const { added, duplicates, failed } = report.outcome;
   return (
-    <Card className="mt-6" title={t.resultTitle(report.source)}>
+    <Card as="div" title={t.resultTitle(report.source)}>
       {failed > 0 && <p role="alert" className="text-sm text-danger">{t.failed(failed)}</p>}
       {(!failed || added.length > 0 || duplicates > 0) && (
-        <p className="text-sm text-zinc-200">
+        <p role="status" className="text-sm text-zinc-200">
           {t.added(added.length)}
           {duplicates > 0 && t.duplicates(duplicates)}
         </p>
