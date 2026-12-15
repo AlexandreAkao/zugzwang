@@ -9,11 +9,13 @@ import { Board, type BoardProps } from './Board.tsx';
 import { boardMessages } from './messages.ts';
 
 // Drive the real Board handlers without emulating pointer coordinates in jsdom.
+// Like the library, one square box holds the piece, and `squareRenderer` replaces that box.
 let board: ChessboardOptions;
 vi.mock('react-chessboard', () => ({
   Chessboard: ({ options }: { options: ChessboardOptions }) => {
     board = options;
-    return <button type="button">piece</button>;
+    const piece = <button type="button">piece</button>;
+    return options.squareRenderer?.({ piece: { pieceType: 'wP' }, square: 'e2', children: piece }) || <div>{piece}</div>;
   },
   defaultPieces: {},
 }));

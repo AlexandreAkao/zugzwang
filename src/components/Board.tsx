@@ -1,6 +1,14 @@
 import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Chess, type Move } from 'chess.js';
-import { Chessboard, defaultPieces, type Arrow, type PieceDropHandlerArgs, type PieceHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
+import {
+  Chessboard,
+  defaultPieces,
+  type Arrow,
+  type PieceDropHandlerArgs,
+  type PieceHandlerArgs,
+  type SquareHandlerArgs,
+  type SquareRenderer,
+} from 'react-chessboard';
 import { useMessages } from '../i18n/index.ts';
 import { cn } from '../lib/cn.ts';
 import { playMoveSound } from '../lib/moveSound.ts';
@@ -182,6 +190,21 @@ export function Board({
     return styles;
   }, [lastMove, position.checkSquare, selected, targets, squareStyles]);
 
+  // A locked board renders the library's own square box, but inert: the pieces inside lose dnd-kit's
+  // button role and tab stop, while the square itself keeps the mouse for right-click arrows.
+  // Same element type as the library's box, so locking and unlocking never remounts a piece.
+  const lockedSquare = useMemo<SquareRenderer | undefined>(
+    () =>
+      canInteract
+        ? undefined
+        : ({ square, children }) => (
+            <div inert style={{ width: '100%', height: '100%', ...mergedStyles[square] }}>
+              {children}
+            </div>
+          ),
+    [canInteract, mergedStyles],
+  );
+
   const boardArrows = useMemo<Arrow[]>(
     () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color ?? DEFAULT_ARROW_COLOR })),
     [arrows],
@@ -191,22 +214,21 @@ export function Board({
     <div className={cn('relative w-full select-none', className)}>
       {/* Only the library host is named and locked: the badge and the promotion picker stay outside. */}
       <div role={canInteract ? 'group' : 'img'} aria-label={m.label}>
-        <div inert={!canInteract}>
-          <Chessboard
-            options={{
-              id: `board-${id.replace(/:/g, '')}`,
-              position: fen,
-              boardOrientation: orientation,
-              allowDragging: canInteract,
-              canDragPiece,
-              onPieceDrop: handleDrop,
-              onSquareClick: handleSquareClick,
-              arrows: boardArrows,
-              squareStyles: mergedStyles,
-              ...boardOptionsTheme(reducedMotion),
-            }}
-          />
-        </div>
+        <Chessboard
+          options={{
+            id: `board-${id.replace(/:/g, '')}`,
+            position: fen,
+            boardOrientation: orientation,
+            allowDragging: canInteract,
+            canDragPiece,
+            onPieceDrop: handleDrop,
+            onSquareClick: handleSquareClick,
+            arrows: boardArrows,
+            squareStyles: mergedStyles,
+            squareRenderer: lockedSquare,
+            ...boardOptionsTheme(reducedMotion),
+          }}
+        />
       </div>
       {squareBadge && <BadgeOverlay badge={squareBadge} orientation={orientation} />}
       {pendingPromotion && (
