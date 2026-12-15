@@ -65,6 +65,22 @@ describe('GamesView', () => {
     expect(screen.queryAllByRole('table')).toHaveLength(desktop ? 1 : 0);
   });
 
+  it('keeps focus in the list when the last game is deleted', async () => {
+    save('Magnus', '1. e4 e5');
+    renderView();
+
+    const deleteButton = screen.getByRole('button', { name: 'Excluir partida' });
+    deleteButton.focus();
+    fireEvent.click(deleteButton);
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir partida' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir partida' }));
+
+    await waitFor(() => expect(screen.queryByText('Magnus')).toBeNull());
+    expect(listGames()).toEqual([]);
+    expect(within(list()).getByText('Nenhuma partida ainda.')).toBeInTheDocument();
+    expect(list()).toHaveFocus();
+  });
+
   it('says when a filter has no games', () => {
     save('Magnus', '1. e4 e5');
     save('Hikaru', '1. d4 d5');
@@ -116,6 +132,19 @@ describe('GamesView', () => {
     // …but the result outlives it, and focus does not fall back to the page.
     expect(screen.getByRole('status')).toHaveTextContent('Cor detectada em 2 partidas.');
     expect(list()).toHaveFocus();
+  });
+
+  it('clears the detection result when a colour is set by hand', () => {
+    const game = save('Magnus', '1. e4 e5', null);
+    renderView();
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Seus nomes de usuário' }), { target: { value: 'Ninguém' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Detectar minha cor' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Nenhuma partida corresponde a esses nomes.');
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sua cor nesta partida' }), { target: { value: 'black' } });
+    expect(getGame(game.id)?.playerColor).toBe('black');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
   it('offers to import or play when there are no games', () => {

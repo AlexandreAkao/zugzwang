@@ -44,7 +44,7 @@ const SOURCE_LABEL: Record<StoredGame['source'], string> = {
 interface GameItemProps {
   game: StoredGame;
   entry: ReviewIndexEntry | undefined;
-  /** The game was changed in storage. */
+  /** The user set the game's colour; storage is already updated. */
   onChange: () => void;
   /** The game was deleted from storage. */
   onDeleted: () => void;
@@ -83,6 +83,11 @@ export default function GamesView() {
     refresh();
     toast(t.deleted);
   };
+  const handleColorSet = () => {
+    // A colour set by hand makes the last detection result stale.
+    setDetected(null);
+    refresh();
+  };
   const handleDetected = (count: number) => {
     setDetected(count);
     // The warning box goes away with the last game that lacks a colour, and its submit button with it.
@@ -96,7 +101,7 @@ export default function GamesView() {
   );
   const reviewedCount = games.filter((g) => index[g.id]).length;
   const noColor = games.filter((g) => !g.playerColor).length;
-  const items = shown.map((game) => ({ game, entry: index[game.id], onChange: refresh, onDeleted: handleDeleted }));
+  const items = shown.map((game) => ({ game, entry: index[game.id], onChange: handleColorSet, onDeleted: handleDeleted }));
 
   return (
     <div>
@@ -109,8 +114,9 @@ export default function GamesView() {
 
       <section ref={listRef} tabIndex={-1} aria-label={t.title} className="flex flex-col gap-4">
         {noColor > 0 && <ColorDetectBox count={noColor} onDetected={handleDetected} />}
-        {/* Outside the box: the box unmounts once every game has a colour, and the result must stay. */}
-        <p role="status" className="text-fg-muted empty:hidden">
+        {/* Outside the box: the box unmounts once every game has a colour, and the result must stay.
+            `sr-only`, not `hidden`, while empty: a live region must be in the tree before its text changes. */}
+        <p role="status" className="text-fg-muted empty:sr-only">
           {detected !== null && t.colorDetected(detected)}
         </p>
 
