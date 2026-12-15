@@ -12,6 +12,7 @@ import {
   priorityFactor,
   resolveSelection,
   revealHint,
+  revealSolution,
 } from '../model/training.ts';
 import type { OpeningLine } from '../model/types.ts';
 
@@ -165,6 +166,27 @@ describe('trainer state', () => {
     s = applyOpponentMove(r.state, l);
     s = revealHint(s);
     expect(mistakesOf(s)).toBe(2);
+  });
+
+  it('counts hint, solution and wrong moves once per ply', () => {
+    let r = applyUserMove(initialTrainerState(), l, 'd4');
+    let s = revealHint(r.state);
+    s = revealSolution(s);
+    expect(s.solutionShown).toBe(true);
+    expect(s.hintShown).toBe(true);
+    expect(mistakesOf(s)).toBe(1);
+
+    r = applyUserMove(s, l, 'e4');
+    expect(r.correct).toBe(true);
+    expect(r.state).toMatchObject({ ply: 1, hintShown: false, solutionShown: false });
+    expect(mistakesOf(r.state)).toBe(1);
+
+    // A finished line takes no more help.
+    s = applyOpponentMove(r.state, l);
+    s = applyOpponentMove(applyUserMove(s, l, 'd4').state, l);
+    expect(s.done).toBe(true);
+    expect(revealHint(s)).toBe(s);
+    expect(revealSolution(s)).toBe(s);
   });
 });
 

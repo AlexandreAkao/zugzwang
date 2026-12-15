@@ -63,16 +63,18 @@ export function pickNextLine(candidates: readonly OpeningLine[], options: PickOp
 export interface TrainerState {
   /** Index of the next move to play in `line.sans`. */
   ply: number;
-  /** Plies where the user erred or asked for a hint (each counted once). */
+  /** Plies where the user erred or asked for a hint or the solution (each counted once). */
   mistakePlies: number[];
   /** Last wrong SAN at the current ply, if any. */
   lastWrong: string | null;
   hintShown: boolean;
+  /** The repertoire move is drawn on the board, at the user's request. */
+  solutionShown: boolean;
   done: boolean;
 }
 
 export function initialTrainerState(): TrainerState {
-  return { ply: 0, mistakePlies: [], lastWrong: null, hintShown: false, done: false };
+  return { ply: 0, mistakePlies: [], lastWrong: null, hintShown: false, solutionShown: false, done: false };
 }
 
 function markMistake(state: TrainerState): number[] {
@@ -81,7 +83,7 @@ function markMistake(state: TrainerState): number[] {
 
 function advance(state: TrainerState, line: OpeningLine): TrainerState {
   const ply = state.ply + 1;
-  return { ...state, ply, lastWrong: null, hintShown: false, done: ply >= line.sans.length };
+  return { ...state, ply, lastWrong: null, hintShown: false, solutionShown: false, done: ply >= line.sans.length };
 }
 
 export function expectedSan(state: TrainerState, line: OpeningLine): string | undefined {
@@ -100,10 +102,16 @@ export function applyOpponentMove(state: TrainerState, line: OpeningLine): Train
   return advance(state, line);
 }
 
-/** Showing the answer counts as a mistake for this ply. */
+/** Showing the piece to move counts as a mistake for this ply. */
 export function revealHint(state: TrainerState): TrainerState {
   if (state.done) return state;
   return { ...state, hintShown: true, mistakePlies: markMistake(state) };
+}
+
+/** Showing the repertoire move counts as a mistake for this ply, once, like the hint. */
+export function revealSolution(state: TrainerState): TrainerState {
+  if (state.done) return state;
+  return { ...state, solutionShown: true, mistakePlies: markMistake(state) };
 }
 
 export function mistakesOf(state: TrainerState): number {
