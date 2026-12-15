@@ -16,11 +16,12 @@ const POINT_FILL: Record<TrendPoint['result'], string> = {
 
 /**
  * Drawing area per layout, in viewBox units. The phone gets a narrower canvas so the labels keep
- * a readable size once the chart shrinks to the screen's width.
+ * a readable size once the chart shrinks to the screen's width. `left` keeps room for "100%"
+ * right-aligned 6 units before it: the SVG clips what starts left of 0.
  */
 const CANVAS = {
-  phone: { width: 360, height: 180, left: 40, right: 10, vertical: 14, dot: 5 },
-  desktop: { width: 1000, height: 200, left: 44, right: 16, vertical: 16, dot: 6 },
+  phone: { width: 360, height: 180, left: 48, right: 10, vertical: 14, dot: 5 },
+  desktop: { width: 1000, height: 200, left: 48, right: 16, vertical: 16, dot: 6 },
 } as const;
 
 /** Moving average over the last 5 games. */

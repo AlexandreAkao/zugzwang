@@ -92,6 +92,9 @@ describe('InsightsView', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
   });
 
+  /** The x where the axis labels end, i.e. the room they have left of it. */
+  const axisLabelRoom = (svg: Element) => Math.min(...[...svg.querySelectorAll('text')].map((t) => Number(t.getAttribute('x'))));
+
   it('names every game in the trend and fits the phone', () => {
     const points: TrendPoint[] = [
       { gameId: 'g1', date: '2024-03-05', accuracy: 81.25, opponent: 'Ana', result: 'win' },
@@ -122,10 +125,15 @@ describe('InsightsView', () => {
       expect(el.getAttribute('stroke') ?? '').not.toContain('#');
     }
     expect(screen.getByText(/Linha laranja/)).toBeInTheDocument();
+    // "100%" in 14-unit tabular digits takes about 38 units left of its anchor: it must not start
+    // left of the drawing, where the SVG clips it.
+    expect(axisLabelRoom(svg)).toBeGreaterThanOrEqual(40);
     phone.unmount();
 
     const desktop = chart(true);
-    expect(screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' })).toHaveAttribute('viewBox', '0 0 1000 200');
+    const wide = screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' });
+    expect(wide).toHaveAttribute('viewBox', '0 0 1000 200');
+    expect(axisLabelRoom(wide)).toBeGreaterThanOrEqual(40);
     desktop.unmount();
 
     setMediaQuery(DESKTOP_QUERY, false);
