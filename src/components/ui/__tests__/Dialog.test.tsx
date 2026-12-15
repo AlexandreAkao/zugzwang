@@ -161,4 +161,87 @@ describe('Dialog', () => {
     rerender(ui(false, false));
     expect(other).toHaveFocus();
   });
+
+  describe.each(['center', 'sheet'] as const)('keeps Tab inside the %s dialog', (variant) => {
+    function renderDialog(footer = <><button>Cancelar</button><button>Salvar</button></>, children = <input aria-label="Nome" />) {
+      render(
+        <>
+          <button>Fora</button>
+          <Dialog open onClose={() => {}} title="T" variant={variant} footer={footer}>
+            {children}
+          </Dialog>
+        </>,
+      );
+      return { close: screen.getByRole('button', { name: 'Fechar' }), dialog: screen.getByRole('dialog') };
+    }
+    /** `true` when the browser would move focus itself, as `fireEvent` reports for an event left alone. */
+    function tab(shiftKey = false) {
+      return fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey });
+    }
+
+    it('wraps Tab from the last control to the first', () => {
+      const { close } = renderDialog();
+      screen.getByRole('button', { name: 'Salvar' }).focus();
+      expect(tab()).toBe(false);
+      expect(close).toHaveFocus();
+    });
+
+    it('wraps Shift+Tab from the first control to the last', () => {
+      const { close } = renderDialog();
+      close.focus();
+      expect(tab(true)).toBe(false);
+      expect(screen.getByRole('button', { name: 'Salvar' })).toHaveFocus();
+    });
+
+    it('leaves Tab between inner controls to the browser', () => {
+      renderDialog();
+      const name = screen.getByRole('textbox', { name: 'Nome' });
+      name.focus();
+      expect(tab()).toBe(true);
+      expect(tab(true)).toBe(true);
+      expect(name).toHaveFocus();
+    });
+
+    it('sends Shift+Tab from the dialog itself to the last control', () => {
+      const { dialog } = renderDialog();
+      dialog.tabIndex = -1;
+      dialog.focus();
+      expect(tab(true)).toBe(false);
+      expect(screen.getByRole('button', { name: 'Salvar' })).toHaveFocus();
+    });
+
+    it('skips disabled, unreachable and unchecked controls at the ends', () => {
+      const { close } = renderDialog(
+        <>
+          <fieldset aria-label="Lado">
+            <input type="radio" name="lado" aria-label="Brancas" />
+            <input type="radio" name="lado" aria-label="Pretas" defaultChecked />
+          </fieldset>
+          <button>Cancelar</button>
+          <button disabled>Salvar</button>
+          <button tabIndex={-1}>Ajuda</button>
+          <div inert><button>Travado</button></div>
+        </>,
+      );
+      screen.getByRole('button', { name: 'Cancelar' }).focus();
+      expect(tab()).toBe(false);
+      expect(close).toHaveFocus();
+      expect(tab(true)).toBe(false);
+      expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+      // Only the checked radio of a native group is a Tab stop.
+      screen.getByRole('radio', { name: 'Pretas' }).focus();
+      expect(tab()).toBe(true);
+    });
+
+    it('lets content that handles Tab itself keep it', () => {
+      const ownTab = (e: { key: string; preventDefault: () => void }) => {
+        if (e.key === 'Tab') e.preventDefault();
+      };
+      renderDialog(<button onKeyDown={ownTab}>Salvar</button>);
+      const save = screen.getByRole('button', { name: 'Salvar' });
+      save.focus();
+      expect(tab()).toBe(false);
+      expect(save).toHaveFocus();
+    });
+  });
 });
