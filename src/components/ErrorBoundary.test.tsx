@@ -52,6 +52,7 @@ it('keeps navigation and recovery actions available and resets on another route'
   const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {});
   localStorage.setItem('zugzwang:play:current', 'invalid');
   visit('Illegal move');
+  expect(document.title).toBe('Não foi possível abrir esta página · Zugzwang');
   expect(reload).not.toHaveBeenCalled();
   const main = within(screen.getByRole('main'));
   expect(main.getByRole('link', { name: 'Voltar ao início' })).toHaveAttribute('href', '/');

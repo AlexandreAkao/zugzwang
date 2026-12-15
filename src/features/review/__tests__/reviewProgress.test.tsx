@@ -54,6 +54,15 @@ afterEach(() => {
 });
 
 describe('progressive review', () => {
+  it('titles a review even when the saved PGN is unreadable', () => {
+    const game = saveGame({
+      pgn: '1. e5 *', white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: null,
+    })!;
+    openGame(game.id);
+    expect(screen.getByText('Não foi possível ler o PGN desta partida.')).toBeInTheDocument();
+    expect(document.title).toBe('Não foi possível ler o PGN desta partida. · Zugzwang');
+  });
+
   it('plays the displayed move once per navigation, independent of Stockfish progress', async () => {
     vi.spyOn(engine, 'createEngine').mockImplementation(() => fakeEngine());
     const game = saveGame({
@@ -62,6 +71,7 @@ describe('progressive review', () => {
     })!;
     const play = vi.mocked(HTMLMediaElement.prototype.play);
     openGame(game.id, 2);
+    expect(document.title).toBe('Ana × Bia · Zugzwang');
     expect(play).not.toHaveBeenCalled();
 
     fireEvent.keyDown(window, { key: 'ArrowRight' }); // exd5, before the analysis finishes

@@ -35,9 +35,19 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen lg:pl-[72px]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-control focus:bg-surface focus:px-4 focus:py-2 focus:text-fg"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById('main-content')?.focus();
+        }}
+      >
+        {m.skipToContent}
+      </a>
       <Sidebar onOpenData={() => setDataOpen(true)} />
       <MobileBar onOpenData={() => setDataOpen(true)} />
-      <main className="mx-auto w-full max-w-[1280px] px-4 pb-24 pt-6 lg:px-6 lg:pb-8">
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-[1280px] px-4 pb-24 pt-6 lg:px-6 lg:pb-8">
         {storageFailure && (
           <FeedbackBox
             role="alert"

@@ -10,6 +10,7 @@ import { displayOpening } from '../review/openings.ts';
 import { getReviewSummary } from '../review/summary.ts';
 import { getTacticsSummary } from '../tactics/summary.ts';
 import { DataSection } from '../../components/DataSection.tsx';
+import { useDocumentTitle } from '../../components/useDocumentTitle.ts';
 import { homeMessages } from './messages.ts';
 
 const SOURCE_LABELS: Record<GameSource, string> = {
@@ -41,6 +42,7 @@ function loadReviewSummary(_locale: Locale) {
 }
 
 export default function HomePage() {
+  useDocumentTitle();
   const [openings] = useState(() =>
     safe(getOpeningsSummary, { linesLearned: 0, linesTotal: 0, dueForReview: 0 }),
   );
