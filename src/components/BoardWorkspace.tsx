@@ -1,6 +1,7 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../lib/cn.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../lib/useMediaQuery.ts';
+import { boardSide } from './boardLayout.ts';
 import { Card, TabPanel, Tabs } from './ui/index.ts';
 
 export interface WorkspaceSection<K extends string> {
@@ -22,17 +23,20 @@ export interface BoardWorkspaceProps<K extends string> {
   /** Change it to read the same `announcement` again. */
   announcementKey?: number;
   actions?: ReactNode;
+  /**
+   * Content under the board: in the board column after the controls on desktop, after the
+   * controls and actions on mobile. It changes place in the tree across breakpoints and remounts,
+   * so the page keeps its state.
+   */
+  below?: ReactNode;
+  /** Height in px the page needs beyond the phase 2 pages' chrome, 0 by default; the board gives it up. */
+  extraHeight?: number;
   panelLabel: string;
   sections: readonly WorkspaceSection<K>[];
   active: K;
   onChange: (key: K) => void;
 }
 
-// The board's side: 640px at most, and short enough to fit the viewport under the page chrome.
-const BOARD_SIDE = 'min(640px, 100vh - 220px)';
-// Player tags make the column taller, and so does Play's verdict once the bot's move and the
-// turn take two lines; the board gives way so both still fit a 768px-tall screen.
-const BOARD_SIDE_WITH_PLAYERS = 'min(640px, 100vh - 272px)';
 const GAP = 24;
 const PANEL_MIN = 320;
 const PANEL_MAX = 440;
@@ -47,9 +51,9 @@ function desktopGrid(side: string): CSSProperties {
     maxWidth: `calc(${side} + ${GAP + PANEL_MAX}px)`,
   };
 }
-const DESKTOP_GRID = desktopGrid(BOARD_SIDE);
-const DESKTOP_GRID_WITH_PLAYERS = desktopGrid(BOARD_SIDE_WITH_PLAYERS);
-const PANEL_STYLE: CSSProperties = { maxHeight: BOARD_SIDE };
+// The panel keeps the plain board's height, so it does not shrink along with a board that gives
+// way to player tags or to a page's extra height.
+const PANEL_STYLE: CSSProperties = { maxHeight: boardSide(false) };
 
 const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto p-4';
 const SECTION_TITLE = 'text-[15px] font-semibold text-fg';
@@ -57,9 +61,9 @@ const ACTIONS_ROW = 'flex flex-wrap items-center gap-2';
 
 /**
  * The board pages' shared layout: the board column with the feedback line under it, and the
- * sections as a tabbed panel on desktop or as stacked cards below the controls and actions on
- * mobile. Only one layout is rendered at a time; the board and the live node keep their place in
- * the tree across breakpoints, and the page keeps any durable state.
+ * sections as a tabbed panel on desktop or as stacked cards below the controls, actions and
+ * `below` on mobile. Only one layout is rendered at a time; the board and the live node keep their
+ * place in the tree across breakpoints, while `below` moves, and the page keeps any durable state.
  */
 export function BoardWorkspace<K extends string>({
   board,
@@ -71,6 +75,8 @@ export function BoardWorkspace<K extends string>({
   announcement,
   announcementKey,
   actions,
+  below,
+  extraHeight,
   panelLabel,
   sections,
   active,
@@ -79,7 +85,7 @@ export function BoardWorkspace<K extends string>({
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const id = useId();
   const single = sections.length === 1;
-  const grid = topPlayer || bottomPlayer ? DESKTOP_GRID_WITH_PLAYERS : DESKTOP_GRID;
+  const grid = desktopGrid(boardSide(Boolean(topPlayer || bottomPlayer), extraHeight));
 
   return (
     <div
@@ -99,6 +105,7 @@ export function BoardWorkspace<K extends string>({
         </div>
         {feedback}
         {desktop && controls && <div className={cn(ACTIONS_ROW, 'justify-center')}>{controls}</div>}
+        {desktop && below}
       </div>
 
       {desktop ? (
@@ -144,6 +151,7 @@ export function BoardWorkspace<K extends string>({
               {actions}
             </div>
           )}
+          {below}
           {sections.map(({ key, label, content }) => (
             <Card key={key} title={label}>
               {content}
