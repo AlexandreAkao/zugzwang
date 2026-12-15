@@ -165,3 +165,54 @@ it('keeps load errors inline and copies via toast', async () => {
   const copied = await screen.findByText(m.copied('FEN'));
   expect(copied.closest('[role="status"]')).not.toBeNull();
 });
+
+const LONG_PGN = '/analysis?pgn=' + encodeURIComponent('1. e4 e5 2. Nf3 Nc6');
+
+/** Fakes a scroller 40px tall at y=100 and the ply-3 cell at y=130..150, both empty while hidden. */
+function fakeGeometry(scroller: HTMLElement, cell: HTMLElement, hidden: () => boolean = () => false) {
+  Object.defineProperty(scroller, 'clientHeight', { configurable: true, get: () => (hidden() ? 0 : 40) });
+  vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(() => (hidden() ? new DOMRect() : new DOMRect(0, 100, 150, 40)));
+  vi.spyOn(cell, 'getBoundingClientRect').mockImplementation(() => (hidden() ? new DOMRect() : new DOMRect(0, 130, 50, 20)));
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(cell, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  return scrollIntoView;
+}
+
+const ply = (n: number) => document.querySelector<HTMLElement>(`[data-ply="${n}"]`)!;
+
+it('puts the move actions above the move list', () => {
+  renderAt(LONG_PGN);
+  const classify = screen.getByRole('button', { name: analysisMessages['pt-BR'].classify });
+  expect(classify.compareDocumentPosition(ply(1)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('scrolls only the bounded move list to the selected move below desktop', () => {
+  renderAt(LONG_PGN);
+  const list = ply(3).closest('ol')!;
+  const scrollIntoView = fakeGeometry(list, ply(3));
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+  expect(list.scrollTop).toBe(10);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+  fireEvent.keyDown(document.body, { key: 'Home' });
+  expect(list.scrollTop).toBe(0);
+});
+
+it('scrolls only the panel body to the selected move on desktop, also when the Moves tab opens', () => {
+  setMediaQuery(DESKTOP, true);
+  const m = analysisMessages['pt-BR'];
+  renderAt(LONG_PGN);
+  const panel = ply(3).closest<HTMLElement>('[role="tabpanel"]')!;
+  const scrollIntoView = fakeGeometry(panel, ply(3), () => panel.hidden !== false);
+
+  // Moved while another tab is open: nothing to measure until the panel shows.
+  fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+  expect(panel.scrollTop).toBe(0);
+  fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+  expect(panel.scrollTop).toBe(10);
+
+  fireEvent.keyDown(document.body, { key: 'Home' });
+  expect(panel.scrollTop).toBe(0);
+  fireEvent.click(ply(3));
+  expect(panel.scrollTop).toBe(10);
+  expect(scrollIntoView).not.toHaveBeenCalled();
+});

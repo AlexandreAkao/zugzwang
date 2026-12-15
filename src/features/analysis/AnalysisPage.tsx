@@ -446,9 +446,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
 
   const movesPanel = (
     <div className="flex flex-col gap-3">
-      <MoveList line={line} classes={classes} onSelect={(i) => setLine((l) => goTo(l, i))} />
       {line.plies.length > 0 && (
-        <div className="flex flex-col gap-3 border-t border-line pt-3">
+        <div className="flex flex-col gap-3 border-b border-line pb-3">
           {batch ? (
             <div className="flex items-center gap-3">
               <span aria-hidden="true" className="flex">
@@ -480,11 +479,14 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             ) : (
               <p className="text-sm text-fg-muted">{batchNote.text(m)}</p>
             ))}
-          <details className="text-sm">
-            <summary className="cursor-pointer text-fg-muted">{g.legend}</summary>
-            <ClassLegend />
-          </details>
         </div>
+      )}
+      <MoveList line={line} classes={classes} shown={section === 'moves'} onSelect={(i) => setLine((l) => goTo(l, i))} />
+      {line.plies.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-fg-muted">{g.legend}</summary>
+          <ClassLegend />
+        </details>
       )}
     </div>
   );
@@ -559,14 +561,38 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
 function MoveList({
   line,
   classes,
+  shown,
   onSelect,
 }: {
   line: MoveLine;
   classes: (LineMoveClass | null)[];
+  /** The Moves tab is the open one; on desktop the list can only be measured then. */
+  shown: boolean;
   onSelect: (index: number) => void;
 }) {
   const m = useMessages(analysisMessages);
   const l = useMessages(LABELS);
+  const ref = useRef<HTMLOListElement>(null);
+  const { index } = line;
+  // Keep the selected move in view. Below lg the list is its own box; from lg up only the panel body
+  // scrolls, so the scroller is the tab panel around the list. Only that element scrolls:
+  // scrollIntoView would also move the page.
+  useEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const scroller = list.closest<HTMLElement>('[role="tabpanel"]') ?? list;
+    if (index === 0) {
+      scroller.scrollTop = 0;
+      return;
+    }
+    const selected = list.querySelector<HTMLElement>(`[data-ply="${index}"]`);
+    if (!selected) return;
+    const bounds = selected.getBoundingClientRect();
+    const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+    const bottom = top + scroller.clientHeight;
+    if (bounds.top < top) scroller.scrollTop += bounds.top - top;
+    else if (bounds.bottom > bottom) scroller.scrollTop += bounds.bottom - bottom;
+  }, [index, shown]);
   if (line.plies.length === 0) return <p className="text-sm text-fg-muted">{m.makeAMove}</p>;
   const fenParts = line.startFen.split(' ');
   const blackFirst = fenParts[1] === 'b';
@@ -611,7 +637,7 @@ function MoveList({
   };
 
   return (
-    <ol className="grid grid-cols-[2.5rem_1fr_1fr] gap-y-0.5">
+    <ol ref={ref} className="grid max-h-64 grid-cols-[2.5rem_1fr_1fr] gap-y-0.5 overflow-y-auto lg:max-h-none lg:overflow-visible">
       {rows.map((r) => (
         <li key={r.no} className="contents">
           <span className="py-0.5 text-right text-sm text-fg-muted tabular-nums">{r.no}.</span>
