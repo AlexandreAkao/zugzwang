@@ -7,6 +7,8 @@ import { setLocale, type Locale } from '../../../i18n/index.ts';
 import { paths } from '../../../lib/paths.ts';
 import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
+import { getOpening } from '../data/index.ts';
+import { getLines, lineId, startFenOf } from '../model/lines.ts';
 import OpeningsPage from '../OpeningsPage.tsx';
 
 type Move = { from: string; to: string };
@@ -29,9 +31,9 @@ afterEach(() => {
   board.props = null;
 });
 
-function renderStudy() {
+function renderStudy(entry = '/openings/caro-kann/study') {
   return render(
-    <MemoryRouter initialEntries={['/openings/caro-kann/study']}>
+    <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path="/openings/*" element={<OpeningsPage />} />
       </Routes>
@@ -154,5 +156,26 @@ describe('openings study', () => {
     expect(screen.getByRole('button', { name: '1.e4' })).toHaveAttribute('aria-current', 'step');
     fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
     expect(board.props!.fen).toBe(start);
+  });
+
+  it('offers to train the line at its end, and goes back to the start', () => {
+    setLocale('en');
+    const opening = getOpening('caro-kann')!;
+    const line = getLines(opening)[1];
+    renderStudy(paths.openingStudy(opening.id, line.id));
+    expect(board.props!.fen).toBe(startFenOf(opening));
+
+    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    expect(screen.getByText('You have reached the end of this repertoire line.')).toBeInTheDocument();
+
+    // The link trains this one line, and its name is plain text.
+    const train = screen.getByRole('link', { name: 'Train this line' });
+    expect(train).toHaveAttribute('href', paths.openingTrain(opening.id, { line: lineId(opening.id, line.sans) }));
+    expect(train).toHaveAccessibleName('Train this line');
+    expect(train.textContent).not.toMatch(/\p{Extended_Pictographic}/u);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the start' }));
+    expect(board.props!.fen).toBe(startFenOf(opening));
+    expect(screen.getByText('Starting position. Step forward to begin.')).toBeInTheDocument();
   });
 });
