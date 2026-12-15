@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { paths } from '../../../lib/paths.ts';
 import { Board } from '../../../components/Board.tsx';
-import { Button, Card, PageHeader, requestConfirm } from '../../../components/ui.tsx';
+import { Button, Card, PageHeader, ProgressBar, requestConfirm } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
@@ -13,7 +13,7 @@ import type { ProgressMap } from '../model/srs.ts';
 import { statsForLines, statsForOpening } from '../model/stats.ts';
 import type { Opening, OpeningLine, Trap } from '../model/types.ts';
 import { resetLines, todayISO, useProgress } from '../progressStore.ts';
-import { AnalyzeLink, BackLink, ProgressBar, SideBadge, StatusBadge } from './common.tsx';
+import { AnalyzeLink, BackLink, SideBadge, StatusBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 import { dMoves, dText, dVariationLabel } from './notation.ts';
 
@@ -78,7 +78,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
                   {stats.due > 0 && m.due(stats.due)}
                 </span>
               </div>
-              <ProgressBar value={stats.learned} total={stats.total} />
+              <ProgressBar value={stats.learned} max={stats.total} aria-label={common.progress} />
             </div>
           </Card>
           <Card title={m.keyIdeas}>

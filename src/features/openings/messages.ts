@@ -33,7 +33,7 @@ export const openingsMessages = defineMessages({
   'pt-BR': {
     common: {
       progress: 'Progresso',
-      analyze: 'Analisar no tabuleiro ↗',
+      analyze: 'Analisar no tabuleiro',
       allOpenings: 'Todas as aberturas',
       start: 'Início',
       back: 'Voltar',
@@ -53,14 +53,12 @@ export const openingsMessages = defineMessages({
     catalog: {
       title: 'Aberturas e Defesas',
       subtitle: 'Estude as linhas, escolha como o oponente vai jogar e treine com repetição espaçada.',
-      yourProgress: 'Seu progresso',
-      learnedOf: (total: number) => ` de ${total} linhas aprendidas`,
       linesLearned: 'Linhas aprendidas',
+      ofTotal: (total: number) => `de ${ptPlural(total, 'linha', 'linhas')}`,
       dueToday: 'Para revisar hoje',
-      pending: (n: number): string => (n === 1 ? 'linha pendente' : 'linhas pendentes'),
       reviewNow: 'Revisar agora',
       nothingDue: 'Nada pendente. Treine uma linha nova!',
-      searchPlaceholder: 'Buscar abertura, variação ou ECO (ex.: Najdorf, B12)…',
+      searchPlaceholder: 'Abertura, variação ou ECO',
       searchLabel: 'Buscar aberturas',
       filterLabel: 'Filtrar por cor',
       all: 'Todas',
@@ -188,7 +186,7 @@ export const openingsMessages = defineMessages({
   en: {
     common: {
       progress: 'Progress',
-      analyze: 'Analyze on the board ↗',
+      analyze: 'Analyze on the board',
       allOpenings: 'All openings',
       start: 'Start',
       back: 'Back',
@@ -208,14 +206,12 @@ export const openingsMessages = defineMessages({
     catalog: {
       title: 'Openings and Defenses',
       subtitle: 'Study the lines, choose how your opponent will play, and train with spaced repetition.',
-      yourProgress: 'Your progress',
-      learnedOf: (total: number) => ` of ${total} lines learned`,
       linesLearned: 'Lines learned',
+      ofTotal: (total: number) => `of ${total} ${total === 1 ? 'line' : 'lines'}`,
       dueToday: 'Due for review today',
-      pending: (n: number): string => (n === 1 ? 'line due' : 'lines due'),
       reviewNow: 'Review now',
       nothingDue: 'Nothing due. Train a new line!',
-      searchPlaceholder: 'Search openings, variations or ECO (e.g. Najdorf, B12)…',
+      searchPlaceholder: 'Opening, variation or ECO',
       searchLabel: 'Search openings',
       filterLabel: 'Filter by color',
       all: 'All',

@@ -52,7 +52,7 @@ describe('openings UI in English', () => {
     expect(screen.getByRole('heading', { name: 'Openings and Defenses' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Openings with White' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Defenses with Black' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'White' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'White' })).toBeInTheDocument();
     expectNoPortuguese();
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search openings' }), { target: { value: 'Caro-Kann Advance' } });
