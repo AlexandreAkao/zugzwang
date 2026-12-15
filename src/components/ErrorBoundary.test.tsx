@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as download from '../lib/download.ts';
 import { AppShell } from './AppShell.tsx';
@@ -79,4 +80,26 @@ it('reports export errors without losing the recovery actions', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Exportar backup' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível exportar os dados.');
   expect(screen.getByRole('button', { name: 'Recarregar' })).toBeInTheDocument();
+});
+
+it('preserves healthy route state when only the game id changes', () => {
+  const mounted = vi.fn();
+  function Game() {
+    const { id } = useParams();
+    useEffect(() => { mounted(); }, []);
+    return <Link to="/review/game/2">Game {id}</Link>;
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/review/game/1']}>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="review/game/:id" element={<Game />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole('link', { name: 'Game 1' }));
+  expect(screen.getByText('Game 2')).toBeInTheDocument();
+  expect(mounted).toHaveBeenCalledOnce();
 });

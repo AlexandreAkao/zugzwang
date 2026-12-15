@@ -52,7 +52,7 @@ export function AppShell() {
             }
           />
         )}
-        <ErrorBoundary key={pathname}>
+        <ErrorBoundary resetKey={pathname}>
           <Outlet />
         </ErrorBoundary>
       </main>

@@ -8,11 +8,22 @@ import { Button, EmptyState } from './ui/index.ts';
 
 const RELOAD_KEY = 'zugzwang:chunk-reload';
 
-export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+interface Props {
+  children: ReactNode;
+  resetKey: string;
+}
+
+export class ErrorBoundary extends Component<Props, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidUpdate(prevProps: Props, prevState: { failed: boolean }) {
+    if (prevState.failed && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false });
+    }
   }
 
   componentDidCatch(error: unknown) {
