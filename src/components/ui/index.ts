@@ -10,6 +10,7 @@ export { Dialog, type DialogProps } from './Dialog.tsx';
 export { EmptyState, type EmptyStateProps } from './EmptyState.tsx';
 export { FeedbackBox, type FeedbackBoxProps } from './FeedbackBox.tsx';
 export { IconButton, type IconButtonProps } from './IconButton.tsx';
+export { LinkButton, type LinkButtonProps } from './LinkButton.tsx';
 export { PageHeader, type PageHeaderProps } from './PageHeader.tsx';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar.tsx';
 export { Radio, type RadioProps } from './Radio.tsx';

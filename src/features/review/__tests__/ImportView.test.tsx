@@ -60,3 +60,45 @@ it.each([
   await screen.findByText('1 partida importada.');
   expectReport(`${site} (Alex)`, '1 partida importada.');
 });
+
+/** The card that holds a form control. */
+function cardOf(control: HTMLElement): HTMLElement {
+  const card = control.closest('section');
+  if (!card) throw new Error('control outside a card');
+  return card;
+}
+
+it('announces each import error beside its form', async () => {
+  const pgnInput = screen.getByLabelText('Texto do PGN');
+  const pgnCard = cardOf(pgnInput);
+  const importPgn = screen.getByRole('button', { name: 'Importar PGN' });
+  fireEvent.change(pgnInput, { target: { value: 'isto não é uma partida' } });
+  fireEvent.click(importPgn);
+  const pgnAlert = within(pgnCard).getByRole('alert');
+  expect(pgnAlert).toHaveTextContent('Partida 1: PGN inválido ou mal formatado');
+  expect(pgnInput).toHaveValue('isto não é uma partida');
+  // The same failing submit announces again: the alert is a new node.
+  fireEvent.click(importPgn);
+  expect(within(pgnCard).getByRole('alert')).not.toBe(pgnAlert);
+  fireEvent.change(pgnInput, { target: { value: 'isto também não' } });
+  expect(within(pgnCard).queryByRole('alert')).toBeNull();
+
+  vi.mocked(fetchLichessGames).mockRejectedValue(new Error('falhou'));
+  const userInput = screen.getByLabelText('Nome de usuário no Lichess');
+  const lichessCard = cardOf(userInput);
+  fireEvent.change(userInput, { target: { value: 'Alex' } });
+  fireEvent.click(within(lichessCard).getByRole('button', { name: 'Importar do Lichess' }));
+  expect(await within(lichessCard).findByRole('alert')).toHaveTextContent('falhou');
+  expect(screen.getAllByRole('alert')).toHaveLength(1);
+  expect(within(lichessCard).getByRole('button', { name: 'Importar do Lichess' })).toBeEnabled();
+  fireEvent.change(userInput, { target: { value: 'Alexa' } });
+  expect(within(lichessCard).queryByRole('alert')).toBeNull();
+});
+
+it('labels the usernames field', () => {
+  const field = screen.getByLabelText('Seus nomes de usuário');
+  expect(field).toHaveValue('');
+  fireEvent.change(field, { target: { value: 'Alex, alex99' } });
+  fireEvent.blur(field);
+  expect(JSON.parse(localStorage.getItem('zugzwang:review:profile') ?? '{}')).toMatchObject({ usernames: ['Alex', 'alex99'] });
+});

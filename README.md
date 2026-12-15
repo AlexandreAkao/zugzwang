@@ -71,7 +71,7 @@ pnpm lint      # ESLint
 
 ### Browser check
 
-`scripts/capture-redesign.mjs` drives a headless Chrome (set `CHROME_BIN` if it is not in the usual place) through the production build. It saves screenshots in both themes and checks layout, keyboard and the live region. Three steps, in two terminals:
+`scripts/capture-redesign.mjs` drives a headless Chrome (set `CHROME_BIN` if it is not in the usual place) through the production build. It saves screenshots of the board pages and the games area (list, import, insights, drills and a game review) in both themes and four widths, and checks layout, keyboard and the live region. Three steps, in two terminals:
 
 ```bash
 mkdir -p /tmp/zz-shots && ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed  # seed data

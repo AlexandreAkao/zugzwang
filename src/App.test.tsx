@@ -36,7 +36,9 @@ it.each([
   ['/openings/italian/study', 'Estudar: Abertura Italiana'],
   ['/openings/italian/train', 'Treinar: Abertura Italiana'],
   ['/review/game/unknown', 'Partida não encontrada.'],
-])('titles %s without a PageHeader', async (path, title) => {
+  ['/review/import', 'Importar partidas'],
+  ['/review/mistakes', 'Onde estou errando'],
+])('gives %s its own tab title', async (path, title) => {
   visit(path);
   await waitFor(() => expect(document.title).toBe(`${title} · Zugzwang`));
 });

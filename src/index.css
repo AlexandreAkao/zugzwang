@@ -196,6 +196,26 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
+/*
+ * An underlined tab list: its 1px baseline, and a shadow on each side that hints the list goes on.
+ * Front to back: the baseline; two 40px covers in the page colour that scroll with the tabs (`local`),
+ * opaque over the first 12px; two 12px shadows that stay at the list's edges (`scroll`). At either end
+ * of the scroll the cover sits on its shadow and hides it, so the hint goes away without listening
+ * to scroll events. The tabs paint above every layer, so the active bar and the focus outline do too.
+ */
+@utility tabs-underline {
+  background-image:
+    linear-gradient(to top, var(--color-line) 1px, transparent 1px),
+    linear-gradient(to right, var(--color-page) 12px, transparent),
+    linear-gradient(to left, var(--color-page) 12px, transparent),
+    linear-gradient(to right, var(--color-line-strong), transparent),
+    linear-gradient(to left, var(--color-line-strong), transparent);
+  background-position: 0 0, left center, right center, left center, right center;
+  background-size: 100% 100%, 40px 100%, 40px 100%, 12px 100%, 12px 100%;
+  background-repeat: no-repeat;
+  background-attachment: scroll, local, local, scroll, scroll;
+}
+
 html,
 body,
 #root {

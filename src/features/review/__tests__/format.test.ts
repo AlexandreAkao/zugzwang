@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fig, figLine, outcomeFor, plural } from '../format';
+import { asSentence, fig, figLine, gameTitle, moveLabel, moveNumberLabel, outcomeFor, plural } from '../format';
 
 describe('display helpers', () => {
   it('renders SAN in figurine notation inside text, leaving words alone', () => {
@@ -14,5 +14,22 @@ describe('display helpers', () => {
     expect(outcomeFor('1-0', null)).toBe('unknown');
     expect(plural(1, 'erro', 'erros')).toBe('1 erro');
     expect(plural(0, 'erro', 'erros')).toBe('0 erros');
+  });
+  it('numbers a move by the side that played it', () => {
+    expect(moveNumberLabel({ moveNumber: 3, color: 'white' })).toBe('3.');
+    expect(moveNumberLabel({ moveNumber: 3, color: 'black' })).toBe('3...');
+    expect(moveLabel({ moveNumber: 3, color: 'white' }, 'Nf3')).toBe('3. Nf3');
+    expect(moveLabel({ moveNumber: 3, color: 'black' }, fig('Nf6'))).toBe('3... ♘f6');
+  });
+  it('ends a sentence once', () => {
+    expect(asSentence('Nf3 é brilhante!!')).toBe('Nf3 é brilhante!!');
+    expect(asSentence('Era o melhor?')).toBe('Era o melhor?');
+    expect(asSentence('Fim.')).toBe('Fim.');
+    expect(asSentence('Início da partida')).toBe('Início da partida.');
+  });
+  it('titles a game with its score', () => {
+    expect(gameTitle('Alice', 'Bob', '1-0')).toBe('Alice 1-0 Bob');
+    expect(gameTitle('Alice', 'Bob', '1/2-1/2')).toBe('Alice ½-½ Bob');
+    expect(gameTitle('Ana', 'Bia', '*')).toBe('Ana × Bia');
   });
 });

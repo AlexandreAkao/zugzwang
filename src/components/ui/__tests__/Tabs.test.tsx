@@ -213,14 +213,16 @@ describe('keeps the active tab whole inside a list that overflows', () => {
   const GAP = 4;
   const PAD = 4;
   const scrollIntoView = vi.fn();
+  // The list is a tablist, or the nav of LinkTabs; its items are its children.
+  const isList = (element: Element) => element.getAttribute('role') === 'tablist' || element.tagName === 'NAV';
   function fakeLayout(listWidth: number) {
     vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
-      return this.getAttribute('role') === 'tablist' ? listWidth : 0;
+      return isList(this) ? listWidth : 0;
     });
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      if (this.getAttribute('role') === 'tablist') return new DOMRect(0, 0, listWidth, 48);
+      if (isList(this)) return new DOMRect(0, 0, listWidth, 48);
       const list = this.parentElement;
-      if (this.getAttribute('role') !== 'tab' || !list) return new DOMRect();
+      if (!list || !isList(list)) return new DOMRect();
       const index = [...list.children].indexOf(this);
       return new DOMRect(PAD + index * (TAB + GAP) - list.scrollLeft, PAD, TAB, 40);
     });
@@ -267,6 +269,24 @@ describe('keeps the active tab whole inside a list that overflows', () => {
     fakeLayout(160);
     render(<Scrolling initial="c" />);
     expect(screen.getByRole('tablist').scrollLeft).toBe(156);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('LinkTabs brings the current route into view', () => {
+    fakeLayout(160);
+    const routes = [
+      { to: '/review', label: 'Partidas', end: true },
+      { to: '/review/import', label: 'Importar' },
+      { to: '/review/insights', label: 'Desempenho' },
+      { to: '/review/drills', label: 'Treinar' },
+    ];
+    render(<MemoryRouter initialEntries={['/review/drills']}><LinkTabs aria-label="Seções" items={routes} /></MemoryRouter>);
+    const nav = screen.getByRole('navigation', { name: 'Seções' });
+    expect(nav.scrollLeft).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('link', { name: 'Partidas' }));
+    expect(screen.getByRole('link', { name: 'Partidas' })).toHaveAttribute('aria-current', 'page');
+    expect(nav.scrollLeft).toBe(0);
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(window.scrollTo).not.toHaveBeenCalled();
   });

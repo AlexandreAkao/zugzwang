@@ -120,9 +120,9 @@ describe('progressive review', () => {
     expect(play.mock.contexts[0]).toHaveAttribute('src', '/sounds/felt/move.wav');
     fireEvent.click(screen.getByRole('button', { name: 'Ver posição antes do lance' }));
     expect(play).toHaveBeenCalledTimes(1);
-    fireEvent.keyDown(window, { key: 'ArrowRight' }); // Qxf7# selected, Nf6 displayed
+    fireEvent.keyDown(window, { key: 'ArrowRight' }); // Qxf7#, a best move: the before view does not apply
     expect(play).toHaveBeenCalledTimes(2);
-    expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/move.wav');
+    expect(play.mock.contexts[1]).toHaveAttribute('src', '/sounds/felt/capture-check.wav');
   });
 
   it('navigates players and clocks with the arrows and scrolls only the move list', async () => {
@@ -142,7 +142,7 @@ describe('progressive review', () => {
     expect(within(white).getByText('3:00')).toBeInTheDocument();
 
     const move = screen.getByRole('button', { name: /^e4/ });
-    const list = screen.getByRole('region', { name: 'Lances' });
+    const list = move.closest('ol')!;
     Object.defineProperty(list, 'clientHeight', { value: 40 });
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 150, 40));
     vi.spyOn(move, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 130, 50, 20));

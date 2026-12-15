@@ -9,6 +9,15 @@ import { useBook } from './useBook.ts';
 
 export type RunStatus = 'idle' | 'running' | 'done' | 'cancelled' | 'error';
 
+/** Whether the analysis strip shows: always, except on a saved review opened with nothing to report. */
+export function analysisStripShown({ status, progress, storageWarning }: {
+  status: RunStatus;
+  progress: { total: number };
+  storageWarning: boolean;
+}): boolean {
+  return !(status === 'done' && progress.total === 0 && !storageWarning);
+}
+
 interface ActiveRun {
   ctrl: AbortController;
   draft: ReviewDraft;

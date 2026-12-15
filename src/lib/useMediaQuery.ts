@@ -2,6 +2,10 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
+// The shell switches to the desktop rail at Tailwind's `lg` (64rem), and so do the pages: in rem,
+// both follow the browser's default font size and never disagree.
+export const DESKTOP_QUERY = '(min-width: 64rem)';
+
 function mediaQueryList(query: string): MediaQueryList | null {
   return typeof window === 'undefined' || typeof window.matchMedia !== 'function' ? null : window.matchMedia(query);
 }

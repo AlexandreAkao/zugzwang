@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '../../lib/cn.ts';
+import { keepInView } from '../../lib/keepInView.ts';
 import type { LucideIcon } from './icons.ts';
 import { nextTabIndex, TAB_SIZES, tabClass, tabListClass, tabStopIndex, type TabVariant } from './tabStyles.ts';
 
@@ -38,16 +39,10 @@ export function Tabs<K extends string>({
   const stop = tabStopIndex(items, items.findIndex((item) => item.key === value));
 
   // Bring the active tab, focus ring included, fully into a list that scrolls sideways.
-  // Only the list scrolls: scrollIntoView would also move the page, even on mount.
   useLayoutEffect(() => {
     const list = listRef.current;
     const tab = document.getElementById(`${id}-tab-${value}`);
-    if (!list || !tab || !list.contains(tab)) return;
-    const bounds = tab.getBoundingClientRect();
-    const left = list.getBoundingClientRect().left + list.clientLeft;
-    const right = left + list.clientWidth;
-    if (bounds.left - FOCUS_SLACK < left) list.scrollLeft += bounds.left - FOCUS_SLACK - left;
-    else if (bounds.right + FOCUS_SLACK > right) list.scrollLeft += bounds.right + FOCUS_SLACK - right;
+    if (list && tab && list.contains(tab)) keepInView(list, tab, 'x', FOCUS_SLACK);
   }, [id, value]);
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -136,8 +131,18 @@ export function LinkTabs({
   variant?: TabVariant;
   className?: string;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+
+  // Bring the current route's tab, focus ring included, fully into a list that scrolls sideways.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && current) keepInView(nav, current, 'x', FOCUS_SLACK);
+  }, [pathname]);
+
   return (
-    <nav aria-label={ariaLabel} className={cn(tabListClass(variant), className)}>
+    <nav ref={navRef} aria-label={ariaLabel} className={cn(tabListClass(variant), className)}>
       {items.map(({ to, label: text, end, icon: Icon }) => (
         <NavLink
           key={to}

@@ -26,10 +26,13 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { saveGame } from '../../lib/games.ts';
+import { keepInView } from '../../lib/keepInView.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
+import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
 import { ClassGlyph } from '../review/ClassGlyph.tsx';
+import { asSentence } from '../review/format.ts';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
 import { loadProfile } from '../review/store.ts';
@@ -64,15 +67,6 @@ const LINE_COLORS = [BOARD_ARROW.success, BOARD_ARROW.info, BOARD_ARROW.accent] 
 
 function lineColor(multipv: number): string {
   return LINE_COLORS[Math.min(Math.max(multipv, 1), LINE_COLORS.length) - 1];
-}
-
-/** Text fields and composite widgets with their own arrow, Home and End keys. */
-const KEY_OWNERS =
-  'input, select, textarea, [contenteditable=""], [contenteditable="true"], dialog, [role="dialog"], [role="tablist"], [role="radiogroup"]';
-
-function ownsKeys(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  return (target instanceof HTMLElement && target.isContentEditable) || target.closest(KEY_OWNERS) !== null;
 }
 
 function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean } {
@@ -361,9 +355,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       ? m.whiteTurn
       : m.blackTurn;
   // Plain SAN for screen readers; a deeper search re-reads the line only if it changes the class.
-  // "Nf3 é brilhante!!" already ends its sentence; anything else gets a period.
   const moveSentence = lastPly && (lastClass ? l.classSentence[lastClass.classification](lastPly.san) : lastPly.san);
-  const announcement = moveSentence ? `${moveSentence}${/[.!?]$/.test(moveSentence) ? '' : '.'} ${status}` : status;
+  const announcement = moveSentence ? `${asSentence(moveSentence)} ${status}` : status;
 
   let feedback: ReactNode = null;
   if (lastPly && lastClass) {
@@ -586,8 +579,8 @@ function MoveList({
   const ref = useRef<HTMLOListElement>(null);
   const { index } = line;
   // Keep the selected move in view. Below lg the list is its own box; from lg up only the panel body
-  // scrolls, so the scroller is the tab panel around the list. Only that element scrolls:
-  // scrollIntoView would also move the page. `lg` is BoardWorkspace's desktop breakpoint too.
+  // scrolls, so the scroller is the tab panel around the list. `lg` is BoardWorkspace's desktop
+  // breakpoint too.
   useEffect(() => {
     const list = ref.current;
     if (!list) return;
@@ -597,12 +590,7 @@ function MoveList({
       return;
     }
     const selected = list.querySelector<HTMLElement>(`[data-ply="${index}"]`);
-    if (!selected) return;
-    const bounds = selected.getBoundingClientRect();
-    const top = scroller.getBoundingClientRect().top + scroller.clientTop;
-    const bottom = top + scroller.clientHeight;
-    if (bounds.top < top) scroller.scrollTop += bounds.top - top;
-    else if (bounds.bottom > bottom) scroller.scrollTop += bounds.bottom - bottom;
+    if (selected) keepInView(scroller, selected, 'y');
   }, [index, shown]);
   if (line.plies.length === 0) return <p className="text-sm text-fg-muted">{m.makeAMove}</p>;
   const fenParts = line.startFen.split(' ');

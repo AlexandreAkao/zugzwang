@@ -1,5 +1,7 @@
 import type { MouseEvent } from 'react';
+import { EVAL_BAR, EVAL_GRAPH } from '../../components/boardTheme.ts';
 import { useMessages } from '../../i18n/index.ts';
+import { cn } from '../../lib/cn.ts';
 import { LABELS } from './labels.ts';
 import { GAME } from './messages.ts';
 
@@ -9,21 +11,30 @@ export interface GraphMarker {
   label: string;
 }
 
-interface EvalGraphProps {
+export interface EvalGraphProps {
   /** White win% (0..100) per position (index = ply); null = not analyzed yet. */
   values: (number | null)[];
   selected: number;
+  /** The selected position in words, for `aria-valuetext` ("3... Nf6"). */
+  valueText: string;
   onSelect: (ply: number) => void;
   markers?: GraphMarker[];
+  /** 1-based plies where each phase begins. */
   phaseStart?: { middlegame: number | null; endgame: number | null };
   height?: number;
 }
 
 const W = 1000;
 const H = 100;
+/** Phase labels past this share of the width open to the left of their tick. */
+const FLIP_AT = 0.75;
 
-/** Win% graph over the game (White area on top of a dark background); click to jump. */
-export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart, height = 120 }: EvalGraphProps) {
+/**
+ * Win% graph over the game: White's area over Black's background, like the evaluation bar.
+ * One tab stop: the page's arrows move the selection, a click jumps to a move. The markers stay out of
+ * the tab order because "Previous mistake" and "Next mistake" already reach them by keyboard.
+ */
+export function EvalGraph({ values, selected, valueText, onSelect, markers = [], phaseStart, height = 96 }: EvalGraphProps) {
   const t = useMessages(GAME);
   const l = useMessages(LABELS);
   const n = Math.max(values.length - 1, 1);
@@ -31,15 +42,12 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
   const y = (v: number) => H - (v / 100) * H;
 
   // Parallel batches leave gaps. Don't draw invented evaluations across unfinished blocks.
-  let line = '';
   let area = '';
   let start = 0;
   values.forEach((value, i) => {
     if (value === null) return;
     if (i === 0 || values[i - 1] === null) start = i;
-    const point = `${start === i ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`;
-    line += point;
-    area += point;
+    area += `${start === i ? 'M' : 'L'}${x(i).toFixed(1)},${y(value).toFixed(1)}`;
     if (i === values.length - 1 || values[i + 1] === null) {
       area += `L${x(i).toFixed(1)},${H}L${x(start).toFixed(1)},${H}Z`;
     }
@@ -52,29 +60,50 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
   }
 
   const pct = (i: number) => `${(i / n) * 100}%`;
+  const ticks = [
+    { ply: phaseStart?.middlegame, label: l.phase.middlegame },
+    { ply: phaseStart?.endgame, label: l.phase.endgame },
+  ];
 
+  // No overflow clipping here: the focus ring and the markers at the edges reach past the box.
   return (
-    <div
-      className="relative w-full cursor-crosshair overflow-hidden rounded-lg border border-neutral-700 bg-neutral-800"
-      style={{ height }}
-      onClick={handleClick}
-      role="slider"
-      aria-label={t.graphAria}
-      aria-valuemin={0}
-      aria-valuemax={n}
-      aria-valuenow={selected}
-      tabIndex={-1}
-    >
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full">
-        {area && <path d={area} fill="#e4e4e7" />}
-        <line x1={0} x2={W} y1={H / 2} y2={H / 2} stroke="#71717a" strokeWidth={1} vectorEffect="non-scaling-stroke" strokeDasharray="4 4" />
-        {line && <path d={line} fill="none" stroke="#a1a1aa" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />}
-        <line x1={x(selected)} x2={x(selected)} y1={0} y2={H} stroke="#10b981" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      </svg>
-      {phaseStart?.middlegame != null && (
-        <PhaseTick left={pct(phaseStart.middlegame - 1)} label={l.phase.middlegame} />
-      )}
-      {phaseStart?.endgame != null && <PhaseTick left={pct(phaseStart.endgame - 1)} label={l.phase.endgame} />}
+    <div className="relative w-full" style={{ height }}>
+      <div
+        className="absolute inset-0 cursor-crosshair overflow-hidden rounded-card"
+        style={{ backgroundColor: EVAL_BAR.black }}
+        onClick={handleClick}
+        role="slider"
+        aria-label={t.graphAria}
+        aria-valuemin={0}
+        aria-valuemax={n}
+        aria-valuenow={selected}
+        aria-valuetext={valueText}
+        tabIndex={0}
+      >
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full">
+          {area && <path d={area} fill={EVAL_BAR.white} />}
+          <line
+            x1={0}
+            x2={W}
+            y1={H / 2}
+            y2={H / 2}
+            stroke={EVAL_GRAPH.guide}
+            strokeWidth={1}
+            vectorEffect="non-scaling-stroke"
+            strokeDasharray="4 4"
+          />
+          <line
+            x1={x(selected)}
+            x2={x(selected)}
+            y1={0}
+            y2={H}
+            stroke={EVAL_GRAPH.cursor}
+            strokeWidth={2}
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      </div>
+      {ticks.map(({ ply, label }) => ply != null && <PhaseTick key={label} at={(ply - 1) / n} label={label} />)}
       {markers.map((m) => {
         const v = values[m.ply];
         if (v === null || v === undefined) return null;
@@ -82,14 +111,12 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
           <button
             key={m.ply}
             type="button"
+            tabIndex={-1}
             title={m.label}
             aria-label={m.label}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelect(m.ply);
-            }}
-            className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-neutral-900"
-            style={{ left: pct(m.ply), top: `${100 - v}%`, backgroundColor: m.color }}
+            onClick={() => onSelect(m.ply)}
+            className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full"
+            style={{ left: pct(m.ply), top: `${100 - v}%`, backgroundColor: m.color, boxShadow: `0 0 0 2px ${EVAL_BAR.black}` }}
           />
         );
       })}
@@ -97,10 +124,22 @@ export function EvalGraph({ values, selected, onSelect, markers = [], phaseStart
   );
 }
 
-function PhaseTick({ left, label }: { left: string; label: string }) {
+/** Dashed line where a phase begins; `at` is the share of the width (0..1). */
+function PhaseTick({ at, label }: { at: number; label: string }) {
   return (
-    <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-[#38bdf8]/60" style={{ left }}>
-      <span className="ml-1 text-[10px] font-medium text-[#7dd3fc]/90">{label}</span>
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-y-0 border-l border-dashed"
+      style={{ left: `${at * 100}%`, borderColor: EVAL_GRAPH.guide }}
+    >
+      <span
+        className={cn(
+          'absolute top-1 whitespace-nowrap bg-surface px-1 text-label text-fg-muted',
+          at > FLIP_AT ? 'right-full mr-1' : 'left-full ml-1',
+        )}
+      >
+        {label}
+      </span>
     </div>
   );
 }

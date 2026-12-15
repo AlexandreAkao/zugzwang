@@ -9,14 +9,32 @@ type BackLink =
 
 export type PageHeaderProps = {
   title: string;
+  /** The browser tab's title, when it should say more than the heading. Defaults to `title`. */
+  documentTitle?: string;
   subtitle?: ReactNode;
   actions?: ReactNode;
+  /** Keeps the actions beside the title at every width, instead of under it on small screens. */
+  inlineActions?: boolean;
 } & BackLink;
 
-export function PageHeader({ title, subtitle, actions, backTo, backLabel }: PageHeaderProps) {
-  useDocumentTitle(title);
+export function PageHeader({
+  title,
+  documentTitle,
+  subtitle,
+  actions,
+  inlineActions = false,
+  backTo,
+  backLabel,
+}: PageHeaderProps) {
+  useDocumentTitle(documentTitle ?? title);
   return (
-    <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div
+      className={
+        inlineActions
+          ? 'mb-6 flex flex-row items-end justify-between gap-3'
+          : 'mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between'
+      }
+    >
       <div className="min-w-0">
         {backTo && (
           <Link to={backTo} className="mb-2 inline-flex items-center gap-1 text-fg-muted hover:text-fg">

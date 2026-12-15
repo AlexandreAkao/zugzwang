@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { listGames, saveGame } from '../lib/games.ts';
 import { saveJSON, STORAGE_PREFIX } from '../lib/storage.ts';
 import { analyzePositions, hashPgn } from '../features/review/analyze.ts';
+import { buildPuzzles } from '../features/review/drills.ts';
 import { loadIndex, loadReview, saveReview } from '../features/review/store.ts';
 import { DEFAULT_SETTINGS } from '../features/review/types.ts';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from '../features/review/__tests__/testUtils.ts';
@@ -15,9 +16,9 @@ const TARGET_PUZZLE = '007tv';
 const SEEDED_AT = '2026-12-01T12:00:00.000Z';
 
 /**
- * Writes the data the redesign captures need through the real domain modules (two saved games,
- * a classified review of Alice × Bob, tactics filters and stats that leave only 007tv to pick) and
- * returns the `zugzwang:` localStorage pairs, ready to restore in a browser.
+ * Writes the data the redesign captures need through the real domain modules (three saved games,
+ * classified reviews of Alice × Bob and Bob × Carol, tactics filters and stats that leave only 007tv
+ * to pick) and returns the `zugzwang:` localStorage pairs, ready to restore in a browser.
  */
 async function seedRedesign(): Promise<Record<string, string>> {
   const game = saveGame({ pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', result: '1-0', playerColor: 'black', source: 'pgn', playedAt: '2024.03.05' })!;
@@ -31,6 +32,11 @@ async function seedRedesign(): Promise<Record<string, string>> {
   };
   const positions = await analyzePositions(fens, fakeEngine(table), DEFAULT_SETTINGS);
   saveReview(game, { version: 1, gameId: game.id, pgnHash: hashPgn(game.pgn), analyzedAt: SEEDED_AT, settings: DEFAULT_SETTINGS, positions });
+
+  // A second reviewed game, so the insights trend has two points.
+  const second = saveGame({ pgn: '1. d4 d5 2. c4 e6 *', white: 'Bob', black: 'Carol', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: null })!;
+  const secondPositions = await analyzePositions(fensOf(['d4', 'd5', 'c4', 'e6']), fakeEngine(), DEFAULT_SETTINGS);
+  saveReview(second, { version: 1, gameId: second.id, pgnHash: hashPgn(second.pgn), analyzedAt: SEEDED_AT, settings: DEFAULT_SETTINGS, positions: secondPositions });
 
   // Every other easy skewer is recent, nothing is due: the trainer can only pick the target puzzle.
   saveJSON('tactics:filters', FILTERS);
@@ -58,10 +64,13 @@ it('loads a classified game and deterministically picks 007tv', async () => {
   const seed = await seedRedesign();
   const game = listGames().find((g) => g.pgn === SCHOLAR_PGN)!;
   const filters: PuzzleFilters = { theme: 'skewer', difficulty: 'easy' };
-  expect(listGames()).toHaveLength(2);
+  expect(listGames()).toHaveLength(3);
   expect(loadReview(game)?.moves).toHaveLength(7);
   expect(loadIndex()[game.id].plies).toBe(7);
   expect(seed['zugzwang:review:analysis:' + game.id]).toBeDefined();
+  const drills = buildPuzzles(listGames(), loadIndex());
+  expect(drills).toHaveLength(1);
+  expect(drills[0]).toMatchObject({ gameId: game.id, moveNumber: 3, color: 'black', playedSan: 'Nf6', bestMove: 'g7g6' });
   expect(pickPuzzle(PUZZLES, filters, loadStats())?.id).toBe('007tv');
   const recent = new Set(loadStats().recent.map((r) => r.id));
   expect(filterPuzzles(PUZZLES, filters, loadStats().rating).filter((p) => !recent.has(p.id)).map((p) => p.id)).toEqual(['007tv']);
