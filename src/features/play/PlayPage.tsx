@@ -69,6 +69,8 @@ export default function PlayPage() {
         onStart={(g) => {
           setFinished(null);
           setGame(g);
+          // On a phone Start follows the levels: open the match at the top, with the board in view.
+          window.scrollTo(0, 0);
         }}
       />
     );

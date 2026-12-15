@@ -251,6 +251,17 @@ describe('PlayPage workspace', () => {
     expect(panel).not.toContainElement(screen.getByRole('button', { name: m.start }));
   });
 
+  it('brings the new game to the top of the page', () => {
+    // On a phone Start sits under the levels, so the page is scrolled when the board appears.
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    localStorage.clear();
+    renderPage();
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: playMessages['pt-BR'].start }));
+    expect(screen.getByRole('group', { name: boardMessages['pt-BR'].label })).toBeInTheDocument();
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
   it('says whose turn it is once', async () => {
     const m = playMessages['pt-BR'];
     /** The turn as seen on screen; the live line also reads it to screen readers. */
