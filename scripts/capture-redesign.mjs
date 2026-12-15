@@ -1423,7 +1423,8 @@ async function openingsFit() {
     const s = await call(workspaceFrame, t.board);
     study.data = s;
     check(study, 'board, verdict and controls inside the window', 'inside at scrollY 0', s, s.scrollY === 0 && s.board?.inside && s.feedback?.inside && s.controls?.inside);
-    check(study, 'six controls on one line', '6, one line', { items: s.controlsItems, oneLine: s.controlsOneLine, height: s.controls?.height }, s.controlsItems === 6 && s.controlsOneLine);
+    // Four steps and Show arrows; the analyze link lives in the Jogada section.
+    check(study, 'five controls on one line', '5, one line', { items: s.controlsItems, oneLine: s.controlsOneLine, height: s.controls?.height }, s.controlsItems === 5 && s.controlsOneLine);
 
     for (const wrong of [false, true]) {
       const train = newEntry(report.captures, { step: 'phase', scene: wrong ? 'train fit after a wrong move' : 'train fit', theme: 'light', locale: 'pt-BR', size: size.join('x') });
