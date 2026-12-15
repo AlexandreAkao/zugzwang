@@ -207,7 +207,8 @@ export function Board({
 
   // A board that locks under the keyboard (the player's move went through) would drop focus to the
   // page once its squares turn inert. A layout effect runs before the browser does that, so focus
-  // moves to the named host; tabIndex -1 keeps the read-only board out of the Tab order.
+  // moves to the named host. The host is focusable (tabIndex -1, out of the Tab order) only while
+  // locked; an interactive board leaves focus to its squares.
   const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const node = host.current;
@@ -224,7 +225,7 @@ export function Board({
   return (
     <div className={cn('relative w-full select-none', className)}>
       {/* Only the library host is named and locked: the badge and the promotion picker stay outside. */}
-      <div ref={host} role={canInteract ? 'group' : 'img'} aria-label={m.label} tabIndex={-1}>
+      <div ref={host} role={canInteract ? 'group' : 'img'} aria-label={m.label} tabIndex={canInteract ? undefined : -1}>
         <Chessboard
           options={{
             id: `board-${id.replace(/:/g, '')}`,

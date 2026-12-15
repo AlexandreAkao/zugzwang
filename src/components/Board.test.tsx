@@ -166,7 +166,10 @@ describe('Board focus', () => {
     const label = boardMessages['pt-BR'].label;
     const onMove = () => true;
     const view = render(<Board fen={START_FEN} onMove={onMove} />);
-    const piece = within(screen.getByRole('group', { name: label })).getByRole('button');
+    const group = screen.getByRole('group', { name: label });
+    // While the board takes moves, the host is no focus target of its own; the squares are.
+    expect(group).not.toHaveAttribute('tabindex');
+    const piece = within(group).getByRole('button');
     act(() => piece.focus());
     expect(document.activeElement).toBe(piece);
 
@@ -175,6 +178,10 @@ describe('Board focus', () => {
     expect(document.activeElement).toBe(image);
     // Focusable from script only: the read-only board is no Tab stop.
     expect(image).toHaveAttribute('tabindex', '-1');
+
+    // Unlocked again, the host drops its tabindex.
+    view.rerender(<Board fen={START_FEN} onMove={onMove} />);
+    expect(screen.getByRole('group', { name: label })).not.toHaveAttribute('tabindex');
   });
 
   it('leaves focus where it was when the board locks unfocused', () => {
