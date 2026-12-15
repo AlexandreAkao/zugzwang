@@ -36,48 +36,51 @@ export function AnalysisStrip(props: AnalysisStripProps) {
     : '';
   const startLabel = props.canResume ? t.resume : hasReview ? t.reanalyze : t.analyze;
 
+  const errorText = status === 'error' ? t.analysisError(props.error ?? '') : '';
+  const note = [sentence, props.storageWarning ? t.storageFull : ''].filter(Boolean).join(' ');
+
+  // One line of 44px in every state, so the workspace under it never moves: long texts truncate,
+  // with the whole text in the status or alert node and in the tooltip.
   return (
     <section
       aria-label={t.analysis}
-      className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card border border-line px-3 py-1.5 text-sm"
+      className="mb-4 flex h-11 items-center gap-3 rounded-card border border-line px-3 py-1 text-sm"
     >
       {running && (
         <>
-          <span className="shrink-0 text-fg-muted tabular-nums">{t.analyzing(progress.done, progress.total)}</span>
+          {/* Phones keep the bar, its percentage and Pausar; the counter joins from sm up. */}
+          <span className="hidden shrink-0 text-fg-muted tabular-nums sm:inline">{t.analyzing(progress.done, progress.total)}</span>
           <ProgressBar
             value={progress.done}
             max={progress.total}
             aria-label={t.analysis}
             showValue
             size="sm"
-            className="min-w-24 flex-1"
+            className="min-w-20 flex-1"
           />
         </>
       )}
       {/* Mounted as long as the strip is, so screen readers keep listening to it. */}
       <p
         role="status"
-        className={cn(
-          !sentence && !props.storageWarning ? 'sr-only'
-          : running ? 'order-last basis-full text-xs text-fg-muted'
-          : 'min-w-0 flex-1 text-fg',
-        )}
+        title={note || undefined}
+        className={!note ? 'sr-only' : cn('min-w-0 flex-1 truncate', running ? 'text-xs text-fg-muted' : 'text-fg')}
       >
         {sentence}
-        {props.storageWarning && <span className="block text-xs text-warning-text">{t.storageFull}</span>}
+        {props.storageWarning && <span className="text-warning-text"> {t.storageFull}</span>}
       </p>
-      {status === 'error' && (
-        <p role="alert" className="min-w-0 flex-1 text-danger-text">
-          {t.analysisError(props.error ?? '')}
+      {errorText && (
+        <p role="alert" title={errorText} className="min-w-0 flex-1 truncate text-danger-text">
+          {errorText}
         </p>
       )}
       {running ? (
-        <Button size="sm" onClick={props.onCancel}>
+        <Button size="sm" className="shrink-0" onClick={props.onCancel}>
           {t.pause}
         </Button>
       ) : (
         status !== 'done' && (
-          <Button size="sm" variant="primary" className="ml-auto" onClick={props.onStart}>
+          <Button size="sm" variant="primary" className="ml-auto shrink-0" onClick={props.onStart}>
             {startLabel}
           </Button>
         )

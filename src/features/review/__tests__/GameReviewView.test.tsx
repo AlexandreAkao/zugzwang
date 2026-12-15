@@ -122,6 +122,8 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     const view = openGame(game.id);
 
     const strip = await screen.findByRole('region', { name: t.analysis });
+    // jsdom cannot measure: the fixed height class stands for "the workspace under it never moves".
+    expect(strip).toHaveClass('h-11');
     expect(within(strip).getByRole('progressbar')).toBeInTheDocument();
     expect(within(strip).getByRole('button', { name: t.pause })).toBeInTheDocument();
     expect(engineButtons()).toHaveLength(0);
@@ -131,6 +133,7 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     release();
     expect(await within(strip).findByText(t.done)).toBeInTheDocument();
     expect(screen.getByRole('region', { name: t.analysis })).toBe(strip);
+    expect(strip).toHaveClass('h-11');
     expect(within(strip).queryByRole('button')).toBeNull();
     expect(engineButtons()).toHaveLength(1);
     expect(screen.getByRole('combobox', { name: t.analysis })).toBeEnabled();
@@ -146,9 +149,11 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     fireEvent.click(reanalyze);
     const rerun = screen.getByRole('region', { name: t.analysis });
     expect(within(rerun).getByRole('status')).toHaveTextContent(t.updating);
+    expect(rerun).toHaveClass('h-11');
     expect(engineButtons()).toHaveLength(0);
     fireEvent.click(within(rerun).getByRole('button', { name: t.pause }));
     expect(within(rerun).getByRole('status')).toHaveTextContent(t.paused);
+    expect(rerun).toHaveClass('h-11');
     expect(engineButtons()).toHaveLength(1);
     expect(rerun).toContainElement(engineButtons()[0]);
     release();
@@ -165,6 +170,7 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     openGame(game.id);
     const strip = await screen.findByRole('region', { name: t.analysis });
     expect(await within(strip).findByText(t.storageFull)).toBeInTheDocument();
+    expect(strip).toHaveClass('h-11');
   });
 
   it.each(['notFound', 'pgnUnreadable'] as const)('explains a %s game and leads back to the list', (kind) => {
