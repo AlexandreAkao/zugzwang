@@ -120,7 +120,7 @@ scripts/
   copy-engine.mjs     copies the Stockfish build into public/engine/
   build-puzzles.mjs   builds the tactics puzzle set from the Lichess dump
   build-book.mjs      builds the opening book (hashed positions) for Book moves
-  capture-redesign.mjs  screenshots and browser checks of the redesign (see below)
+  capture-redesign.mjs  screenshots and browser checks of the redesign (see Browser check above)
 ```
 
 ## License
