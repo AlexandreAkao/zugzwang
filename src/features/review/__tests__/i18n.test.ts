@@ -22,7 +22,7 @@ import {
 } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
-vi.mock('../../../lib/storage', async () => (await import('./testUtils')).memoryStorage());
+vi.mock('../../../lib/storage', async () => (await import('./memoryStorage.ts')).memoryStorage());
 
 const FENS = fensOf(SCHOLAR_SANS);
 

@@ -215,7 +215,6 @@ export const IMPORT = defineMessages({
   'pt-BR': {
     title: 'Importar partidas',
     subtitle: 'Suas partidas ficam salvas apenas neste navegador. Depois, abra cada uma para a revisão com o Stockfish.',
-    back: '← Minhas partidas',
     usernamesTitle: 'Seus nomes de usuário',
     usernamesHelp:
       'Usados para descobrir com que cor você jogou cada partida (separe por vírgula). Os usuários do Lichess e do Chess.com ' +
@@ -244,7 +243,6 @@ export const IMPORT = defineMessages({
   en: {
     title: 'Import games',
     subtitle: 'Your games are saved only in this browser. Then open each one for a Stockfish review.',
-    back: '← My games',
     usernamesTitle: 'Your usernames',
     usernamesHelp:
       'Used to find out which color you played in each game (comma-separated). The Lichess and Chess.com usernames ' +

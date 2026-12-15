@@ -1,50 +1,63 @@
-import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import { useState } from 'react';
+import { matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { LinkTabs, PageHeader } from '../../components/ui.tsx';
 import { useMessages } from '../../i18n/index.ts';
-import { cn } from '../../lib/cn.ts';
 import { paths } from '../../lib/paths.ts';
 import DrillsView from './DrillsView.tsx';
 import GameReviewView from './GameReviewView.tsx';
 import GamesView from './GamesView.tsx';
 import ImportView from './ImportView.tsx';
 import InsightsView from './InsightsView.tsx';
-import { PAGE } from './messages.ts';
+import { DRILLS, GAMES, IMPORT, INSIGHTS, PAGE } from './messages.ts';
 
 /** Mounted at /review/* — game import, Stockfish game review, insights and drills. */
 export default function ReviewPage() {
-  const t = useMessages(PAGE);
-  const tabs = [
-    { to: paths.review(), label: t.tabGames, end: true },
-    { to: paths.reviewImport(), label: t.tabImport, end: false },
-    { to: paths.reviewMistakes(), label: t.tabInsights, end: false },
-    { to: paths.reviewTrain(), label: t.tabDrills, end: false },
-  ];
   return (
-    <div>
-      <nav className="-mx-1 mb-6 flex gap-1 overflow-x-auto border-b border-zinc-800 pb-2" aria-label={t.nav}>
-        {tabs.map((tab) => (
-          <NavLink
-            key={tab.to}
-            to={tab.to}
-            end={tab.end}
-            className={({ isActive }) =>
-              cn(
-                'whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                isActive ? 'bg-accent-500/15 text-accent-300' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100',
-              )
-            }
-          >
-            {tab.label}
-          </NavLink>
-        ))}
-      </nav>
-      <Routes>
+    <Routes>
+      <Route path="game/:id" element={<GameReviewView />} />
+      <Route element={<GamesLayout />}>
         <Route index element={<GamesView />} />
         <Route path="import" element={<ImportView />} />
-        <Route path="game/:id" element={<GameReviewView />} />
         <Route path="mistakes" element={<InsightsView />} />
         <Route path="train" element={<DrillsView />} />
-        <Route path="*" element={<Navigate to={paths.review()} replace />} />
-      </Routes>
-    </div>
+      </Route>
+      <Route path="*" element={<Navigate to={paths.review()} replace />} />
+    </Routes>
+  );
+}
+
+/**
+ * One header and the link tabs over the four games views. It stays mounted while the tab
+ * changes, so the clicked tab keeps focus; each view puts its action in the header's slot
+ * through HeaderActions.
+ */
+function GamesLayout() {
+  const t = useMessages(PAGE);
+  // The browser tab names the open tab, as each view's own header did.
+  const games = useMessages(GAMES);
+  const imports = useMessages(IMPORT);
+  const insights = useMessages(INSIGHTS);
+  const drills = useMessages(DRILLS);
+  const { pathname } = useLocation();
+  // The slot only exists after the first commit, so it is kept in state for the views' portals.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const tabs = [
+    { to: paths.review(), label: t.tabGames, end: true, title: games.title },
+    { to: paths.reviewImport(), label: t.tabImport, end: false, title: imports.title },
+    { to: paths.reviewMistakes(), label: t.tabInsights, end: false, title: insights.title },
+    { to: paths.reviewTrain(), label: t.tabDrills, end: false, title: drills.title },
+  ];
+  const current = tabs.find((tab) => matchPath({ path: tab.to, end: tab.end }, pathname));
+  return (
+    <>
+      <PageHeader
+        title={t.nav}
+        documentTitle={current?.title}
+        inlineActions
+        actions={<div ref={setSlot} className="contents" />}
+      />
+      <LinkTabs aria-label={t.nav} items={tabs} className="mb-6" />
+      <Outlet context={slot} />
+    </>
   );
 }

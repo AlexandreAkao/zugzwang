@@ -36,6 +36,11 @@ export function LinkButton({
   );
 }
 
+/** The tab's description, at the top of its body under the games area's header. */
+export function TabIntro({ children }: { children: ReactNode }) {
+  return <p className="mb-4 text-fg-muted">{children}</p>;
+}
+
 /** "1-0 · Vitória" / "1-0 · Win" badge from the user's point of view. */
 export function ResultBadge({ result, color }: { result: string; color: Color | null }) {
   const locale = useLocale();

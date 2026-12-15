@@ -18,7 +18,7 @@ import { deleteReview, loadIndex, loadReview, loadSettings, rememberUsername, sa
 import { DEFAULT_SETTINGS, emptyClassCounts, emptyPhaseCounts, type MistakeRecord, type ReviewIndexEntry } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
-vi.mock('../../../lib/storage', async () => (await import('./testUtils')).memoryStorage());
+vi.mock('../../../lib/storage', async () => (await import('./memoryStorage.ts')).memoryStorage());
 
 function game(id: string, over: Partial<StoredGame> = {}): StoredGame {
   return {

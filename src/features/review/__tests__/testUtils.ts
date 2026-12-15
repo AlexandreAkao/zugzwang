@@ -1,5 +1,8 @@
 import { Chess } from 'chess.js';
 import type { AnalysisResult, AnalyzeOptions, ChessEngine, PositionHistory, Score } from '../../../engine/types';
+import { saveGame, type StoredGame } from '../../../lib/games.ts';
+import { saveJSON } from '../../../lib/storage.ts';
+import { KEYS } from '../store.ts';
 
 export interface FakeEval {
   score: Score;
@@ -65,25 +68,6 @@ export function fakeEngine(table: Record<string, FakeEval> = {}, opts: { delayMs
   return engine;
 }
 
-/** In-memory replacement for src/lib/storage (use with vi.mock). */
-export function memoryStorage() {
-  const map = new Map<string, string>();
-  return {
-    map,
-    loadJSON<T>(key: string, fallback: T): T {
-      const raw = map.get(key);
-      return raw === undefined ? fallback : (JSON.parse(raw) as T);
-    },
-    saveJSON<T>(key: string, value: T): boolean {
-      map.set(key, JSON.stringify(value));
-      return true;
-    },
-    removeKey(key: string): void {
-      map.delete(key);
-    },
-  };
-}
-
 /** Positions (FENs) of a SAN move list from the start position. */
 export function fensOf(sans: string[]): string[] {
   const chess = new Chess();
@@ -104,3 +88,27 @@ export const SCHOLAR_PGN = `[Event "Casual"]
 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0`;
 
 export const SCHOLAR_SANS = ['e4', 'e5', 'Bc4', 'Nc6', 'Qh5', 'Nf6', 'Qxf7#'];
+
+/**
+ * Saves one game and a review index with `count` mistakes by the user (white). `varied` gives
+ * the second to fourth mistakes other phases, motifs and classes, for the drill filters.
+ */
+export function seedMistakes(count: number, varied = false): StoredGame {
+  const game = saveGame({ pgn: '1. d4 *', white: 'Eu', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
+  const mistakes = Array.from({ length: count }, (_, i) => ({
+    ply: i * 2 + 1, moveNumber: i + 1, color: 'white', san: 'd4', uci: 'd2d4', classification: 'mistake',
+    phase: 'opening', motifs: ['hanging_piece'], piece: 'p', allowedMate: null, winLoss: 12, evalBefore: { type: 'cp', value: 0 },
+    fenBefore: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
+    bestMove: 'e2e4', bestSan: 'e4', bestLineSan: ['e4'], goodMoves: ['e2e4'], missedMate: null,
+  }));
+  if (varied) {
+    mistakes[1].phase = 'endgame';
+    mistakes[1].motifs.push('material_loss');
+    mistakes[2].motifs = ['material_loss'];
+    Object.assign(mistakes[3], { phase: 'middlegame', motifs: ['missed_tactic'], classification: 'inaccuracy' });
+  }
+  saveJSON(KEYS.index, {
+    [game.id]: { mistakes, counts: {}, phaseMoves: { white: { opening: 2, middlegame: 1, endgame: 1 } }, accuracy: {} },
+  });
+  return game;
+}

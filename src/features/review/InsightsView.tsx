@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Board } from '../../components/Board.tsx';
-import { Card, PageHeader } from '../../components/ui.tsx';
+import { Card, LinkButton as KitLinkButton } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
@@ -11,6 +11,7 @@ import { formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFilter, type Puzzle } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, percent, playerName } from './format.ts';
+import { HeaderActions } from './HeaderActions.tsx';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
 import { MOVE_CLASSES } from './types.ts';
@@ -18,7 +19,7 @@ import { COMMON, INSIGHTS } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { loadIndex, refreshStaleIndex } from './store.ts';
 import { coursesByOpening, themeForMistake, themeForMotif } from './training.ts';
-import { Bar, ClassIcon, LinkButton, StatTile } from './ui.tsx';
+import { Bar, ClassIcon, LinkButton, StatTile, TabIntro } from './ui.tsx';
 
 export default function InsightsView() {
   const t = useMessages(INSIGHTS);
@@ -50,17 +51,14 @@ export default function InsightsView() {
 
   return (
     <div>
-      <PageHeader
-        title={t.title}
-        subtitle={t.subtitle}
-        actions={
-          stats.due > 0 ? (
-            <LinkButton to={paths.reviewTrain()} variant="primary" className="h-10 px-4">
-              {t.train(stats.due)}
-            </LinkButton>
-          ) : undefined
-        }
-      />
+      {stats.due > 0 && (
+        <HeaderActions>
+          <KitLinkButton to={paths.reviewTrain()} variant="primary" size="sm">
+            {t.train(stats.due)}
+          </KitLinkButton>
+        </HeaderActions>
+      )}
+      <TabIntro>{t.subtitle}</TabIntro>
 
       {ins.gamesWithoutColor > 0 && (
         <p className="mb-4 rounded-lg border border-amber-900/50 bg-amber-950/10 p-3 text-sm text-amber-200">

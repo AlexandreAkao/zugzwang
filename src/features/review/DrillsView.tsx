@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
-import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { Button, Card, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
@@ -28,7 +28,7 @@ import { CLASS_COLOR, LABELS } from './labels.ts';
 import { COMMON, DRILLS } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { loadIndex } from './store.ts';
-import { LinkButton, StatTile } from './ui.tsx';
+import { LinkButton, StatTile, TabIntro } from './ui.tsx';
 
 type Mode = 'solving' | 'checking' | 'correct' | 'wrong' | 'revealed';
 
@@ -92,10 +92,7 @@ function DrillSession({ motif, phase }: DrillFilter) {
 
   return (
     <div>
-      <PageHeader
-        title={t.title}
-        subtitle={t.subtitle}
-      />
+      <TabIntro>{t.subtitle}</TabIntro>
       {filters && (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-zinc-300">
           <span>{filters}</span>

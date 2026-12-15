@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { Button, Card, Spinner } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
@@ -11,7 +11,7 @@ import { COMMON, IMPORT } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parsePgnCollection } from './pgn.ts';
 import { loadProfile, rememberUsername, saveProfile } from './store.ts';
-import { LinkButton, ResultBadge } from './ui.tsx';
+import { LinkButton, ResultBadge, TabIntro } from './ui.tsx';
 
 interface Report {
   source: string;
@@ -43,11 +43,7 @@ export default function ImportView() {
 
   return (
     <div>
-      <PageHeader
-        title={t.title}
-        subtitle={t.subtitle}
-        actions={<LinkButton to={paths.review()}>{t.back}</LinkButton>}
-      />
+      <TabIntro>{t.subtitle}</TabIntro>
 
       <Card className="mb-4" title={t.usernamesTitle}>
         <p className="mb-2 text-sm text-zinc-400">{t.usernamesHelp}</p>

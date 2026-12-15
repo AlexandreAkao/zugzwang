@@ -13,7 +13,7 @@ import { isStaleEntry, loadIndex, loadReview, refreshStaleIndex, saveReview } fr
 import { DEFAULT_SETTINGS, emptyClassCounts, type StoredAnalysis } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
-vi.mock('../../../lib/storage', async () => (await import('./testUtils')).memoryStorage());
+vi.mock('../../../lib/storage', async () => (await import('./memoryStorage.ts')).memoryStorage());
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const RUY = '1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Na5 10. Bc2 c5 11. a3 h6 12. Kh2';

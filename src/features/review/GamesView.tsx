@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, PageHeader, requestConfirm } from '../../components/ui.tsx';
+import { Button, Card, LinkButton as KitLinkButton, requestConfirm } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { formatDate, percent, playerName } from './format.ts';
+import { HeaderActions } from './HeaderActions.tsx';
 import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { deleteReview, loadIndex, loadProfile, saveProfile } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
-import { LinkButton, ResultBadge } from './ui.tsx';
+import { LinkButton, ResultBadge, TabIntro } from './ui.tsx';
 
 type Filter = 'all' | 'pending' | 'reviewed';
 
@@ -47,15 +48,12 @@ export default function GamesView() {
 
   return (
     <div>
-      <PageHeader
-        title={t.title}
-        subtitle={t.subtitle}
-        actions={
-          <LinkButton to={paths.reviewImport()} variant="primary" className="h-10 px-4">
-            {c.importGames}
-          </LinkButton>
-        }
-      />
+      <HeaderActions>
+        <KitLinkButton to={paths.reviewImport()} variant="primary" size="sm">
+          {c.importGames}
+        </KitLinkButton>
+      </HeaderActions>
+      <TabIntro>{t.subtitle}</TabIntro>
 
       {games.length === 0 ? (
         <Card>
