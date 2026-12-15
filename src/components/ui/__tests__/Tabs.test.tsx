@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SegmentedControl } from '../SegmentedControl.tsx';
 import { LinkTabs, TabPanel, Tabs } from '../Tabs.tsx';
 
@@ -203,4 +203,70 @@ it('keeps a long tablist scrollable', () => {
   render(<Tabs id="l" aria-label="Seções" items={long} value="games" onChange={() => {}} />);
   expect(screen.getByRole('tablist')).toHaveClass('max-w-full', 'overflow-x-auto');
   expect(screen.getAllByRole('tab')[0]).toHaveClass('shrink-0', 'whitespace-nowrap');
+});
+
+describe('keeps the active tab whole inside a list that overflows', () => {
+  // jsdom has no layout: tabs are 100px wide with a 4px gap, after the list's 4px padding,
+  // and move left as the list scrolls.
+  const TAB = 100;
+  const GAP = 4;
+  const PAD = 4;
+  const scrollIntoView = vi.fn();
+  function fakeLayout(listWidth: number) {
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.getAttribute('role') === 'tablist' ? listWidth : 0;
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.getAttribute('role') === 'tablist') return new DOMRect(0, 0, listWidth, 48);
+      const list = this.parentElement;
+      if (this.getAttribute('role') !== 'tab' || !list) return new DOMRect();
+      const index = [...list.children].indexOf(this);
+      return new DOMRect(PAD + index * (TAB + GAP) - list.scrollLeft, PAD, TAB, 40);
+    });
+  }
+  function Scrolling({ initial = 'a' }: { initial?: 'a' | 'b' | 'c' }) {
+    const [value, setValue] = useState<'a' | 'b' | 'c'>(initial);
+    return <Tabs id="s" aria-label="Painel" items={ITEMS} value={value} onChange={setValue} />;
+  }
+  beforeEach(() => {
+    scrollIntoView.mockClear();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it('scrolls to the last tab with End and back to the start with Home', () => {
+    fakeLayout(160);
+    render(<Scrolling />);
+    const list = screen.getByRole('tablist');
+    expect(list.scrollLeft).toBe(0);
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Problema' }), { key: 'End' });
+    // 4px + 3 tabs + 2 gaps + the 4px focus slack, minus the 160px the list shows.
+    expect(list.scrollLeft).toBe(156);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(list.scrollLeft).toBe(0);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves the scroll alone when the new tab is already whole', () => {
+    fakeLayout(220);
+    render(<Scrolling />);
+    const list = screen.getByRole('tablist');
+    list.scrollLeft = 3;
+    fireEvent.click(screen.getByRole('tab', { name: 'Desempenho' }));
+    expect(screen.getByRole('tab', { name: 'Desempenho' })).toHaveAttribute('aria-selected', 'true');
+    expect(list.scrollLeft).toBe(3);
+  });
+
+  it('shows an active last tab on mount', () => {
+    fakeLayout(160);
+    render(<Scrolling initial="c" />);
+    expect(screen.getByRole('tablist').scrollLeft).toBe(156);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
 });

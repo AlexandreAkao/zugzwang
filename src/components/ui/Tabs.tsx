@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
@@ -22,6 +22,9 @@ export interface TabsProps<K extends string> {
   className?: string;
 }
 
+// The list's padding: room for the 2px focus outline and its 2px offset around a tab.
+const FOCUS_SLACK = 4;
+
 export function Tabs<K extends string>({
   id,
   'aria-label': ariaLabel,
@@ -31,7 +34,21 @@ export function Tabs<K extends string>({
   variant = 'underline',
   className,
 }: TabsProps<K>) {
+  const listRef = useRef<HTMLDivElement>(null);
   const stop = tabStopIndex(items, items.findIndex((item) => item.key === value));
+
+  // Bring the active tab, focus ring included, fully into a list that scrolls sideways.
+  // Only the list scrolls: scrollIntoView would also move the page, even on mount.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const tab = document.getElementById(`${id}-tab-${value}`);
+    if (!list || !tab || !list.contains(tab)) return;
+    const bounds = tab.getBoundingClientRect();
+    const left = list.getBoundingClientRect().left + list.clientLeft;
+    const right = left + list.clientWidth;
+    if (bounds.left - FOCUS_SLACK < left) list.scrollLeft += bounds.left - FOCUS_SLACK - left;
+    else if (bounds.right + FOCUS_SLACK > right) list.scrollLeft += bounds.right + FOCUS_SLACK - right;
+  }, [id, value]);
 
   function handleKeyDown(event: KeyboardEvent) {
     const next = nextTabIndex(event, items, stop);
@@ -43,7 +60,13 @@ export function Tabs<K extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={ariaLabel} className={cn(tabListClass(variant), className)} onKeyDown={handleKeyDown}>
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label={ariaLabel}
+      className={cn(tabListClass(variant), className)}
+      onKeyDown={handleKeyDown}
+    >
       {items.map(({ key, label: text, icon: Icon, count, disabled }, index) => {
         const active = key === value;
         return (
