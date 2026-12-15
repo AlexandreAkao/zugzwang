@@ -56,7 +56,11 @@ it('keeps navigation and recovery actions available and resets on another route'
   expect(main.queryByRole('button', { name: 'Recarregar' })).toBeNull();
 });
 
-it.each(['Failed to fetch dynamically imported module: /play.js', 'error loading dynamically imported module'])(
+it.each([
+  'Failed to fetch dynamically imported module: /play.js',
+  'error loading dynamically imported module',
+  'Importing a module script failed.',
+])(
   'automatically reloads only once for %s',
   (message) => {
     visit(message).unmount();

@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
   }
 
   componentDidCatch(error: unknown) {
-    if (!(error instanceof Error) || !/dynamically imported module/i.test(error.message)) return;
+    if (!(error instanceof Error) || !/dynamically imported module|importing a module script failed/i.test(error.message)) return;
     // A stale chunk URL can recover after a deploy. Never reload without a durable guard.
     try {
       if (sessionStorage.getItem(RELOAD_KEY)) return;
