@@ -1,10 +1,25 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Button, Card, LinkButton as KitLinkButton, requestConfirm } from '../../components/ui.tsx';
-import { useLocale, useMessages } from '../../i18n/index.ts';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  AlertIcon,
+  Badge,
+  Button,
+  Card,
+  DeleteIcon,
+  EmptyState,
+  FeedbackBox,
+  GamesIcon,
+  IconButton,
+  LinkButton,
+  requestConfirm,
+  SegmentedControl,
+  Select,
+  toast,
+} from '../../components/ui.tsx';
+import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import { formatDate, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
 import { backfillOpenings, detectColors } from './importGames.ts';
@@ -13,7 +28,7 @@ import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { deleteReview, loadIndex, loadProfile, saveProfile } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
-import { LinkButton, ResultBadge, TabIntro } from './ui.tsx';
+import { INPUT_CLASS, ResultBadge, TabIntro } from './ui.tsx';
 
 type Filter = 'all' | 'pending' | 'reviewed';
 
@@ -25,18 +40,54 @@ const SOURCE_LABEL: Record<StoredGame['source'], string> = {
   bot: 'vs Stockfish',
 };
 
+/** What a game's row or card shows and does: the table and the cards share it. */
+interface GameItemProps {
+  game: StoredGame;
+  entry: ReviewIndexEntry | undefined;
+  /** The game was changed in storage. */
+  onChange: () => void;
+  /** The game was deleted from storage. */
+  onDeleted: () => void;
+}
+
 export default function GamesView() {
   const t = useMessages(GAMES);
   const c = useMessages(COMMON);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const [games, setGames] = useState<StoredGame[]>(() => {
     backfillOpenings(); // idempotent: names games saved without an opening, repairs old Chess.com names
     return listGames();
   });
   const [index, setIndex] = useState<Record<string, ReviewIndexEntry>>(() => loadIndex());
   const [filter, setFilter] = useState<Filter>('all');
+  /** Games whose colour the last detection found (null = none ran yet). */
+  const [detected, setDetected] = useState<number | null>(null);
+  const listRef = useRef<HTMLElement>(null);
+  // Set when the focused control is about to leave the page (a deleted game's button, the colour
+  // box's submit): the list takes focus once the change is on screen. That runs after the confirm
+  // dialog has handed focus back to its opener, so the list keeps it.
+  const focusListAfterRender = useRef(false);
+
+  useEffect(() => {
+    if (!focusListAfterRender.current) return;
+    focusListAfterRender.current = false;
+    listRef.current?.focus();
+  });
+
   const refresh = () => {
     setGames(listGames());
     setIndex(loadIndex());
+  };
+  const handleDeleted = () => {
+    focusListAfterRender.current = true;
+    refresh();
+    toast(t.deleted);
+  };
+  const handleDetected = (count: number) => {
+    setDetected(count);
+    // The warning box goes away with the last game that lacks a colour, and its submit button with it.
+    if (listGames().every((g) => g.playerColor)) focusListAfterRender.current = true;
+    refresh();
   };
 
   const shown = useMemo(
@@ -45,195 +96,262 @@ export default function GamesView() {
   );
   const reviewedCount = games.filter((g) => index[g.id]).length;
   const noColor = games.filter((g) => !g.playerColor).length;
+  const items = shown.map((game) => ({ game, entry: index[game.id], onChange: refresh, onDeleted: handleDeleted }));
 
   return (
     <div>
       <HeaderActions>
-        <KitLinkButton to={paths.reviewImport()} variant="primary" size="sm">
+        <LinkButton to={paths.reviewImport()} variant="primary" size="sm">
           {c.importGames}
-        </KitLinkButton>
+        </LinkButton>
       </HeaderActions>
       <TabIntro>{t.subtitle}</TabIntro>
 
-      {games.length === 0 ? (
-        <Card>
-          <p className="text-zinc-300">{t.empty}</p>
-          <p className="mt-1 text-sm text-zinc-400">
-            {t.emptyBefore}
-            <Link to={paths.play()} className="text-accent-400 hover:underline">
-              {t.emptyLink}
-            </Link>
-            {t.emptyAfter}
-          </p>
-          <LinkButton to={paths.reviewImport()} variant="primary" className="mt-4 h-10 px-4">
-            {c.importGames}
-          </LinkButton>
-        </Card>
-      ) : (
-        <>
-          {noColor > 0 && <ColorDetectBox count={noColor} onDone={refresh} />}
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['all', t.filterAll(games.length)],
-                ['pending', t.filterPending(games.length - reviewedCount)],
-                ['reviewed', t.filterReviewed(reviewedCount)],
-              ] as [Filter, string][]
-            ).map(([f, label]) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={cn(
-                  'rounded-md px-3 py-1.5 text-sm',
-                  filter === f ? 'bg-zinc-800 text-fg' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100',
-                )}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="overflow-x-auto rounded-xl border border-zinc-800">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead className="bg-zinc-900/80 text-left text-xs uppercase tracking-wide text-zinc-400">
-                <tr>
-                  <th className="px-3 py-2 font-medium">{t.colDate}</th>
-                  <th className="px-3 py-2 font-medium">{t.colGame}</th>
-                  <th className="px-3 py-2 font-medium">{t.colResult}</th>
-                  <th className="px-3 py-2 font-medium">{t.colOpening}</th>
-                  <th className="px-3 py-2 font-medium">{t.colYou}</th>
-                  <th className="px-3 py-2 font-medium">{t.colStatus}</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((g) => (
-                  <GameRow key={g.id} game={g} entry={index[g.id]} onChange={refresh} />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+      <section ref={listRef} tabIndex={-1} aria-label={t.title} className="flex flex-col gap-4">
+        {noColor > 0 && <ColorDetectBox count={noColor} onDetected={handleDetected} />}
+        {/* Outside the box: the box unmounts once every game has a colour, and the result must stay. */}
+        <p role="status" className="text-fg-muted empty:hidden">
+          {detected !== null && t.colorDetected(detected)}
+        </p>
+
+        {games.length === 0 ? (
+          <EmptyState
+            icon={GamesIcon}
+            title={t.empty}
+            description={t.emptyHint}
+            action={
+              <LinkButton to={paths.reviewImport()} variant="primary">
+                {c.importGames}
+              </LinkButton>
+            }
+            secondaryAction={<LinkButton to={paths.play()}>{t.playBot}</LinkButton>}
+          />
+        ) : (
+          <>
+            <SegmentedControl<Filter>
+              aria-label={t.filterLabel}
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: t.filterAll(games.length) },
+                { value: 'pending', label: t.filterPending(games.length - reviewedCount) },
+                { value: 'reviewed', label: t.filterReviewed(reviewedCount) },
+              ]}
+              className="self-start"
+            />
+            {shown.length === 0 ? (
+              <EmptyState title={t.noneInFilter} />
+            ) : desktop ? (
+              <GamesTable items={items} />
+            ) : (
+              <GameCards items={items} />
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
 }
 
-function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewIndexEntry | undefined; onChange: () => void }) {
+function GamesTable({ items }: { items: GameItemProps[] }) {
   const t = useMessages(GAMES);
-  const c = useMessages(COMMON);
-  const l = useMessages(LABELS);
   const locale = useLocale();
-  const opening = displayOpening(game.opening ?? null, locale);
-  const acc = entry ? (game.playerColor ? entry.accuracy[game.playerColor] : null) : null;
-  const myBlunders = entry && game.playerColor ? entry.counts[game.playerColor].blunder : null;
   return (
-    <tr className="border-t border-zinc-800/80 hover:bg-zinc-900/40">
-      <td className="whitespace-nowrap px-3 py-2 text-zinc-400">
-        {formatDate(game.playedAt ?? game.importedAt, locale)}
-        <div className="text-xs text-zinc-500">{SOURCE_LABEL[game.source]}</div>
-      </td>
-      <td className="px-3 py-2">
-        <span className={cn(game.playerColor === 'white' && 'font-semibold text-accent-300')}>{playerName(game.white, locale)}</span>
-        <span className="mx-1 text-zinc-500">×</span>
-        <span className={cn(game.playerColor === 'black' && 'font-semibold text-accent-300')}>{playerName(game.black, locale)}</span>
-      </td>
-      <td className="px-3 py-2">
-        <ResultBadge result={game.result} color={game.playerColor} />
-      </td>
-      <td className="max-w-56 truncate px-3 py-2 text-zinc-300" title={opening}>
-        {opening}
-      </td>
-      <td className="px-3 py-2">
-        <select
-          aria-label={t.colorAria}
-          className="rounded-md border border-zinc-700 bg-zinc-900 px-1.5 py-1 text-xs text-zinc-100"
-          value={game.playerColor ?? ''}
-          onChange={(e) => {
-            const v = e.target.value;
-            updateGame(game.id, { playerColor: v === 'white' || v === 'black' ? v : null });
-            onChange();
-          }}
-        >
-          <option value="">—</option>
-          <option value="white">{l.color.white}</option>
-          <option value="black">{l.color.black}</option>
-        </select>
-      </td>
-      <td className="whitespace-nowrap px-3 py-2">
-        {entry ? (
-          <span className="text-emerald-300">
-            {t.reviewed}
-            {acc !== null && <span className="ml-1 text-zinc-300">· {percent(acc, 1, locale)}</span>}
-            {myBlunders ? <span className="ml-1 text-red-300">· {t.blunders(myBlunders)}</span> : null}
-          </span>
-        ) : (
-          <span className="text-zinc-500">{t.notReviewed}</span>
-        )}
-      </td>
-      <td className="whitespace-nowrap px-3 py-2 text-right">
-        <LinkButton to={paths.reviewGame(game.id)} variant={entry ? 'secondary' : 'primary'}>
-          {entry ? t.viewReview : c.review}
-        </LinkButton>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ml-1"
-          aria-label={t.deleteGame}
-          title={t.deleteGame}
-          onClick={async () => {
-            const ok = await requestConfirm({
-              title: t.deleteGame,
-              description: t.confirmDelete,
-              confirmLabel: t.deleteGame,
-              tone: 'danger',
-            });
-            if (!ok) return;
-            deleteReview(game.id);
-            deleteGame(game.id);
-            onChange();
-          }}
-        >
-          🗑
-        </Button>
-      </td>
-    </tr>
+    <div className="overflow-x-auto rounded-card border border-line bg-surface">
+      <table className="w-full min-w-[760px]">
+        <thead className="border-b border-line text-left text-fg-muted">
+          <tr>
+            <th className="px-3 py-2 font-medium">{t.colDate}</th>
+            <th className="px-3 py-2 font-medium">{t.colGame}</th>
+            <th className="px-3 py-2 font-medium">{t.colResult}</th>
+            <th className="px-3 py-2 font-medium">{t.colOpening}</th>
+            <th className="px-3 py-2 font-medium">{t.colYou}</th>
+            <th className="px-3 py-2 font-medium">{t.colStatus}</th>
+            <th className="px-3 py-2" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {items.map((item) => (
+            <tr key={item.game.id}>
+              <td className="whitespace-nowrap px-3 py-2 text-fg-muted">
+                <div>{gameDate(item.game, locale)}</div>
+                <SourceBadge game={item.game} />
+              </td>
+              <td className="px-3 py-2">
+                <Players game={item.game} />
+              </td>
+              <td className="whitespace-nowrap px-3 py-2">
+                <ResultBadge result={item.game.result} color={item.game.playerColor} />
+              </td>
+              <td className="min-w-40 px-3 py-2">{gameOpening(item.game, locale)}</td>
+              <td className="px-3 py-2">
+                <ColorSelect {...item} className="w-28" />
+              </td>
+              <td className="whitespace-nowrap px-3 py-2">
+                <ReviewStatus {...item} />
+              </td>
+              <td className="px-3 py-2">
+                <GameActions {...item} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function ColorDetectBox({ count, onDone }: { count: number; onDone: () => void }) {
+function GameCards({ items }: { items: GameItemProps[] }) {
+  const locale = useLocale();
+  return (
+    <ul className="flex flex-col gap-4">
+      {items.map((item) => (
+        <li key={item.game.id}>
+          <Card as="div" padding="sm" className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Players game={item.game} />
+              <ResultBadge result={item.game.result} color={item.game.playerColor} />
+            </div>
+            <p>{gameOpening(item.game, locale)}</p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-fg-muted">
+              <span>{gameDate(item.game, locale)}</span>
+              <SourceBadge game={item.game} />
+              <ReviewStatus {...item} />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <ColorSelect {...item} className="w-32" />
+              <GameActions {...item} />
+            </div>
+          </Card>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function gameDate(game: StoredGame, locale: Locale): string {
+  return formatDate(game.playedAt ?? game.importedAt, locale);
+}
+
+function gameOpening(game: StoredGame, locale: Locale): string {
+  return displayOpening(game.opening ?? null, locale);
+}
+
+function SourceBadge({ game }: { game: StoredGame }) {
+  return <Badge size="sm">{SOURCE_LABEL[game.source]}</Badge>;
+}
+
+/** "White × Black", the user's side in the accent. */
+function Players({ game }: { game: StoredGame }) {
+  const locale = useLocale();
+  return (
+    <span>
+      <span className={cn(game.playerColor === 'white' && 'font-semibold text-accent-text')}>{playerName(game.white, locale)}</span>
+      <span className="mx-1 text-fg-muted">×</span>
+      <span className={cn(game.playerColor === 'black' && 'font-semibold text-accent-text')}>{playerName(game.black, locale)}</span>
+    </span>
+  );
+}
+
+function ReviewStatus({ game, entry }: GameItemProps) {
+  const t = useMessages(GAMES);
+  const locale = useLocale();
+  if (!entry) return <span className="text-fg-muted">{t.notReviewed}</span>;
+  const accuracy = game.playerColor ? entry.accuracy[game.playerColor] : null;
+  const blunders = game.playerColor ? entry.counts[game.playerColor].blunder : 0;
+  return (
+    <span className="text-success-text">
+      {t.reviewed}
+      {accuracy !== null && <span className="ml-1 tabular-nums text-fg">· {percent(accuracy, 1, locale)}</span>}
+      {blunders > 0 && <span className="ml-1 tabular-nums text-danger-text">· {t.blunders(blunders)}</span>}
+    </span>
+  );
+}
+
+function ColorSelect({ game, onChange, className }: GameItemProps & { className?: string }) {
+  const t = useMessages(GAMES);
+  const l = useMessages(LABELS);
+  return (
+    <Select
+      aria-label={t.colorAria}
+      controlSize="sm"
+      className={className}
+      value={game.playerColor ?? ''}
+      onChange={(e) => {
+        const v = e.target.value;
+        updateGame(game.id, { playerColor: v === 'white' || v === 'black' ? v : null });
+        onChange();
+      }}
+    >
+      <option value="">—</option>
+      <option value="white">{l.color.white}</option>
+      <option value="black">{l.color.black}</option>
+    </Select>
+  );
+}
+
+/** Review link and delete button. */
+function GameActions({ game, entry, onDeleted }: GameItemProps) {
   const t = useMessages(GAMES);
   const c = useMessages(COMMON);
-  const [names, setNames] = useState(() => loadProfile().usernames.join(', '));
-  /** Games whose color was detected by the last submit (null = not submitted yet). */
-  const [detected, setDetected] = useState<number | null>(null);
   return (
-    <Card className="mb-4 border-amber-900/50 bg-amber-950/10">
-      <p className="text-sm text-amber-200">
-        {t.noColor(count)}
-      </p>
+    <div className="flex items-center justify-end gap-1">
+      <LinkButton to={paths.reviewGame(game.id)} size="sm" variant={entry ? 'secondary' : 'primary'}>
+        {entry ? t.viewReview : c.review}
+      </LinkButton>
+      <IconButton
+        icon={DeleteIcon}
+        aria-label={t.deleteGame}
+        size="sm"
+        variant="ghost"
+        onClick={async () => {
+          const ok = await requestConfirm({
+            title: t.deleteGame,
+            description: t.confirmDelete,
+            confirmLabel: t.deleteGame,
+            tone: 'danger',
+          });
+          if (!ok) return;
+          deleteReview(game.id);
+          deleteGame(game.id);
+          onDeleted();
+        }}
+      />
+    </div>
+  );
+}
+
+function ColorDetectBox({ count, onDetected }: { count: number; onDetected: (count: number) => void }) {
+  const t = useMessages(GAMES);
+  const c = useMessages(COMMON);
+  const fieldId = useId();
+  const [names, setNames] = useState(() => loadProfile().usernames.join(', '));
+  return (
+    <FeedbackBox tone="warning" icon={AlertIcon}>
+      <p>{t.noColor(count)}</p>
       <form
-        className="mt-2 flex flex-wrap gap-2"
+        className="mt-3 flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           const usernames = names.split(',').map((s) => s.trim()).filter(Boolean);
           saveProfile({ ...loadProfile(), usernames });
-          const n = detectColors(usernames);
-          setDetected(n);
-          onDone();
+          onDetected(detectColors(usernames));
         }}
       >
-        <input
-          value={names}
-          onChange={(e) => setNames(e.target.value)}
-          placeholder={c.usernamesPlaceholder}
-          className="min-w-64 flex-1 rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm"
-        />
-        <Button type="submit" size="sm">
-          {t.detectColor}
-        </Button>
+        <div className="flex min-w-48 flex-1 flex-col gap-1">
+          <label htmlFor={fieldId} className="font-medium">
+            {t.usernamesLabel}
+          </label>
+          <input
+            id={fieldId}
+            value={names}
+            onChange={(e) => setNames(e.target.value)}
+            placeholder={c.usernamesPlaceholder}
+            className={INPUT_CLASS}
+          />
+        </div>
+        <Button type="submit">{t.detectColor}</Button>
       </form>
-      {detected !== null && <p className="mt-2 text-xs text-zinc-300">{t.colorDetected(detected)}</p>}
-    </Card>
+    </FeedbackBox>
   );
 }

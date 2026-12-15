@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Badge } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { outcomeFor, outcomeLabel } from './format.ts';
@@ -46,15 +47,17 @@ export function ResultBadge({ result, color }: { result: string; color: Color | 
   const locale = useLocale();
   const o = outcomeFor(result, color);
   const label = outcomeLabel(o, locale);
-  const tone =
-    o === 'win' ? 'bg-emerald-500/15 text-emerald-300' : o === 'loss' ? 'bg-red-500/15 text-red-300' : 'bg-zinc-700/60 text-zinc-300';
   return (
-    <span className={cn('inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium', tone)}>
+    <Badge tone={o === 'win' ? 'success' : o === 'loss' ? 'danger' : 'neutral'}>
       {result === '1/2-1/2' ? '½-½' : result}
       {label && <span>· {label}</span>}
-    </span>
+    </Badge>
   );
 }
+
+/** Classes of a text field in this feature. */
+export const INPUT_CLASS =
+  'h-10 w-full rounded-control border border-line bg-surface px-3 text-sm text-fg placeholder:text-fg-muted focus:border-line-strong';
 
 /** Small stat tile. */
 export function StatTile({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: 'good' | 'bad' }) {
