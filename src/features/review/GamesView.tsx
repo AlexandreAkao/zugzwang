@@ -193,10 +193,11 @@ function GamesTable({ items }: { items: GameItemProps[] }) {
               <td className="px-3 py-2">
                 <ColorSelect {...item} className="w-28" />
               </td>
-              <td className="whitespace-nowrap px-3 py-2">
+              {/* The status may wrap so the actions keep their one line within 1024px. */}
+              <td className="px-3 py-2">
                 <ReviewStatus {...item} />
               </td>
-              <td className="px-3 py-2">
+              <td className="whitespace-nowrap px-3 py-2">
                 <GameActions {...item} />
               </td>
             </tr>
@@ -266,10 +267,11 @@ function ReviewStatus({ game, entry }: GameItemProps) {
   const accuracy = game.playerColor ? entry.accuracy[game.playerColor] : null;
   const blunders = game.playerColor ? entry.counts[game.playerColor].blunder : 0;
   return (
-    <span className="text-success-text">
-      {t.reviewed}
-      {accuracy !== null && <span className="ml-1 tabular-nums text-fg">· {percent(accuracy, 1, locale)}</span>}
-      {blunders > 0 && <span className="ml-1 tabular-nums text-danger-text">· {t.blunders(blunders)}</span>}
+    // A wrapping flex row, so a narrow table cell breaks between the parts and never inside one.
+    <span className="inline-flex flex-wrap gap-x-1 text-success-text">
+      <span>{t.reviewed}</span>
+      {accuracy !== null && <span className="whitespace-nowrap tabular-nums text-fg">· {percent(accuracy, 1, locale)}</span>}
+      {blunders > 0 && <span className="whitespace-nowrap tabular-nums text-danger-text">· {t.blunders(blunders)}</span>}
     </span>
   );
 }
