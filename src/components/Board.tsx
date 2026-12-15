@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react';
+import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Chess, type Move } from 'chess.js';
 import { Chessboard, defaultPieces, type Arrow, type PieceDropHandlerArgs, type PieceHandlerArgs, type SquareHandlerArgs } from 'react-chessboard';
 import { useMessages } from '../i18n/index.ts';
@@ -25,10 +25,12 @@ export interface BoardArrow {
 /** Small round icon drawn at the top-right corner of a square (e.g. a move's class). */
 export interface SquareBadge {
   square: string;
-  icon: string;
+  icon: ReactNode;
   color: string;
   /** Accessible name / tooltip. */
   label?: string;
+  /** Smaller, tighter glyph for two-character icons such as "!!". */
+  compact?: boolean;
 }
 
 export interface BoardProps {
@@ -97,6 +99,16 @@ export function Board({
   const position = useMemo(() => parsePosition(fen), [fen]);
   const [selection, setSelection] = useState<{ fen: string; square: string } | null>(null);
   const [promotion, setPromotion] = useState<(PendingPromotion & { fen: string }) | null>(null);
+  const [wasInteractive, setWasInteractive] = useState(canInteract);
+
+  // Locking the board drops any selection or pending promotion, even if the position stays the same.
+  if (wasInteractive !== canInteract) {
+    setWasInteractive(canInteract);
+    if (!canInteract) {
+      setSelection(null);
+      setPromotion(null);
+    }
+  }
 
   // Selection/promotion are only valid for the position they were created in.
   const selected = selection && selection.fen === fen && canInteract ? selection.square : null;
@@ -177,20 +189,25 @@ export function Board({
 
   return (
     <div className={cn('relative w-full select-none', className)}>
-      <Chessboard
-        options={{
-          id: `board-${id.replace(/:/g, '')}`,
-          position: fen,
-          boardOrientation: orientation,
-          allowDragging: canInteract,
-          canDragPiece,
-          onPieceDrop: handleDrop,
-          onSquareClick: handleSquareClick,
-          arrows: boardArrows,
-          squareStyles: mergedStyles,
-          ...boardOptionsTheme(reducedMotion),
-        }}
-      />
+      {/* Only the library host is named and locked: the badge and the promotion picker stay outside. */}
+      <div role={canInteract ? 'group' : 'img'} aria-label={m.label}>
+        <div inert={!canInteract}>
+          <Chessboard
+            options={{
+              id: `board-${id.replace(/:/g, '')}`,
+              position: fen,
+              boardOrientation: orientation,
+              allowDragging: canInteract,
+              canDragPiece,
+              onPieceDrop: handleDrop,
+              onSquareClick: handleSquareClick,
+              arrows: boardArrows,
+              squareStyles: mergedStyles,
+              ...boardOptionsTheme(reducedMotion),
+            }}
+          />
+        </div>
+      </div>
       {squareBadge && <BadgeOverlay badge={squareBadge} orientation={orientation} />}
       {pendingPromotion && (
         <div
@@ -234,7 +251,8 @@ function BadgeOverlay({ badge, orientation }: { badge: SquareBadge; orientation:
   if (!(file >= 0 && file < 8 && rank >= 1 && rank <= 8)) return null;
   const col = orientation === 'white' ? file : 7 - file;
   const row = orientation === 'white' ? 8 - rank : rank - 1;
-  const long = [...badge.icon].length > 1 && !/\p{Extended_Pictographic}/u.test(badge.icon);
+  // Callers still passing text get the compact size only for two-character ASCII marks ("!!", "?!").
+  const compact = badge.compact ?? (typeof badge.icon === 'string' && /^[\x21-\x7e]{2}$/.test(badge.icon));
   return (
     <div className="pointer-events-none absolute inset-0 z-10" style={{ containerType: 'size' }} aria-hidden={!badge.label}>
       <span
@@ -243,16 +261,17 @@ function BadgeOverlay({ badge, orientation }: { badge: SquareBadge; orientation:
         role={badge.label ? 'img' : undefined}
         aria-label={badge.label}
         title={badge.label}
-        className="absolute flex items-center justify-center rounded-full font-extrabold leading-none text-white shadow-md ring-2 ring-white/90"
+        className="absolute flex items-center justify-center rounded-full font-extrabold leading-none ring-2 ring-surface"
         style={{
           backgroundColor: badge.color,
+          color: 'var(--zz-class-fg)',
           width: '5.4cqw',
           height: '5.4cqw',
-          fontSize: long ? '2.5cqw' : '3cqw',
+          fontSize: compact ? '2.5cqw' : '3cqw',
           // Overlap the square's top-right corner, but stay inside the board.
           left: `min(calc(100% - 5.4cqw), calc(${(col + 1) * 12.5}% - 3.6cqw))`,
           top: `max(0px, calc(${row * 12.5}% - 1.8cqw))`,
-          letterSpacing: long ? '-0.05em' : undefined,
+          letterSpacing: compact ? '-0.05em' : undefined,
         }}
       >
         {badge.icon}
