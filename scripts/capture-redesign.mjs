@@ -59,6 +59,7 @@ const TEXT = {
     tacticsTurn: 'Sua vez: jogue com as brancas.',
     findNext: 'Encontre o próximo lance das brancas.',
     whiteTurn: 'Vez das brancas.',
+    e5Book: 'e5 é um lance teórico',
   },
   en: {
     skip: 'Skip to content',
@@ -84,6 +85,7 @@ const TEXT = {
     tacticsTurn: 'Your turn: play as White.',
     findNext: 'Find the next move for White.',
     whiteTurn: 'White to move.',
+    e5Book: 'e5 is a book move',
   },
 };
 
@@ -161,6 +163,15 @@ class Cdp {
     this.nextId = 0;
     this.pending = new Map();
     this.listeners = new Map();
+    this.closed = null;
+    // A dead browser closes the socket: fail what is waiting and everything after, instead of
+    // letting each call wait out its timeout.
+    ws.addEventListener('close', () => {
+      this.closed = new Error('DevTools connection closed');
+      for (const waiter of this.pending.values()) waiter.reject(this.closed);
+      this.pending.clear();
+      for (const fn of this.listeners.get('close') ?? []) fn();
+    });
     ws.addEventListener('message', (event) => {
       const msg = JSON.parse(event.data);
       if (msg.id !== undefined) {
@@ -175,6 +186,7 @@ class Cdp {
   }
 
   send(method, params = {}) {
+    if (this.closed) return Promise.reject(new Error(`${method}: ${this.closed.message}`));
     const id = ++this.nextId;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => {
@@ -197,16 +209,17 @@ class Cdp {
   }
 
   once(method, timeout = TIMEOUT) {
+    if (this.closed) return Promise.reject(new Error(`${method}: ${this.closed.message}`));
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        off();
-        reject(new Error(`timeout waiting for ${method}`));
-      }, timeout);
-      const off = this.on(method, (params) => {
+      const finish = (fn, value) => {
         clearTimeout(timer);
         off();
-        resolve(params);
-      });
+        offClose();
+        fn(value);
+      };
+      const timer = setTimeout(() => finish(reject, new Error(`timeout waiting for ${method}`)), timeout);
+      const off = this.on(method, (params) => finish(resolve, params));
+      const offClose = this.on('close', () => finish(reject, new Error(`${method}: ${this.closed.message}`)));
     });
   }
 }
@@ -247,16 +260,14 @@ async function settle(ms = 350) {
   await sleep(ms);
 }
 
+// The load listener goes in before the command, and both are awaited together so that neither
+// can reject later without a handler (Node would end the process before `finally` runs).
 async function navigate(path) {
-  const loaded = cdp.once('Page.loadEventFired');
-  await cdp.send('Page.navigate', { url: BASE + path });
-  await loaded;
+  await Promise.all([cdp.once('Page.loadEventFired'), cdp.send('Page.navigate', { url: BASE + path })]);
 }
 
 async function reload() {
-  const loaded = cdp.once('Page.loadEventFired');
-  await cdp.send('Page.reload', {});
-  await loaded;
+  await Promise.all([cdp.once('Page.loadEventFired'), cdp.send('Page.reload', {})]);
 }
 
 async function viewport([width, height]) {
@@ -357,6 +368,11 @@ async function press(key, { shift = false } = {}) {
   if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 0 });
   await settle(80);
   return { key: shift ? `Shift+${key}` : key, ...(await focusInfo()) };
+}
+
+/** One focus stop for the report: what has focus after a key and whether its focus is visible. */
+function focusStop(f) {
+  return { key: f.key, tag: f.tag, id: f.id ?? null, role: f.role ?? null, name: f.name ?? null, focusVisible: f.focusVisible ?? false, ring: f.ring ?? false, outline: f.outline ?? null };
 }
 
 /** `document.activeElement`: tag, id, visible focus and its accessibility role and name. */
@@ -924,7 +940,7 @@ async function keyboardAnalysis(locale) {
   for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'End', 'Home']) {
     const focus = await press(key);
     await settle(250);
-    steps.push({ key, focus: focus.name, ...(await call(tabState)), fenSame: (await call(position)) === fen0 });
+    steps.push({ key, focus: focus.name, stop: focusStop(focus), ...(await call(tabState)), fenSame: (await call(position)) === fen0 });
   }
   entry.data.tabs = steps;
   const tabNames = await call(() => [...document.querySelectorAll('main [role="tab"]')].map((x) => x.textContent.trim()));
@@ -1022,17 +1038,17 @@ async function boardTraversal(locale) {
     for (let i = 0; i < 80; i++) {
       const f = await press('Tab');
       const where = await call(position, t.board);
-      forward.push({ name: f.name, where });
+      forward.push({ ...focusStop(f), where });
       if (where === 'after') break;
     }
     const backward = [];
     for (let i = 0; i < 80; i++) {
       const f = await press('Tab', { shift: true });
       const where = await call(position, t.board);
-      backward.push({ name: f.name, where });
+      backward.push({ ...focusStop(f), where });
       if (where === 'before') break;
     }
-    entry.data = { forward: forward.slice(-4), backward: backward.slice(-4), forwardStops: forward.length, backwardStops: backward.length };
+    entry.data = { forward, backward, forwardStops: forward.length, backwardStops: backward.length };
     check(entry, 'Tab passes the board', 'reaches an element after it', forward.at(-1)?.where, forward.at(-1)?.where === 'after');
     check(entry, 'Shift+Tab passes the board', 'reaches an element before it', backward.at(-1)?.where, backward.at(-1)?.where === 'before');
     const inside = [...forward, ...backward].filter((s) => s.where === 'inside');
@@ -1090,7 +1106,8 @@ async function liveAnalysis(locale) {
   }
   let state = await liveState();
   checkSingleLive(entry, state);
-  const expected = `${pill}. ${t.whiteTurn}`;
+  // A literal, not the observed pill: opening on another ply would make both name the same wrong move.
+  const expected = `${t.e5Book}. ${t.whiteTurn}`;
   check(entry, 'announces e5, its class and White to move', expected, state.text, state.text === expected);
   const before = state.log.length;
   const depth0 = await call(() => document.querySelector('[data-testid="engine-depth"]').textContent);
@@ -1192,8 +1209,17 @@ async function main() {
     }
   } finally {
     ws?.close();
-    chrome.kill('SIGTERM');
-    await new Promise((resolve) => (chrome.exitCode !== null ? resolve() : chrome.once('exit', resolve)));
+    // A Chrome that died from a signal has `signalCode` set and `exitCode` null, and its 'exit' has fired.
+    const exited = () => chrome.exitCode !== null || chrome.signalCode !== null;
+    if (!exited()) {
+      const gone = new Promise((resolve) => chrome.once('exit', resolve));
+      chrome.kill('SIGTERM');
+      await Promise.race([gone, sleep(5000)]);
+      if (!exited()) {
+        chrome.kill('SIGKILL');
+        await Promise.race([gone, sleep(5000)]);
+      }
+    }
     rmSync(profile, { recursive: true, force: true });
   }
 
