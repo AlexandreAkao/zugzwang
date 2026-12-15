@@ -53,15 +53,21 @@ describe('openings study', () => {
 
     const forward = screen.getByRole('button', { name: 'Forward' });
     fireEvent.click(forward);
+    expect(boxOf(screen.getByText('Your turn'))).toHaveTextContent('1.e4');
+    expect(live()).toHaveTextContent('1.e4. Your turn.');
     // The user's move is next: the arrows are the user's.
     expect(arrowColors().length).toBeGreaterThan(0);
     expect(arrowColors().every((c) => c === BOARD_ARROW.accent)).toBe(true);
 
     fireEvent.click(forward);
     const feedback = boxOf(screen.getByText('1...c6'));
-    expect(within(feedback).getByText("Opponent's reply")).toBeInTheDocument();
+    // The verdict names whose turn it is, not the move just played.
+    expect(within(feedback).getByText('Opponent to move')).toBeInTheDocument();
+    expect(within(feedback).queryByText("Opponent's reply")).not.toBeInTheDocument();
     expect(live()).toHaveTextContent('1...c6');
-    expect(live()).toHaveTextContent("Opponent's reply");
+    expect(live()).toHaveTextContent('Opponent to move');
+    // The Move section's heading still captions the list of replies below it.
+    expect(screen.getByRole('heading', { level: 3, name: "Opponent's reply" })).toBeInTheDocument();
 
     // The comment sits in the Move section and is not read out at each step.
     const comment = 'The Caro-Kann: prepares ...d5 with support from the c-pawn.';

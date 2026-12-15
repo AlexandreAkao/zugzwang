@@ -150,7 +150,9 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
   if (wrong) arrows.push({ from: wrong.from, to: wrong.to, color: BOARD_ARROW.danger });
 
   const lastSan = sans.at(-1);
-  const turnText = children.length === 0 ? m.endOfLine : userTurn ? m.yourMove : m.opponentReply;
+  // The verdict says whose turn it is; the Move section's heading captions the list under it.
+  const turnText = children.length === 0 ? m.endOfLine : userTurn ? m.yourTurn : m.opponentTurn;
+  const moveHeading = children.length === 0 ? m.endOfLine : userTurn ? m.yourMove : m.opponentReply;
 
   // The verdict line: figurines on screen, plain SAN for screen readers. The comment is not read,
   // so stepping through a line stays quick.
@@ -253,7 +255,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
 
   const moveSection = (
     <div className="flex flex-col gap-3 text-sm">
-      <h3 className={SECTION_TITLE}>{turnText}</h3>
+      <h3 className={SECTION_TITLE}>{moveHeading}</h3>
       {node?.comment ? (
         <FeedbackBox tone="neutral" title={<span className="tabular-nums">{m.comment(dLabel(opening, cursor - 1, node.san))}</span>}>
           <p className="text-reading">{dText(node.comment, locale)}</p>
