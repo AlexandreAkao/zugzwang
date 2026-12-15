@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
-import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
+import { Badge, Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
@@ -14,6 +14,7 @@ import { FILTER_THEMES, THEME_PARAM, themeLabel } from './themes.ts';
 import {
   DIFFICULTIES,
   applyUci,
+  dueReviews,
   emptyStats,
   initialFilters,
   isCorrectMove,
@@ -29,6 +30,7 @@ import {
 } from './trainer.ts';
 
 const FILTERS_KEY = 'tactics:filters';
+const PUZZLE_IDS = new Set(PUZZLES.map((p) => p.id));
 const BOARD_MAX_WIDTH = 'min(100%, 640px, calc(100vh - 15rem))';
 const SETUP_DELAY_MS = 700;
 const OPPONENT_DELAY_MS = 450;
@@ -39,6 +41,7 @@ type Phase = 'intro' | 'playing' | 'opponent' | 'revealing' | 'done';
 
 interface Run {
   puzzle: Puzzle;
+  review: boolean;
   fen: string;
   /** Index of the next move in puzzle.moves. */
   ply: number;
@@ -52,9 +55,11 @@ interface Run {
   delta: number | null;
 }
 
-function newRun(puzzle: Puzzle | null): Run | null {
+function newRun(filters: PuzzleFilters, stats: TacticsStats, bank = PUZZLES, excludeId?: string): Run | null {
+  const puzzle = pickPuzzle(bank, filters, stats, excludeId);
   if (!puzzle) return null;
-  return { puzzle, fen: puzzle.fen, ply: 0, lastMove: null, phase: 'intro', wrong: false, hint: false, hinted: false, revealed: false, outcome: null, delta: null };
+  const review = stats.reviews?.some((r) => r.id === puzzle.id) ?? false;
+  return { puzzle, review, fen: puzzle.fen, ply: 0, lastMove: null, phase: 'intro', wrong: false, hint: false, hinted: false, revealed: false, outcome: null, delta: null };
 }
 
 /** Plays the next solution move (or `uci`) on the run's position. */
@@ -79,11 +84,17 @@ function solutionText(p: Puzzle): string {
 export default function TacticsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [init] = useState(() => {
-    const stats = loadSavedStats();
+    const saved = loadSavedStats();
+    const reviews = saved?.reviews?.filter((r) => PUZZLE_IDS.has(r.id));
+    const stats = saved && reviews?.length !== saved.reviews?.length ? { ...saved, reviews } : saved;
     const filters = initialFilters(loadJSON<Partial<PuzzleFilters>>(FILTERS_KEY, {}), searchParams.get(THEME_PARAM));
     if (!stats) filters.difficulty = 'auto';
-    return { stats, filters, run: stats ? newRun(pickPuzzle(PUZZLES, filters, stats)) : null };
+    return { stats, pruned: stats !== saved, filters, run: stats ? newRun(filters, stats) : null };
   });
+  useEffect(() => {
+    if (init.pruned && init.stats) saveStats(init.stats);
+  }, [init]);
+  const seenReviews = useRef(new Set<string>());
   const [savedStats, setStats] = useState(init.stats);
   const stats = savedStats ?? emptyStats();
   const [filters, setFilters] = useState<PuzzleFilters>(init.filters);
@@ -110,7 +121,7 @@ export default function TacticsPage() {
     const initial = emptyStats(rating);
     saveStats(initial);
     setStats(initial);
-    setRun(newRun(pickPuzzle(PUZZLES, filters, initial)));
+    setRun(newRun(filters, initial));
   }
 
   function record(puzzle: Puzzle, outcome: PuzzleOutcome): number {
@@ -159,7 +170,11 @@ export default function TacticsPage() {
   }
 
   function nextPuzzle(f: PuzzleFilters = filters) {
-    setRun(newRun(pickPuzzle(PUZZLES, f, stats, run?.puzzle.id)));
+    // A failed puzzle can return at midnight. Keep skipped and completed reviews out for this visit.
+    if (run?.review && run.outcome !== 'failed') seenReviews.current.add(run.puzzle.id);
+    const seen = seenReviews.current;
+    const bank = seen.size ? PUZZLES.filter((p) => !seen.has(p.id)) : PUZZLES;
+    setRun(newRun(f, stats, bank, run?.outcome === 'failed' ? undefined : run?.puzzle.id));
   }
 
   function changeFilters(patch: Partial<PuzzleFilters>) {
@@ -229,6 +244,7 @@ export default function TacticsPage() {
         <div className="flex min-w-0 flex-col gap-4">
           {run && (
             <Card>
+              {run.review && <Badge size="sm" className="mb-2">{m.review}</Badge>}
               <Feedback run={run} color={color} rating={stats.rating} />
               <div className="mt-4 flex flex-wrap gap-2">
                 {run.phase === 'done' ? (
@@ -391,7 +407,7 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
           {solutionText(run.puzzle)}
         </p>
       )}
-      {run.delta !== null && run.phase === 'done' && (
+      {!run.review && run.delta !== null && run.phase === 'done' && (
         <p className="mt-2 text-sm text-zinc-400">
           {f.yourRating} <span className="font-semibold text-zinc-100">{rating}</span>{' '}
           <span className={cn('font-mono', run.delta > 0 ? 'text-accent-400' : run.delta < 0 ? 'text-red-400' : 'text-zinc-500')}>
@@ -407,6 +423,13 @@ function Feedback({ run, color, rating }: { run: Run; color: 'white' | 'black'; 
 function StatsCard({ stats }: { stats: TacticsStats }) {
   const locale = useLocale();
   const m = useMessages(tacticsMessages).stats;
+  const due = dueReviews(stats).length;
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const timer = setTimeout(() => setNow(new Date()), midnight.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [now]);
   const accuracy = stats.played > 0 ? Math.round((stats.solved / stats.played) * 100) : null;
   const themes = FILTER_THEMES.map((t) => ({ t, s: stats.themes[t] }))
     .filter((x) => x.s && x.s.attempts > 0)
@@ -420,6 +443,7 @@ function StatsCard({ stats }: { stats: TacticsStats }) {
         <MiniStat label={m.streak} value={`${stats.streak}${stats.streak >= 3 ? ' 🔥' : ''}`} hint={m.best(stats.bestStreak)} />
         <MiniStat label={m.accuracy} value={accuracy === null ? '—' : `${accuracy}%`} hint={`${stats.solved}/${stats.played}`} />
       </div>
+      {due > 0 && <p className="mt-3 text-sm text-zinc-400">{m.due(due)}</p>}
       {themes.length > 0 ? (
         <ul className="mt-4 space-y-2">
           {themes.map(({ t, s }) => {
