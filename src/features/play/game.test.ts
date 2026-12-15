@@ -7,7 +7,10 @@ const base: BotGame = { playerColor: 'white', levelId: 3, moves: [], startedAt: 
 
 describe('play game helpers', () => {
   it('detects checkmate and builds a PGN with headers', () => {
-    const game: BotGame = { ...base, playerColor: 'black', moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'] };
+    const game: BotGame = {
+      ...base, playerColor: 'black', moves: ['f2f3', 'e7e5', 'g2g4', 'd8h4'],
+      startedAt: new Date(2026, 11, 12).toISOString(), // PGN dates use local time.
+    };
     const outcome = outcomeOf(replay(game.moves))!;
     expect(outcome).toEqual({ result: '0-1', reason: 'Xeque-mate' });
     expect(verdict(outcome.result, 'black')).toBe('win');
