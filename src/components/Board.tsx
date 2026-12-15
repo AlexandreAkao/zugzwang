@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Chess, type Move } from 'chess.js';
 import {
   Chessboard,
@@ -205,6 +205,17 @@ export function Board({
     [canInteract, mergedStyles],
   );
 
+  // A board that locks under the keyboard (the player's move went through) would drop focus to the
+  // page once its squares turn inert. A layout effect runs before the browser does that, so focus
+  // moves to the named host; tabIndex -1 keeps the read-only board out of the Tab order.
+  const host = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = host.current;
+    if (!canInteract && node && node.contains(document.activeElement) && document.activeElement !== node) {
+      node.focus({ preventScroll: true });
+    }
+  }, [canInteract]);
+
   const boardArrows = useMemo<Arrow[]>(
     () => (arrows ?? []).map((a) => ({ startSquare: a.from, endSquare: a.to, color: a.color ?? DEFAULT_ARROW_COLOR })),
     [arrows],
@@ -213,7 +224,7 @@ export function Board({
   return (
     <div className={cn('relative w-full select-none', className)}>
       {/* Only the library host is named and locked: the badge and the promotion picker stay outside. */}
-      <div role={canInteract ? 'group' : 'img'} aria-label={m.label}>
+      <div ref={host} role={canInteract ? 'group' : 'img'} aria-label={m.label} tabIndex={-1}>
         <Chessboard
           options={{
             id: `board-${id.replace(/:/g, '')}`,

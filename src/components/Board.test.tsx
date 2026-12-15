@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import type { ChessboardOptions } from 'react-chessboard';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -157,5 +157,40 @@ describe('Board read-only state', () => {
     view.rerender(<Board fen={fen} onMove={onMove} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onMove).not.toHaveBeenCalled();
+  });
+});
+
+describe('Board focus', () => {
+  it('keeps focus on the board when it locks', () => {
+    act(() => setLocale('pt-BR'));
+    const label = boardMessages['pt-BR'].label;
+    const onMove = () => true;
+    const view = render(<Board fen={START_FEN} onMove={onMove} />);
+    const piece = within(screen.getByRole('group', { name: label })).getByRole('button');
+    act(() => piece.focus());
+    expect(document.activeElement).toBe(piece);
+
+    view.rerender(<Board fen={START_FEN} onMove={onMove} interactive={false} />);
+    const image = screen.getByRole('img', { name: label });
+    expect(document.activeElement).toBe(image);
+    // Focusable from script only: the read-only board is no Tab stop.
+    expect(image).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('leaves focus where it was when the board locks unfocused', () => {
+    act(() => setLocale('pt-BR'));
+    const onMove = () => true;
+    const show = (interactive: boolean) => (
+      <>
+        <button type="button">outside</button>
+        <Board fen={START_FEN} onMove={onMove} interactive={interactive} />
+      </>
+    );
+    const view = render(show(true));
+    const outside = screen.getByRole('button', { name: 'outside' });
+    act(() => outside.focus());
+
+    view.rerender(show(false));
+    expect(document.activeElement).toBe(outside);
   });
 });

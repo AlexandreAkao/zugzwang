@@ -231,6 +231,53 @@ describe('PlayPage workspace', () => {
     }
   });
 
+  it('puts Start after the choices on a phone', () => {
+    const m = playMessages['pt-BR'];
+    localStorage.clear();
+    renderPage();
+    const level = screen.getByRole('radiogroup', { name: m.level });
+    const start = screen.getByRole('button', { name: m.start });
+    expect(level.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const card = level.closest('section');
+    expect(card).not.toBeNull();
+    expect(card).toContainElement(start);
+
+    // On desktop, Start stays in the panel footer, outside the section's body.
+    cleanup();
+    setMediaQuery(DESKTOP, true);
+    renderPage();
+    const panel = screen.getByRole('region', { name: m.newGame });
+    expect(panel).toContainElement(screen.getByRole('radiogroup', { name: m.level }));
+    expect(panel).not.toContainElement(screen.getByRole('button', { name: m.start }));
+  });
+
+  it('says whose turn it is once', async () => {
+    const m = playMessages['pt-BR'];
+    /** The turn as seen on screen; the live line also reads it to screen readers. */
+    const shown = () => screen.getAllByText(m.yourTurn).filter((el) => !live().contains(el));
+    setMediaQuery(DESKTOP, true);
+    // No move yet: the turn is the feedback line's title.
+    saveJSON('play:current', { playerColor: 'white', levelId: 3, moves: [], startedAt: '2026-12-13T12:00:00.000Z' });
+    renderPage();
+    expect(shown()).toHaveLength(1);
+    expect(screen.getByTestId('turn-status')).toHaveTextContent(m.yourTurn);
+    expect(screen.getByRole('tabpanel', { name: m.game })).not.toContainElement(screen.getByTestId('turn-status'));
+    cleanup();
+
+    // After the bot's move: the move is the title and the turn the paragraph under it.
+    saveJSON('play:current', { playerColor: 'white', levelId: 3, moves: ['f2f3', 'e7e5', 'g2g4'], startedAt: '2026-12-13T12:00:00.000Z' });
+    renderPage();
+    await advance(0);
+    engine.replies[0]('b8c6');
+    await advance(BOT_DELAY_MS);
+    expect(shown()).toHaveLength(1);
+    const status = screen.getByTestId('turn-status');
+    expect(status).toHaveTextContent(m.yourTurn);
+    expect(screen.getByRole('tabpanel', { name: m.game })).not.toContainElement(status);
+    const title = screen.getByText(/^Stockfish jogou/, { selector: 'p' });
+    expect(title.parentElement).toContainElement(status);
+  });
+
   it('selects a level from anywhere on its tile, including the rating', () => {
     localStorage.clear();
     renderPage();
