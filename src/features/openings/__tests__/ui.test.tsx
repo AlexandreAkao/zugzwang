@@ -111,7 +111,7 @@ describe('openings UI in English', () => {
     expect(play).toHaveBeenCalledTimes(1);
     expect(screen.getByText("1...e5 isn't the repertoire move.")).toBeInTheDocument();
     expect(
-      await screen.findByText('Stockfish: your move -0.25, the repertoire move -0.25. Try another move.'),
+      await screen.findByText('Stockfish, from your point of view: your move -0.25, the repertoire move -0.25. Try another move.'),
     ).toBeInTheDocument();
     expectNoPortuguese();
   });

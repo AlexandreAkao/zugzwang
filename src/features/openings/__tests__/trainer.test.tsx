@@ -32,8 +32,13 @@ vi.mock('../../../components/Board.tsx', () => ({
   },
 }));
 
-// Every analysis waits on the same promise, which the test resolves when it wants the answer.
-const engine = vi.hoisted(() => ({ resolve: (_: Analysis) => {}, promise: null as null | Promise<Analysis> }));
+// Every analysis waits on the same promise, which the test resolves when it wants the answer,
+// unless `byFen` holds a ready answer for the analysed position.
+const engine = vi.hoisted(() => ({
+  resolve: (_: Analysis) => {},
+  promise: null as null | Promise<Analysis>,
+  byFen: new Map<string, Analysis>(),
+}));
 function holdEngine() {
   engine.promise = new Promise<Analysis>((r) => {
     engine.resolve = r;
@@ -41,7 +46,12 @@ function holdEngine() {
 }
 vi.mock('../../../engine/index.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../engine/index.ts')>()),
-  getEngine: () => ({ analyze: () => engine.promise }),
+  getEngine: () => ({
+    analyze: (fen: string) => {
+      const ready = engine.byFen.get(fen);
+      return ready ? Promise.resolve(ready) : engine.promise;
+    },
+  }),
 }));
 
 beforeEach(() => {
@@ -55,6 +65,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
   board.props = null;
+  engine.byFen.clear();
 });
 
 const afterE4 = computePositions(STANDARD_START_FEN, ['e4'])[1].fen;
@@ -107,10 +118,10 @@ describe('openings trainer', () => {
     expect(verdict).not.toHaveTextContent('c6');
 
     await act(async () => engine.resolve({ lines: [{ score: { type: 'cp', value: -80 } }] }));
-    expect(verdict).toHaveTextContent('Stockfish:');
+    expect(verdict).toHaveTextContent('Stockfish, from your point of view:');
     expect(verdict).not.toHaveTextContent('c6');
     // The engine's answer is only on screen; the live region does not read it.
-    expect(live()).not.toHaveTextContent('Stockfish');
+    expect(live()).not.toHaveTextContent('Stockfish, from your point of view:');
 
     // The same wrong move again is read again, and counts once on this move.
     holdEngine();
@@ -129,6 +140,20 @@ describe('openings trainer', () => {
     expect(play({ from: 'c7', to: 'c6' })).toBe(true);
     expect(board.props!.arrows).toEqual([]);
     expect(screen.queryByText("1...e5 isn't the repertoire move.")).not.toBeInTheDocument();
+  });
+
+  it("gives both engine scores from a Black player's point of view", async () => {
+    // Stockfish scores from White's side: after 1...e5 White stands +0.30, after 1...c6 White stands -0.45.
+    const [mine, book] = [['e4', 'e5'], ['e4', 'c6']].map((sans) => computePositions(STANDARD_START_FEN, sans)[2].fen);
+    engine.byFen.set(mine, { lines: [{ score: { type: 'cp', value: 30 } }] });
+    engine.byFen.set(book, { lines: [{ score: { type: 'cp', value: -45 } }] });
+    startTraining();
+    await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 });
+
+    play({ from: 'e7', to: 'e5' });
+    expect(
+      await screen.findByText('Stockfish, from your point of view: your move -0.30, the repertoire move +0.45. Try another move.'),
+    ).toBeInTheDocument();
   });
 
   it('shows hint and solution only on request', async () => {
@@ -173,7 +198,7 @@ describe('openings trainer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip line' }));
     expect(live()).toBe(region);
     await act(async () => engine.resolve({ lines: [{ score: { type: 'cp', value: -80 } }] }));
-    expect(document.body).not.toHaveTextContent('Stockfish:');
+    expect(document.body).not.toHaveTextContent('Stockfish, from your point of view:');
     expect(screen.queryByText("1...e5 isn't the repertoire move.")).not.toBeInTheDocument();
   });
 

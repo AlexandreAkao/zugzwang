@@ -163,7 +163,7 @@ export const openingsMessages = defineMessages({
       opponentPlayed: (move: string) => `Oponente jogou ${move}.`,
       wrongTitle: (move: string) => `${move} não é o lance do repertório.`,
       tryAnother: 'Tente outro lance.',
-      engineReason: (mine: string, book: string) => `Stockfish: seu lance ${mine}, o do repertório ${book}. Tente outro lance.`,
+      engineReason: (mine: string, book: string) => `Stockfish, do seu ponto de vista: seu lance ${mine}, o do repertório ${book}. Tente outro lance.`,
       solutionTitle: (move: string) => `O lance do repertório é ${move}.`,
       playIt: 'Jogue-o no tabuleiro.',
       hintText: 'A peça destacada é a que deve se mover.',
@@ -316,7 +316,8 @@ export const openingsMessages = defineMessages({
       opponentPlayed: (move: string) => `Opponent played ${move}.`,
       wrongTitle: (move: string) => `${move} isn't the repertoire move.`,
       tryAnother: 'Try another move.',
-      engineReason: (mine: string, book: string) => `Stockfish: your move ${mine}, the repertoire move ${book}. Try another move.`,
+      engineReason: (mine: string, book: string) =>
+        `Stockfish, from your point of view: your move ${mine}, the repertoire move ${book}. Try another move.`,
       solutionTitle: (move: string) => `The repertoire move is ${move}.`,
       playIt: 'Play it on the board.',
       hintText: 'The highlighted piece is the one to move.',
