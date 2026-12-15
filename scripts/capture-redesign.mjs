@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Seeded browser round of the redesign: screenshots of every board-page scene and the automated
- * layout, keyboard and live-region checks, in a headless Chrome driven over the DevTools Protocol.
+ * Seeded browser round of the redesign: screenshots of every board-page and games-area scene and
+ * the automated layout, keyboard and live-region checks, in a headless Chrome driven over the
+ * DevTools Protocol.
  *
  *   ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed
  *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort
@@ -12,7 +13,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, Node, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,9 +30,11 @@ const SIZES = [
 ];
 const MOBILE = [390, 844];
 const DESKTOP = [1440, 900];
-const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis']);
+const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills']);
 /** Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section). */
-const WITH_ACTIONS = new Set(['tactics', 'setup']);
+const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills']);
+/** The games area's four tabs, in order. */
+const GAMES_ROUTES = ['/review', '/review/import', '/review/mistakes', '/review/train'];
 
 /** The app's own copy, per locale, for the assertions. */
 const TEXT = {
@@ -62,6 +65,19 @@ const TEXT = {
     findNext: 'Encontre o próximo lance das brancas.',
     whiteTurn: 'Vez das brancas.',
     e5Book: 'e5 é um lance teórico',
+    gamesNav: 'Partidas',
+    gamesList: 'Minhas partidas',
+    gamesTabs: ['Minhas partidas', 'Importar', 'Onde estou errando', 'Treinar meus erros'],
+    deleteGame: 'Excluir partida',
+    reviewTabs: ['Lance', 'Lances', 'Resumo'],
+    navNext: 'Próximo lance',
+    analysisStrip: 'Análise',
+    blunder: (san) => `${san} é um blunder`,
+    turn: { white: 'Vez das brancas.', black: 'Vez das pretas.' },
+    checking: (san) => `Analisando ${san}…`,
+    notBest: (san) => `${san} não é o melhor lance.`,
+    drillBest: (san) => `Correto! ${san} é o melhor lance.`,
+    drillActions: ['Dica', 'Ver solução', 'Pular'],
   },
   en: {
     skip: 'Skip to content',
@@ -90,6 +106,19 @@ const TEXT = {
     findNext: 'Find the next move for White.',
     whiteTurn: 'White to move.',
     e5Book: 'e5 is a book move',
+    gamesNav: 'Games',
+    gamesList: 'My games',
+    gamesTabs: ['My games', 'Import', 'Where I go wrong', 'Train my mistakes'],
+    deleteGame: 'Delete game',
+    reviewTabs: ['Move', 'Moves', 'Summary'],
+    navNext: 'Next move',
+    analysisStrip: 'Analysis',
+    blunder: (san) => `${san} is a blunder`,
+    turn: { white: 'White to move.', black: 'Black to move.' },
+    checking: (san) => `Checking ${san}…`,
+    notBest: (san) => `${san} isn’t the best move.`,
+    drillBest: (san) => `Correct! ${san} is the best move.`,
+    drillActions: ['Hint', 'Show solution', 'Skip'],
   },
 };
 
@@ -113,6 +142,8 @@ if (!existsSync(seedPath)) {
 }
 const SEED = JSON.parse(readFileSync(seedPath, 'utf8'));
 const ALICE = JSON.parse(SEED['zugzwang:games']).find((g) => g.white === 'Alice');
+/** The seed's one personal drill (3... Nf6, best g7–g6) carries this motif. */
+const DRILL_MOTIF = JSON.parse(SEED['zugzwang:review:index'])[ALICE.id].mistakes[0].motifs[0];
 
 // ------------------------------------------------------------------ report
 
@@ -677,6 +708,22 @@ const SCENES = {
     path: () => `/review/game/${ALICE.id}?ply=6`,
     ready: () => waitFor('move class', () => document.querySelector('[data-testid="move-class"]')?.getClientRects().length > 0),
   },
+  games: {
+    path: () => '/review',
+    ready: () => waitFor('Alice in the list', () => [...document.querySelectorAll('main td, main li, main a, main span, main p')].some((el) => el.textContent.includes('Alice') && el.getClientRects().length > 0)),
+  },
+  import: {
+    path: () => '/review/import',
+    ready: () => waitFor('import form', () => document.querySelector('main textarea')?.getClientRects().length > 0),
+  },
+  insights: {
+    path: () => '/review/mistakes',
+    ready: () => waitFor('blunder count', () => document.querySelector('[data-testid="class-count-blunder"]')?.getClientRects().length > 0),
+  },
+  drills: {
+    path: () => '/review/train',
+    ready: (t) => waitFor('interactive drill board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board),
+  },
 };
 
 async function openScene(name, theme, locale, size, omit) {
@@ -761,6 +808,7 @@ async function captureMatrix() {
       }
     }
     await captureWrong(theme);
+    await captureDrillWrong(theme);
   }
 }
 
@@ -848,6 +896,328 @@ async function captureWrong(theme) {
     await reducedMotion(false);
   }
   console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length + reduced.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/** The mobile header, the fixed bottom tabs, the board and the first line of a verdict, at the current scroll. */
+function mobileGeometry(verdictSelector, boardLabel) {
+  const header = document.querySelector('header');
+  const nav = [...document.querySelectorAll('nav')].find((n) => getComputedStyle(n).position === 'fixed' && n.getBoundingClientRect().height > 0);
+  const board = document.querySelector(`main [aria-label="${boardLabel}"]`);
+  const verdict = document.querySelector(verdictSelector);
+  const range = document.createRange();
+  if (verdict) range.selectNodeContents(verdict);
+  const first = verdict ? [...range.getClientRects()].find((r) => r.height > 0) : null;
+  return {
+    scrollY,
+    headerBottom: header?.getBoundingClientRect().bottom ?? null,
+    boardTop: board?.getBoundingClientRect().top ?? null,
+    boardBottom: board?.getBoundingClientRect().bottom ?? null,
+    verdictFirstLineBottom: first?.bottom ?? null,
+    verdictText: verdict?.textContent.trim().replace(/\s+/g, ' ') ?? null,
+    bottomNavTop: nav?.getBoundingClientRect().top ?? null,
+  };
+}
+
+/** The drill's verdict title: the first child of the FeedbackBox after the live region. */
+const DRILL_VERDICT = 'main [aria-live="polite"][aria-atomic="true"] + * span.tabular-nums';
+
+function checkMobileFit(entry, geo) {
+  check(entry, 'no scroll before the capture', 0, geo.scrollY, geo.scrollY === 0);
+  check(entry, 'board below the mobile header', `>= ${geo.headerBottom}`, geo.boardTop, geo.boardTop !== null && geo.boardTop >= geo.headerBottom);
+  check(entry, 'first verdict line above the bottom tabs', `<= ${geo.bottomNavTop}`, geo.verdictFirstLineBottom, geo.verdictFirstLineBottom !== null && geo.bottomNavTop !== null && geo.verdictFirstLineBottom <= geo.bottomNavTop);
+}
+
+/** Pieces on the board as `square:piece`, for comparing positions. */
+const boardPosition = () => [...document.querySelectorAll('main [data-square]')].map((sq) => `${sq.dataset.square}:${sq.querySelector('[data-piece]')?.dataset.piece ?? ''}`).join(',');
+
+/**
+ * Records, once, whether hint, solution and skip are enabled at the moment the live region first
+ * shows `text`: the engine check can be over before a poll would see it.
+ */
+function watchDrillButtons(text, labels) {
+  window.__zzChecking = null;
+  const live = document.querySelector('main [aria-live="polite"]');
+  const observer = new MutationObserver(() => {
+    if (window.__zzChecking || !live.textContent.includes(text)) return;
+    window.__zzChecking = labels.map((label) => {
+      const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === label && x.getClientRects().length > 0);
+      return { label, present: Boolean(b), disabled: b ? b.disabled : null };
+    });
+    observer.disconnect();
+  });
+  observer.observe(live, { childList: true, subtree: true, characterData: true });
+}
+
+/**
+ * The seed's drill (3... Nf6, best g7–g6) at 390×844: a7–a6 goes to the engine and is rejected,
+ * the board goes back with the attempt marked, and g7–g6 is accepted without another button.
+ */
+async function drillWrongFlow(entry, theme, file) {
+  const t = TEXT['pt-BR'];
+  await openScene('drills', theme, 'pt-BR', MOBILE);
+  const start = await call(boardPosition);
+  await call(watchDrillButtons, t.checking('a6'), t.drillActions);
+  await clickSquare('a7', { scroll: false });
+  await clickSquare('a6', { scroll: false });
+  await waitFor('a6 rejected', (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text), t.notBest('a6'));
+  await settle(250);
+  if (file) await screenshot(file);
+  const geo = await call(mobileGeometry, DRILL_VERDICT, TEXT['pt-BR'].board);
+  entry.data.drillWrong = geo;
+  checkMobileFit(entry, geo);
+  const state = await liveState();
+  const texts = liveTexts(state);
+  const checkingAt = texts.findIndex((x) => x.includes(t.checking('a6')));
+  const wrongAt = texts.findIndex((x) => x.includes(t.notBest('a6')));
+  entry.data.liveTexts = texts;
+  check(entry, 'live region reads the check before the rejection', `"${t.checking('a6')}" before "${t.notBest('a6')}"`, { checkingAt, wrongAt }, checkingAt >= 0 && wrongAt > checkingAt);
+  const buttons = await call(() => window.__zzChecking);
+  entry.data.checkingButtons = buttons;
+  const [hint, reveal, skip] = buttons ?? [];
+  check(entry, 'while checking: Dica and Ver solução disabled, Pular enabled', 'disabled, disabled, enabled', buttons, hint?.disabled === true && reveal?.disabled === true && skip?.disabled === false);
+  const arrow = await call(arrowSquares, t.board);
+  check(entry, 'arrow marks a7–a6', 'a7→a6', arrow, arrow?.from === 'a7' && arrow?.to === 'a6');
+  const back = await call(boardPosition);
+  check(entry, 'the board is back on the puzzle', 'starting position', back === start ? 'same' : back, back === start);
+  await clickSquare('g7', { scroll: false });
+  await clickSquare('g6', { scroll: false });
+  const accepted = await waitFor('g7–g6 accepted', (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text), t.drillBest('g6')).catch((e) => String(e.message));
+  check(entry, 'g7–g6 accepted without another button', t.drillBest('g6'), accepted === true ? t.drillBest('g6') : accepted, accepted === true);
+}
+
+async function captureDrillWrong(theme) {
+  const file = `${theme}-drill-wrong-390.png`;
+  const entry = newEntry(report.captures, { step: 8, scene: 'drill-wrong', theme, locale: 'pt-BR', size: '390x844', file });
+  try {
+    await drillWrongFlow(entry, theme, file);
+    entry.data.file = join(outDir, file);
+  } catch (error) {
+    check(entry, 'scene captured', file, String(error.message ?? error), false);
+  }
+  const reduced = newEntry(report.captures, { step: 8, scene: 'drill-wrong (reduced motion)', theme, locale: 'pt-BR', size: '390x844' });
+  try {
+    await reducedMotion(true);
+    await drillWrongFlow(reduced, theme, null);
+  } catch (error) {
+    check(reduced, 'reduced-motion run', 'completes', String(error.message ?? error), false);
+  } finally {
+    await reducedMotion(false);
+  }
+  console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length + reduced.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+// ------------------------------------------------------------------ games area: phase 3A checks
+
+/** At 390×844, with and without a filter: the drill board and its verdict line fit without scrolling. */
+async function drillsPhone() {
+  for (const [name, path] of [['drills', '/review/train'], ['drills with a filter', `/review/train?motif=${DRILL_MOTIF}`]]) {
+    const entry = newEntry(report.captures, { step: 'phase', scene: name, theme: 'light', locale: 'pt-BR', size: MOBILE.join('x') });
+    await viewport(MOBILE);
+    await restore('light', 'pt-BR');
+    await navigate(path);
+    await fontsReady();
+    await SCENES.drills.ready(TEXT['pt-BR']);
+    await settle();
+    const geo = await call(mobileGeometry, DRILL_VERDICT, TEXT['pt-BR'].board);
+    entry.data = { path, ...geo };
+    checkMobileFit(entry, geo);
+  }
+}
+
+/** The review at 390×844 on ply 6: no scroll and the first line of the move class above the bottom tabs. */
+async function reviewPhone() {
+  const entry = newEntry(report.captures, { step: 'phase', scene: 'review', theme: 'light', locale: 'pt-BR', size: MOBILE.join('x') });
+  await openScene('review', 'light', 'pt-BR', MOBILE);
+  const geo = await call(mobileGeometry, '[data-testid="move-class"]', TEXT['pt-BR'].board);
+  entry.data = geo;
+  checkMobileFit(entry, geo);
+}
+
+/** Board, whole verdict and controls of the review, relative to the window. */
+function reviewFrame(nextLabel, stripLabel) {
+  const live = document.querySelector('main [aria-live="polite"][aria-atomic="true"]');
+  const verdict = live?.nextElementSibling;
+  const controls = verdict?.nextElementSibling;
+  const board = document.querySelector('main [role="img"]');
+  const next = [...document.querySelectorAll('main button')].find((b) => b.getAttribute('aria-label') === nextLabel);
+  const strip = document.querySelector(`main section[aria-label="${stripLabel}"]`);
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1), height: +r.height.toFixed(1), inside: r.top >= 0 && r.bottom <= innerHeight + 0.5 };
+  };
+  return {
+    scrollY,
+    innerHeight,
+    board: box(board),
+    boardSide: board ? Math.round(board.getBoundingClientRect().width) : null,
+    verdict: box(verdict),
+    controls: box(controls),
+    nextTop: next ? +next.getBoundingClientRect().top.toFixed(1) : null,
+    nextDisabled: next?.disabled ?? null,
+    strip: box(strip),
+  };
+}
+
+/**
+ * The review at 1024×768 and 1440×900 from the start: board, whole verdict and controls inside the
+ * window, and the Next button still within 1px from move 0 to 7. Then the same frame while a
+ * game without a saved review is being analysed.
+ */
+async function reviewFit() {
+  const t = TEXT['pt-BR'];
+  const analysisKey = `zugzwang:review:analysis:${ALICE.id}`;
+  for (const size of [[1024, 768], DESKTOP]) {
+    const entry = newEntry(report.captures, { step: 'phase', scene: 'review steps', theme: 'light', locale: 'pt-BR', size: size.join('x') });
+    await viewport(size);
+    await restore('light', 'pt-BR');
+    await navigate(`/review/game/${ALICE.id}`);
+    await fontsReady();
+    await waitFor('review board', (label) => document.querySelector(`main [role="img"][aria-label="${label}"]`), t.board);
+    await settle();
+    const frames = [];
+    for (let ply = 0; ply <= 7; ply++) {
+      const frame = await call(reviewFrame, t.navNext, t.analysisStrip);
+      frames.push({ ply, ...frame });
+      if (ply < 7) {
+        await clickAt('Next move', (label) => [...document.querySelectorAll('main button')].find((b) => b.getAttribute('aria-label') === label), [t.navNext], { scroll: false });
+        await settle(250);
+      }
+    }
+    entry.data = { frames };
+    const outside = frames.filter((f) => f.scrollY !== 0 || !f.board?.inside || !f.verdict?.inside || !f.controls?.inside);
+    check(entry, 'board, whole verdict and controls inside the window', 'every move from 0 to 7', outside.map((f) => ({ ply: f.ply, scrollY: f.scrollY, board: f.board, verdict: f.verdict, controls: f.controls })), outside.length === 0);
+    const tops = frames.map((f) => f.nextTop).filter((v) => v !== null);
+    const spread = tops.length === frames.length ? Math.max(...tops) - Math.min(...tops) : null;
+    check(entry, 'Next button top varies at most 1px', '<= 1', spread, spread !== null && spread <= 1);
+
+    // A game without its saved analysis starts the engine: the strip takes its line above the board.
+    const running = newEntry(report.captures, { step: 'phase', scene: 'review while analysing', theme: 'light', locale: 'pt-BR', size: size.join('x') });
+    await restore('light', 'pt-BR', [analysisKey, 'zugzwang:review:index']);
+    await navigate(`/review/game/${ALICE.id}?ply=6`);
+    await fontsReady();
+    await waitFor('engine running', () => [...document.querySelectorAll('main [role="progressbar"]')].some((p) => p.getClientRects().length > 0));
+    await settle(150);
+    const during = await call(reviewFrame, t.navNext, t.analysisStrip);
+    await waitFor('analysis done', () => !document.querySelector('main [role="progressbar"]')).catch(() => null);
+    await settle(250);
+    const after = await call(reviewFrame, t.navNext, t.analysisStrip);
+    running.data = { during, after };
+    check(running, 'strip one 44px line while running and when done', '44, 44', [during.strip?.height, after.strip?.height], during.strip?.height === 44 && after.strip?.height === 44);
+    check(running, 'board stays put when the analysis ends', during.board?.top, after.board?.top, during.board && after.board && Math.abs(during.board.top - after.board.top) <= 1);
+    check(running, 'board, whole verdict and controls inside the window while analysing', 'inside', { board: during.board, verdict: during.verdict, controls: during.controls }, during.scrollY === 0 && during.board?.inside && during.verdict?.inside && during.controls?.inside);
+  }
+}
+
+/** At 390×844 the games tabs scroll sideways, the active one whole, the list at the same height on all four routes. */
+async function gamesTabs() {
+  const t = TEXT['pt-BR'];
+  const entry = newEntry(report.captures, { step: 'phase', scene: 'games tabs', theme: 'light', locale: 'pt-BR', size: MOBILE.join('x') });
+  await viewport(MOBILE);
+  await restore('light', 'pt-BR');
+  const routes = [];
+  for (const path of GAMES_ROUTES) {
+    await navigate(path);
+    await fontsReady();
+    await waitFor('games tabs', (label) => document.querySelector(`main nav[aria-label="${label}"]`), t.gamesNav);
+    await settle(250);
+    routes.push({
+      path,
+      ...(await call((label) => {
+        const nav = document.querySelector(`main nav[aria-label="${label}"]`);
+        const active = nav.querySelector('[aria-current="page"]');
+        const n = nav.getBoundingClientRect();
+        const a = active?.getBoundingClientRect();
+        return {
+          active: active?.textContent.trim() ?? null,
+          whole: Boolean(a) && a.left >= n.left - 0.5 && a.right <= n.right + 0.5,
+          scrollWidth: nav.scrollWidth,
+          clientWidth: nav.clientWidth,
+          navTop: +(n.top + scrollY).toFixed(1),
+        };
+      }, t.gamesNav)),
+    });
+  }
+  entry.data = { routes };
+  check(entry, 'active tab whole inside the list', 'all four', routes.filter((r) => !r.whole), routes.every((r) => r.whole) && routes.map((r) => r.active).join() === t.gamesTabs.join());
+  check(entry, 'the list scrolls sideways', 'scrollWidth > clientWidth', routes.map((r) => [r.scrollWidth, r.clientWidth]), routes.every((r) => r.scrollWidth > r.clientWidth));
+  check(entry, 'navigation top equal on the four routes', routes[0].navTop, routes.map((r) => r.navTop), routes.every((r) => Math.abs(r.navTop - routes[0].navTop) <= 0.5));
+}
+
+/**
+ * Review: ArrowRight on the Lance tab opens Lances and keeps the move; on the body it steps one
+ * move. Games: Enter on a tab keeps the focus on it; deleting a game from the keyboard hands the
+ * focus to the list.
+ */
+async function keyboardGames(locale) {
+  const t = TEXT[locale];
+  const review = newEntry(report.keyboard, { step: 'phase', part: 'review keys', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('review', 'light', locale, DESKTOP);
+  const liveText = () => document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent ?? '';
+  const live0 = await call(liveText);
+  const position0 = await call(boardPosition);
+  await call((label) => [...document.querySelectorAll('main [role="tab"]')].find((x) => x.textContent.trim() === label).focus(), t.reviewTabs[0]);
+  const onTab = await press('ArrowRight');
+  await settle(200);
+  const tabState = await call(() => ({ selected: document.querySelector('main [role="tab"][aria-selected="true"]')?.textContent.trim() ?? null }));
+  const position1 = await call(boardPosition);
+  check(review, 'ArrowRight on the Lance tab opens Lances', t.reviewTabs[1], { focus: onTab.name, selected: tabState.selected }, onTab.role === 'tab' && onTab.name === t.reviewTabs[1] && tabState.selected === t.reviewTabs[1]);
+  check(review, 'the move stays', 'same position and live text', { samePosition: position1 === position0, live: await call(liveText) }, position1 === position0 && (await call(liveText)) === live0);
+  await call(() => document.activeElement?.blur());
+  const onBody = await press('ArrowRight');
+  await settle(250);
+  const live2 = await call(liveText);
+  const position2 = await call(boardPosition);
+  review.data = { live0, onTab: focusStop(onTab), onBody: focusStop(onBody), live2 };
+  check(review, 'ArrowRight on the body steps one move (to 4. Qxf7#)', 'Qxf7#', live2, position2 !== position0 && live2.includes('Qxf7#'));
+
+  const games = newEntry(report.keyboard, { step: 'phase', part: 'games keys', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('games', 'light', locale, DESKTOP);
+  await call((label, tab) => [...document.querySelectorAll(`main nav[aria-label="${label}"] a`)].find((a) => a.textContent.trim() === tab).focus(), t.gamesNav, t.gamesTabs[1]);
+  const enter = await press('Enter');
+  await waitFor('import route', () => location.pathname === '/review/import');
+  await settle(250);
+  const afterEnter = await focusInfo();
+  games.data.tab = { enter: focusStop(enter), after: focusStop(afterEnter) };
+  check(games, 'Enter on a tab keeps the focus on it', t.gamesTabs[1], afterEnter.name, afterEnter.tag === 'a' && afterEnter.name === t.gamesTabs[1]);
+
+  await openScene('games', 'light', locale, DESKTOP);
+  const before = await call(() => JSON.parse(localStorage.getItem('zugzwang:games')).length);
+  await call((label) => [...document.querySelectorAll('main button')].find((b) => b.getAttribute('aria-label') === label && b.getClientRects().length > 0).focus(), t.deleteGame);
+  await press('Enter');
+  await waitFor('confirm dialog', () => document.querySelector('dialog[open]'));
+  await settle(200);
+  const initial = await focusInfo();
+  const confirm = await press('Tab');
+  await press('Enter');
+  await waitFor('dialog closed', () => !document.querySelector('dialog[open]'));
+  await settle(400);
+  const after = await call((name) => ({
+    games: JSON.parse(localStorage.getItem('zugzwang:games')).length,
+    focus: document.activeElement?.tagName.toLowerCase(),
+    label: document.activeElement?.getAttribute('aria-label'),
+    isList: document.activeElement === document.querySelector(`main section[aria-label="${name}"]`),
+  }), t.gamesList);
+  games.data.delete = { before, initial: focusStop(initial), confirm: focusStop(confirm), after };
+  check(games, 'the confirm button deletes the game', before - 1, after.games, confirm.name === t.deleteGame && after.games === before - 1);
+  check(games, 'focus goes back to the list', `section ${t.gamesList}`, after, after.isList);
+}
+
+/** One live node in the review and the drills; the review reads the class with plain SAN and the turn. */
+async function liveGames(locale) {
+  const t = TEXT[locale];
+  const review = newEntry(report.live, { step: 'phase', part: 'review', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('review', 'light', locale, DESKTOP);
+  let state = await liveState();
+  checkSingleLive(review, state);
+  review.data.text = state.text;
+  check(review, 'reads the class with plain SAN and the turn', `${t.blunder('Nf6')}. … ${t.turn.white}`, state.text, Boolean(state.text?.startsWith(`${t.blunder('Nf6')}.`)) && state.text.endsWith(t.turn.white) && !/[♔-♟]/.test(state.text));
+
+  const drills = newEntry(report.live, { step: 'phase', part: 'drills', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('drills', 'light', locale, DESKTOP);
+  state = await liveState();
+  checkSingleLive(drills, state);
+  drills.data.text = state.text;
 }
 
 // ------------------------------------------------------------------ Step 9: keyboard and names
@@ -1307,6 +1677,20 @@ async function main() {
     await reducedMotion(false);
 
     await captureMatrix();
+    for (const [label, run] of [
+      ['drills phone', drillsPhone],
+      ['review phone', reviewPhone],
+      ['review fit', reviewFit],
+      ['games tabs', gamesTabs],
+    ]) {
+      try {
+        await run();
+      } catch (error) {
+        const entry = newEntry(report.captures, { step: 'phase', scene: label });
+        check(entry, `${label} completes`, 'no error', String(error.message ?? error), false);
+      }
+      console.log(`${label}: done`);
+    }
     for (const locale of ['pt-BR', 'en']) {
       const liveEntry = newEntry(report.live, { step: 10, part: 'play', locale, theme: 'light', size: DESKTOP.join('x') });
       for (const [label, run] of [
@@ -1318,6 +1702,8 @@ async function main() {
         ['play fit', () => playFit(locale)],
         ['tactics live', () => liveTactics(locale)],
         ['analysis live', () => liveAnalysis(locale)],
+        ['games keyboard', () => keyboardGames(locale)],
+        ['games live', () => liveGames(locale)],
       ]) {
         try {
           await run();
@@ -1348,6 +1734,7 @@ async function main() {
   const expectedFiles = THEMES.flatMap((theme) => [
     ...Object.keys(SCENES).flatMap((scene) => SIZES.map(([w]) => `${theme}-${scene}-${w}.png`)),
     `${theme}-wrong-390.png`,
+    `${theme}-drill-wrong-390.png`,
   ]);
   // Only images written by this run count: an old PNG left in the directory is stale, not present.
   const startedAt = Date.parse(report.startedAt);
