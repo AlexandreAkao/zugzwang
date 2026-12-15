@@ -1,0 +1,1224 @@
+#!/usr/bin/env node
+/**
+ * Seeded browser round of the redesign: screenshots of every board-page scene and the automated
+ * layout, keyboard and live-region checks, in a headless Chrome driven over the DevTools Protocol.
+ *
+ *   ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed
+ *   pnpm build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort
+ *   node scripts/capture-redesign.mjs http://127.0.0.1:4173 /tmp/zz-shots
+ *
+ * Reads `seed.json` from the output directory and writes `<theme>-<scene>-<width>.png` plus
+ * `report.json`. Exits 1 when a scene or an assertion fails; the report is written either way.
+ * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
+ */
+/* The page functions below run in the browser through Runtime.evaluate. */
+/* global document, window, Node, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Chess } from 'chess.js';
+
+const TIMEOUT = 30_000;
+const THEMES = ['light', 'dark'];
+const SIZES = [
+  [390, 844],
+  [768, 1024],
+  [1024, 768],
+  [1440, 900],
+];
+const MOBILE = [390, 844];
+const DESKTOP = [1440, 900];
+const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis']);
+/** Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section). */
+const WITH_ACTIONS = new Set(['tactics', 'setup']);
+
+/** The app's own copy, per locale, for the assertions. */
+const TEXT = {
+  'pt-BR': {
+    skip: 'Pular para o conteúdo',
+    home: 'Zugzwang — início',
+    nav: ['Hoje', 'Aberturas', 'Táticas', 'Jogar', 'Análise', 'Partidas'],
+    sound: 'Som dos lances',
+    theme: (t) => `Tema: ${{ system: 'Sistema', light: 'Claro', dark: 'Escuro' }[t]}`,
+    themeGroup: 'Tema',
+    languageGroup: 'Idioma',
+    data: 'Seus dados',
+    more: 'Mais',
+    board: 'Tabuleiro de xadrez',
+    evaluation: 'Avaliação',
+    analysisNav: ['Início', 'Lance anterior (←)', 'Próximo lance (→)', 'Fim', 'Girar tabuleiro'],
+    start: 'Começar partida',
+    white: 'Brancas',
+    newGame: 'Nova partida',
+    cancel: 'Cancelar',
+    botPlayed: (san) => `Stockfish jogou ${san}.`,
+    yourTurn: 'Sua vez',
+    check: ' — xeque!',
+    wrong: 'Não é esse o lance.',
+    tacticsTurn: 'Sua vez: jogue com as brancas.',
+    findNext: 'Encontre o próximo lance das brancas.',
+    whiteTurn: 'Vez das brancas.',
+  },
+  en: {
+    skip: 'Skip to content',
+    home: 'Zugzwang — home',
+    nav: ['Today', 'Openings', 'Tactics', 'Play', 'Analysis', 'Games'],
+    sound: 'Move sounds',
+    theme: (t) => `Theme: ${{ system: 'System', light: 'Light', dark: 'Dark' }[t]}`,
+    themeGroup: 'Theme',
+    languageGroup: 'Language',
+    data: 'Your data',
+    more: 'More',
+    board: 'Chessboard',
+    evaluation: 'Evaluation',
+    analysisNav: ['Start', 'Previous move (←)', 'Next move (→)', 'End', 'Flip board'],
+    start: 'Start game',
+    white: 'White',
+    newGame: 'New game',
+    cancel: 'Cancel',
+    botPlayed: (san) => `Stockfish played ${san}.`,
+    yourTurn: 'Your move',
+    check: ' — check!',
+    wrong: "That's not the move.",
+    tacticsTurn: 'Your turn: play as White.',
+    findNext: 'Find the next move for White.',
+    whiteTurn: 'White to move.',
+  },
+};
+
+// ------------------------------------------------------------------ arguments
+
+const [baseArg, outDir] = process.argv.slice(2);
+if (!baseArg || !outDir) {
+  console.error('usage: node scripts/capture-redesign.mjs <local-url> <directory>');
+  process.exit(2);
+}
+const baseUrl = new URL(baseArg);
+if (baseUrl.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(baseUrl.hostname)) {
+  console.error(`refusing ${baseArg}: only the local preview (http://127.0.0.1:<port>) is allowed`);
+  process.exit(2);
+}
+const BASE = baseUrl.origin;
+const seedPath = join(outDir, 'seed.json');
+if (!existsSync(seedPath)) {
+  console.error(`missing ${seedPath}: run ZZ_CAPTURE_SEED=${seedPath} pnpm vitest run redesignSeed first`);
+  process.exit(2);
+}
+const SEED = JSON.parse(readFileSync(seedPath, 'utf8'));
+const ALICE = JSON.parse(SEED['zugzwang:games']).find((g) => g.white === 'Alice');
+
+// ------------------------------------------------------------------ report
+
+const report = { startedAt: new Date().toISOString(), base: BASE, chrome: null, captures: [], keyboard: [], live: [], console: [], failures: [] };
+
+/** Records one verification on `entry.checks`; a failure is copied to `report.failures` with its context. */
+function check(entry, name, expected, observed, pass) {
+  const item = { name, expected, observed, pass: Boolean(pass) };
+  entry.checks.push(item);
+  if (!item.pass) report.failures.push({ ...entry.context, ...item });
+  return item.pass;
+}
+
+function newEntry(list, context) {
+  const entry = { context, checks: [], data: {} };
+  list.push(entry);
+  return entry;
+}
+
+// ------------------------------------------------------------------ Chrome and CDP
+
+function chromeBinary() {
+  const candidates = [
+    process.env.CHROME_BIN,
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ];
+  const found = candidates.find((c) => c && existsSync(c));
+  if (!found) throw new Error('Chrome not found: set CHROME_BIN');
+  return found;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForFile(path, timeout) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (existsSync(path)) {
+      const text = readFileSync(path, 'utf8');
+      if (text.includes('\n')) return text;
+    }
+    await sleep(100);
+  }
+  throw new Error(`Chrome did not open its debugging port (${path})`);
+}
+
+class Cdp {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 0;
+    this.pending = new Map();
+    this.listeners = new Map();
+    ws.addEventListener('message', (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.id !== undefined) {
+        const waiter = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) waiter?.reject(new Error(`${waiter.method}: ${msg.error.message}`));
+        else waiter?.resolve(msg.result);
+      } else {
+        for (const fn of this.listeners.get(msg.method) ?? []) fn(msg.params);
+      }
+    });
+  }
+
+  send(method, params = {}) {
+    const id = ++this.nextId;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        reject(new Error(`${method}: no answer in ${TIMEOUT / 1000}s`));
+      }, TIMEOUT);
+      const done = (fn) => (value) => {
+        clearTimeout(timer);
+        fn(value);
+      };
+      this.pending.set(id, { resolve: done(resolve), reject: done(reject), method });
+    });
+  }
+
+  on(method, fn) {
+    if (!this.listeners.has(method)) this.listeners.set(method, new Set());
+    this.listeners.get(method).add(fn);
+    return () => this.listeners.get(method).delete(fn);
+  }
+
+  once(method, timeout = TIMEOUT) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error(`timeout waiting for ${method}`));
+      }, timeout);
+      const off = this.on(method, (params) => {
+        clearTimeout(timer);
+        off();
+        resolve(params);
+      });
+    });
+  }
+}
+
+let cdp;
+
+/** Runs `fn(...args)` in the page and returns its JSON value. */
+async function call(fn, ...args) {
+  // A DOM node found by a predicate comes back as `true`: nodes cannot be serialised.
+  const expression = `Promise.resolve((${fn})(...${JSON.stringify(args)})).then((v) => (v instanceof Node ? true : v))`;
+  const res = await cdp.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  if (res.exceptionDetails) throw new Error(`page error: ${res.exceptionDetails.exception?.description ?? res.exceptionDetails.text}`);
+  return res.result.value;
+}
+
+async function waitFor(label, fn, ...args) {
+  const end = Date.now() + TIMEOUT;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await call(fn, ...args);
+      if (last) return last;
+    } catch (error) {
+      last = String(error);
+    }
+    await sleep(100);
+  }
+  throw new Error(`timeout (${TIMEOUT / 1000}s) waiting for ${label}; last: ${JSON.stringify(last)}`);
+}
+
+/** Two frames and the 180ms board animation. */
+async function settle(ms = 350) {
+  // Two frames, or half a second if the page stops producing frames.
+  await call(() => new Promise((r) => {
+    requestAnimationFrame(() => requestAnimationFrame(r));
+    setTimeout(r, 500);
+  }));
+  await sleep(ms);
+}
+
+async function navigate(path) {
+  const loaded = cdp.once('Page.loadEventFired');
+  await cdp.send('Page.navigate', { url: BASE + path });
+  await loaded;
+}
+
+async function reload() {
+  const loaded = cdp.once('Page.loadEventFired');
+  await cdp.send('Page.reload', {});
+  await loaded;
+}
+
+async function viewport([width, height]) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+}
+
+async function reducedMotion(on) {
+  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: on ? 'reduce' : 'no-preference' }] });
+}
+
+/** Restores the seed (minus `omit`) with the theme and locale, from a same-origin static page without the app. */
+async function restore(theme, locale, omit = []) {
+  await navigate('/favicon.svg');
+  await call(
+    (seed, theme, locale) => {
+      localStorage.clear();
+      for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value);
+      localStorage.setItem('zugzwang:settings:theme', JSON.stringify(theme));
+      localStorage.setItem('zugzwang:settings:locale', JSON.stringify(locale));
+    },
+    Object.fromEntries(Object.entries(SEED).filter(([key]) => !omit.includes(key))),
+    theme,
+    locale,
+  );
+}
+
+async function fontsReady() {
+  await waitFor('fonts', () => document.fonts.ready.then(() => document.fonts.status === 'loaded'));
+}
+
+async function screenshot(file) {
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  writeFileSync(join(outDir, file), Buffer.from(data, 'base64'));
+}
+
+// ------------------------------------------------------------------ input
+
+async function mouseClick(x, y) {
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+}
+
+/**
+ * Clicks the centre of the element `find` returns (a page function). It is scrolled into view
+ * first unless `scroll` is false, in which case it must already be inside the viewport.
+ */
+async function clickAt(label, find, args = [], { scroll = true } = {}) {
+  const point = await waitFor(
+    label,
+    (findSrc, args, scroll) => {
+      const el = new Function(`return (${findSrc})`)()(...args);
+      if (!el) return null;
+      if (scroll) el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) return null;
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return { outside: true, x, y };
+      return { x, y };
+    },
+    String(find),
+    args,
+    scroll,
+  );
+  if (point.outside) throw new Error(`${label} is outside the viewport at ${Math.round(point.x)},${Math.round(point.y)}`);
+  await mouseClick(point.x, point.y);
+  await settle(120);
+}
+
+const byText = (selector, text, root) =>
+  [...(root ? document.querySelector(root) : document).querySelectorAll(selector)].find(
+    (el) => el.textContent.trim() === text && el.getClientRects().length > 0,
+  );
+const square = (sq) => document.querySelector(`[data-square="${sq}"]`);
+
+async function clickSquare(sq, opts) {
+  await clickAt(`square ${sq}`, square, [sq], opts);
+}
+
+const KEYS = {
+  Tab: [9, 'Tab'],
+  Enter: [13, 'Enter', '\r'],
+  Escape: [27, 'Escape'],
+  ArrowRight: [39, 'ArrowRight'],
+  ArrowLeft: [37, 'ArrowLeft'],
+  Home: [36, 'Home'],
+  End: [35, 'End'],
+};
+
+/** Presses and releases a key (with Shift held around it when asked) and returns the focus. */
+async function press(key, { shift = false } = {}) {
+  const [vk, code, text] = KEYS[key];
+  const modifiers = shift ? 8 : 0;
+  if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, text, unmodifiedText: text, windowsVirtualKeyCode: vk, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers });
+  if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 0 });
+  await settle(80);
+  return { key: shift ? `Shift+${key}` : key, ...(await focusInfo()) };
+}
+
+/** `document.activeElement`: tag, id, visible focus and its accessibility role and name. */
+async function focusInfo() {
+  const dom = await call(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return { tag: el ? 'body' : null };
+    const cs = getComputedStyle(el);
+    const ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none';
+    const r = el.getBoundingClientRect();
+    return {
+      tag: el.tagName.toLowerCase(),
+      id: el.id || null,
+      text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
+      focusVisible: el.matches(':focus-visible'),
+      ring,
+      outline: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} offset ${cs.outlineOffset}`,
+      rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)],
+      inDialog: Boolean(el.closest('dialog[open]')),
+    };
+  });
+  const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.activeElement' });
+  if (result.objectId) {
+    const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+    const node = nodes.find((n) => !n.ignored) ?? nodes[0];
+    dom.role = node?.role?.value ?? null;
+    dom.name = node?.name?.value ?? null;
+  }
+  return dom;
+}
+
+/** The accessibility tree, with a lookup by role and name and the descendants of a node. */
+async function axTree() {
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree', {});
+  const byId = new Map(nodes.map((n) => [n.nodeId, n]));
+  const find = (role, name) => nodes.filter((n) => !n.ignored && n.role?.value === role && (name === undefined || n.name?.value === name));
+  const descendants = (node) => {
+    const out = [];
+    const stack = [...(node.childIds ?? [])];
+    while (stack.length) {
+      const child = byId.get(stack.pop());
+      if (!child) continue;
+      out.push(child);
+      stack.push(...(child.childIds ?? []));
+    }
+    return out;
+  };
+  return { nodes, find, descendants };
+}
+
+// ------------------------------------------------------------------ page probes
+
+/** Installed before every document: live-region mutations from mount and the theme at the first frame. */
+const INIT_SCRIPT = `(() => {
+  if (window.__zzLive) return;
+  const live = (window.__zzLive = { regions: [], log: [], nodes: [] });
+  const ids = new WeakMap();
+  let next = 0;
+  const idOf = (n) => { if (!ids.has(n)) ids.set(n, ++next); return ids.get(n); };
+  const regionOf = (n) => { const el = n.nodeType === 1 ? n : n.parentElement; return el ? el.closest('[aria-live]') : null; };
+  const scan = (root) => {
+    if (root.nodeType !== 1) return;
+    const found = root.matches('[aria-live]') ? [root] : [];
+    found.push(...root.querySelectorAll('[aria-live]'));
+    for (const r of found) {
+      if (live.nodes.includes(r)) continue;
+      live.nodes.push(r);
+      live.regions.push({ id: idOf(r), at: Math.round(performance.now()), live: r.getAttribute('aria-live'), atomic: r.getAttribute('aria-atomic'), inMain: Boolean(r.closest('main')), text: r.textContent });
+    }
+  };
+  new MutationObserver((records) => {
+    for (const m of records) {
+      if (m.type === 'childList') for (const n of m.addedNodes) scan(n);
+      const region = regionOf(m.target);
+      if (!region || !live.nodes.includes(region)) continue;
+      live.log.push({ t: Math.round(performance.now()), region: idOf(region), type: m.type, added: [...m.addedNodes].map((n) => ({ node: idOf(n), text: n.textContent })), removed: m.removedNodes.length, text: region.textContent });
+    }
+  }).observe(document, { childList: true, subtree: true, characterData: true });
+  window.__zzLiveId = (el) => idOf(el);
+  requestAnimationFrame(() => { window.__zzFirstPaintTheme = document.documentElement && document.documentElement.dataset.theme; });
+})();`;
+
+/** Step 8 measures of the current page (run after the fonts loaded). */
+function measurePage(opts) {
+  const visible = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== 'hidden' && cs.display !== 'none' && !el.closest('[hidden], .sr-only');
+  };
+  const rect = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: +r.left.toFixed(1), top: +r.top.toFixed(1), right: +r.right.toFixed(1), bottom: +r.bottom.toFixed(1), width: +r.width.toFixed(1), height: +r.height.toFixed(1) };
+  };
+  const label = (el) => (el.getAttribute('aria-label') || el.textContent.trim().replace(/\s+/g, ' ')).slice(0, 50);
+  const out = { theme: document.documentElement.dataset.theme, firstPaintTheme: window.__zzFirstPaintTheme ?? null, scrollY };
+  const root = document.documentElement;
+  out.overflowX = { scrollWidth: root.scrollWidth, clientWidth: root.clientWidth };
+
+  // Labels cut by a clipping ancestor (scrollers excluded: their content is reachable) or by an ellipsis.
+  const cut = [];
+  for (const el of document.querySelectorAll('button, a, label, [role="tab"], [role="radio"], h1, h2, h3, th, td, dt, dd, p, span')) {
+    const ownText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!ownText || !visible(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1) {
+      cut.push({ text: label(el), why: 'ellipsis', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+      continue;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const tr = range.getBoundingClientRect();
+    if (tr.width === 0) continue;
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const acs = getComputedStyle(a);
+      if (acs.overflowX === 'visible' && acs.overflowY === 'visible') continue;
+      const scroller = ['auto', 'scroll'].includes(acs.overflowX) || ['auto', 'scroll'].includes(acs.overflowY);
+      if (scroller) break;
+      const ar = a.getBoundingClientRect();
+      if (tr.left < ar.left - 1 || tr.right > ar.right + 1 || tr.top < ar.top - 1 || tr.bottom > ar.bottom + 1) {
+        cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
+      }
+      break;
+    }
+  }
+  // Labels that clip themselves, and placeholders wider than their field.
+  for (const el of document.querySelectorAll('button, a, label, [role="tab"], [role="radio"], th, h1, h2, h3')) {
+    if (!visible(el) || !el.textContent.trim()) continue;
+    const cs = getComputedStyle(el);
+    if (cs.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
+      cut.push({ text: label(el), why: 'self-clipped', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
+    }
+  }
+  const ctx = document.createElement('canvas').getContext('2d');
+  for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+    if (!visible(el) || el.value) continue;
+    const cs = getComputedStyle(el);
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const need = ctx.measureText(el.placeholder).width;
+    const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    if (el.tagName === 'INPUT' && need > room + 1) cut.push({ text: el.placeholder, why: 'placeholder', need: Math.round(need), room: Math.round(room) });
+  }
+  out.cutLabels = cut;
+
+  // Rail: the visible aside.
+  const rail = [...document.querySelectorAll('aside')].find(visible);
+  if (rail) {
+    const controls = [...rail.querySelectorAll('a, button')].filter(visible).map((el) => ({ label: label(el), ...rect(el) }));
+    const overlaps = [];
+    for (let i = 0; i < controls.length; i++) {
+      for (let j = i + 1; j < controls.length; j++) {
+        const a = controls[i];
+        const b = controls[j];
+        if (!(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)) overlaps.push([a.label, b.label]);
+      }
+    }
+    out.rail = { scrollHeight: rail.scrollHeight, clientHeight: rail.clientHeight, controls, overlaps };
+  }
+
+  // Workspace: the live region sits in the board column; the panel or the mobile actions follow it.
+  const liveNodes = document.querySelectorAll('main [aria-live="polite"][aria-atomic="true"]');
+  out.liveRegions = liveNodes.length;
+  if (opts.workspace && liveNodes.length) {
+    const column = liveNodes[0].parentElement;
+    const host = column.parentElement;
+    const board = document.querySelector(`main [aria-label="${opts.boardLabel}"]`);
+    const ws = { desktop: getComputedStyle(host).display === 'grid', column: rect(column), board: board && rect(board) };
+    const scrollAncestor = (el) => {
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a).overflowY;
+        if (o === 'auto' || o === 'scroll') return a;
+      }
+      return null;
+    };
+    if (ws.desktop) {
+      const panel = column.nextElementSibling;
+      ws.panel = rect(panel);
+      ws.gap = +(panel.getBoundingClientRect().left - column.getBoundingClientRect().right).toFixed(1);
+      const last = panel.lastElementChild;
+      const actions = last && !last.matches('[role="tabpanel"]') && last.querySelector('button, a') && !last.querySelector('[role="tab"]') ? last : null;
+      ws.actions = actions && { ...rect(actions), inScroller: Boolean(scrollAncestor(actions)), inTabpanel: Boolean(actions.closest('[role="tabpanel"]')), inPanel: panel.contains(actions) };
+    } else {
+      const row = column.nextElementSibling;
+      const actions = row && row.querySelector('button, a') && !row.querySelector('h2') ? row : null;
+      ws.actions = actions && { ...rect(actions), inScroller: Boolean(scrollAncestor(actions)), inTabpanel: Boolean(actions.closest('[role="tabpanel"]')) };
+    }
+    const meter = document.querySelector('main [role="meter"]');
+    if (meter) ws.evalBar = rect(meter);
+    out.workspace = ws;
+  }
+
+  // Coordinates: the colour of the opposite square.
+  const boardHost = document.querySelector(`main [aria-label="${opts.boardLabel}"]`);
+  if (boardHost) {
+    const probe = (value) => {
+      const d = document.createElement('div');
+      d.style.color = value;
+      boardHost.appendChild(d);
+      const c = getComputedStyle(d).color;
+      d.remove();
+      return c;
+    };
+    const light = probe('var(--zz-board-light)');
+    const dark = probe('var(--zz-board-dark)');
+    const marks = [];
+    for (const sq of boardHost.querySelectorAll('[data-square]')) {
+      const name = sq.dataset.square;
+      const file = name.charCodeAt(0) - 97;
+      const rank = Number(name[1]) - 1;
+      const isDark = (file + rank) % 2 === 0;
+      for (const el of sq.querySelectorAll('*')) {
+        const t = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('');
+        if (!/^[a-h1-8]$/.test(t)) continue;
+        const color = getComputedStyle(el).color;
+        marks.push({ square: name, mark: t, color, expected: isDark ? light : dark });
+      }
+    }
+    out.coordinates = { light, dark, count: marks.length, wrong: marks.filter((m) => m.color !== m.expected) };
+  }
+  return out;
+}
+
+/** The live regions, their log and the current state, as recorded by INIT_SCRIPT. */
+async function liveState() {
+  return call(() => {
+    const live = window.__zzLive;
+    const current = [...document.querySelectorAll('main [aria-live="polite"][aria-atomic="true"]')];
+    return {
+      regions: live.regions,
+      log: live.log,
+      connectedIds: live.nodes.filter((n) => n.isConnected && n.closest('main')).map((n) => window.__zzLiveId(n)),
+      currentIds: current.map((n) => window.__zzLiveId(n)),
+      text: current[0]?.textContent ?? null,
+    };
+  });
+}
+
+/**
+ * One persistent, polite and atomic live region in `main`: one node per workspace mounted since the
+ * page loaded (Play mounts the setup workspace, then the match), the current one being the last.
+ */
+function checkSingleLive(entry, state, workspaces = 1) {
+  const created = state.regions.filter((r) => r.inMain && r.live === 'polite' && r.atomic === 'true');
+  const current = created.at(-1);
+  check(entry, 'one live region in main', 1, state.currentIds.length, state.currentIds.length === 1);
+  check(
+    entry,
+    'live region persistent since its workspace mounted',
+    `${workspaces} created, the current one last`,
+    { created: created.map((r) => r.id), current: state.currentIds },
+    created.length === workspaces && state.currentIds[0] === current?.id,
+  );
+  entry.data.liveRegions = state.regions;
+}
+
+const liveTexts = (state) => state.log.map((l) => l.text);
+/** Distinct nodes added to the region, in order, with their text. */
+const liveNodesAdded = (state) => state.log.flatMap((l) => l.added);
+
+// ------------------------------------------------------------------ scenes
+
+const tacticsLiveHas = (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text);
+
+const SCENES = {
+  today: {
+    path: () => '/',
+    ready: () => waitFor('today content', () => document.querySelector('main h1') && document.body.textContent.includes('Alice')),
+  },
+  openings: {
+    path: () => '/openings',
+    ready: () => waitFor('openings catalogue', () => document.querySelectorAll('main a[href^="/openings/"]').length > 3),
+  },
+  tactics: {
+    path: () => '/tactics',
+    ready: async (t) => {
+      await waitFor('tactics setup move (Qxg5)', tacticsLiveHas, 'Qxg5');
+      await waitFor('interactive board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board);
+    },
+  },
+  setup: {
+    path: () => '/play',
+    ready: (t) => waitFor('Start game', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.start),
+  },
+  play: {
+    path: () => '/play',
+    ready: async (t) => {
+      await SCENES.setup.ready(t);
+      await clickAt('colour White', byText, ['[role="radio"]', t.white, 'main']);
+      await clickAt('Start game', byText, ['button', t.start, 'main']);
+      await waitFor('interactive play board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board);
+    },
+  },
+  analysis: {
+    path: () => '/analysis?pgn=1.%20e4%20e5',
+    ready: () => waitFor('engine depth', () => document.querySelector('[data-testid="engine-depth"]')),
+  },
+  review: {
+    path: () => `/review/game/${ALICE.id}?ply=6`,
+    ready: () => waitFor('move class', () => document.querySelector('[data-testid="move-class"]')?.getClientRects().length > 0),
+  },
+};
+
+async function openScene(name, theme, locale, size, omit) {
+  await viewport(size);
+  await restore(theme, locale, omit);
+  await navigate(SCENES[name].path());
+  await fontsReady();
+  await SCENES[name].ready(TEXT[locale]);
+  await fontsReady();
+  await settle();
+}
+
+/** The theme applied from the first frame, and again after a reload with the stored choice untouched. */
+async function checkTheme(entry, theme) {
+  const first = await call(() => ({ theme: document.documentElement.dataset.theme, firstPaint: window.__zzFirstPaintTheme ?? null }));
+  check(entry, 'theme applied', theme, first.theme, first.theme === theme);
+  check(entry, 'theme at first paint', theme, first.firstPaint, first.firstPaint === theme);
+  await reload();
+  await fontsReady();
+  const after = await call(() => ({
+    theme: document.documentElement.dataset.theme,
+    firstPaint: window.__zzFirstPaintTheme ?? null,
+    stored: localStorage.getItem('zugzwang:settings:theme'),
+  }));
+  check(entry, 'theme after reload', theme, after.theme, after.theme === theme && after.firstPaint === theme);
+  check(entry, 'theme choice persisted', JSON.stringify(theme), after.stored, after.stored === JSON.stringify(theme));
+}
+
+function checkLayout(entry, m, scene, [width]) {
+  entry.data.measures = m;
+  check(entry, 'no horizontal overflow', `scrollWidth <= ${m.overflowX.clientWidth}`, m.overflowX.scrollWidth, m.overflowX.scrollWidth <= m.overflowX.clientWidth);
+  check(entry, 'labels whole', [], m.cutLabels, m.cutLabels.length === 0);
+  if (width >= 1024) {
+    check(entry, 'rail present', 'aside visible', Boolean(m.rail), Boolean(m.rail));
+    if (m.rail) {
+      check(entry, 'rail does not scroll', `scrollHeight <= ${m.rail.clientHeight}`, m.rail.scrollHeight, m.rail.scrollHeight <= m.rail.clientHeight);
+      check(entry, 'rail controls do not overlap', [], m.rail.overlaps, m.rail.overlaps.length === 0);
+    }
+  }
+  if (m.coordinates) {
+    check(entry, 'coordinates in the opposite square colour', 'all', m.coordinates.wrong, m.coordinates.count > 0 && m.coordinates.wrong.length === 0);
+  }
+  if (WORKSPACES.has(scene)) {
+    const ws = m.workspace;
+    check(entry, 'workspace measured', 'workspace', Boolean(ws), Boolean(ws));
+    if (!ws) return;
+    if (width >= 1024) {
+      check(entry, 'desktop grid', true, ws.desktop, ws.desktop);
+      check(entry, 'panel 24px from the board column', 24, ws.gap, Math.abs(ws.gap - 24) <= 0.5);
+    }
+    if (WITH_ACTIONS.has(scene)) check(entry, 'actions present', 'actions row', Boolean(ws.actions), Boolean(ws.actions));
+    if (ws.actions) {
+      check(entry, 'actions outside the scrolling body', 'not in a scroller or tab panel', ws.actions, !ws.actions.inScroller && !ws.actions.inTabpanel);
+    }
+    if (scene === 'analysis') {
+      check(entry, 'evaluation bar left of the board', 'bar.right <= board.left', { bar: ws.evalBar, board: ws.board }, ws.evalBar && ws.board && ws.evalBar.right <= ws.board.left + 0.5);
+    }
+  }
+}
+
+async function captureMatrix() {
+  for (const theme of THEMES) {
+    for (const scene of Object.keys(SCENES)) {
+      for (const size of SIZES) {
+        const file = `${theme}-${scene}-${size[0]}.png`;
+        const entry = newEntry(report.captures, { step: 8, scene, theme, locale: 'pt-BR', size: size.join('x'), file });
+        try {
+          await openScene(scene, theme, 'pt-BR', size);
+          // Pressing a control may have scrolled the page; every capture starts at the top.
+          entry.data.scrollYBeforeCapture = await call(() => scrollY);
+          await call(() => window.scrollTo(0, 0));
+          await settle(100);
+          await screenshot(file);
+          entry.data.file = join(outDir, file);
+          const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
+          checkLayout(entry, m, scene, size);
+          await checkTheme(entry, theme);
+        } catch (error) {
+          check(entry, 'scene captured', file, String(error.message ?? error), false);
+        }
+        console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+      }
+    }
+    await captureWrong(theme);
+  }
+}
+
+/** The arrow drawn on the board, as squares under its two ends. */
+function arrowSquares() {
+  const host = document.querySelector('main [role="group"], main [role="img"]');
+  // react-chessboard draws each arrow as `<path d="Mx,y Lx,y">` with an arrowhead marker.
+  const path = [...(host?.querySelectorAll('svg path[marker-end]') ?? [])].at(-1);
+  const ends = path?.getAttribute('d').match(/M\s*([\d.]+)[ ,]([\d.]+)\s*L\s*([\d.]+)[ ,]([\d.]+)/);
+  if (!ends) return null;
+  const owner = path.ownerSVGElement;
+  const svg = owner.getBoundingClientRect();
+  const vb = owner.viewBox.baseVal;
+  const sx = vb && vb.width ? svg.width / vb.width : 1;
+  const sy = vb && vb.height ? svg.height / vb.height : 1;
+  const at = (x, y) => {
+    const px = svg.left + x * sx;
+    const py = svg.top + y * sy;
+    return [...host.querySelectorAll('[data-square]')].find((s) => {
+      const r = s.getBoundingClientRect();
+      return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+    })?.dataset.square;
+  };
+  const [x1, y1, x2, y2] = ends.slice(1).map(Number);
+  return { from: at(x1, y1), to: at(x2, y2), stroke: path.getAttribute('stroke') };
+}
+
+/** Wrong move a2–a3 at 390×844: verdict, board and turn visible together without scrolling, then f3–f7 accepted. */
+async function wrongFlow(entry, theme, file) {
+  const t = TEXT['pt-BR'];
+  await openScene('tactics', theme, 'pt-BR', MOBILE);
+  await clickSquare('a2', { scroll: false });
+  await clickSquare('a3', { scroll: false });
+  await waitFor('wrong verdict with a3', (wrong) => {
+    const fb = document.querySelector('[data-testid="puzzle-feedback"]');
+    return fb && fb.textContent.includes('a3') && fb.textContent.includes(wrong);
+  }, t.wrong);
+  if (file) await screenshot(file);
+  const geo = await call(() => {
+    const header = document.querySelector('header');
+    const nav = [...document.querySelectorAll('nav')].find((n) => getComputedStyle(n).position === 'fixed' && n.getBoundingClientRect().height > 0);
+    const board = document.querySelector('main [role="group"], main [role="img"]');
+    const fb = document.querySelector('[data-testid="puzzle-feedback"]');
+    const title = fb.querySelector('p, h2, h3, strong') ?? fb;
+    const range = document.createRange();
+    range.selectNodeContents(title);
+    const first = range.getClientRects()[0];
+    return {
+      scrollY,
+      headerBottom: header.getBoundingClientRect().bottom,
+      boardTop: board.getBoundingClientRect().top,
+      verdictFirstLineBottom: first?.bottom ?? null,
+      verdictText: fb.textContent.trim().replace(/\s+/g, ' '),
+      bottomNavTop: nav?.getBoundingClientRect().top ?? null,
+    };
+  });
+  entry.data.wrong = geo;
+  check(entry, 'no scroll before the capture', 0, geo.scrollY, geo.scrollY === 0);
+  check(entry, 'board below the mobile header', `>= ${geo.headerBottom}`, geo.boardTop, geo.boardTop >= geo.headerBottom);
+  check(entry, 'first verdict line above the bottom tabs', `<= ${geo.bottomNavTop}`, geo.verdictFirstLineBottom, geo.verdictFirstLineBottom !== null && geo.bottomNavTop !== null && geo.verdictFirstLineBottom <= geo.bottomNavTop);
+  const arrow = await call(arrowSquares);
+  check(entry, 'arrow marks a2–a3', 'a2→a3', arrow, arrow?.from === 'a2' && arrow?.to === 'a3');
+  await clickSquare('f3', { scroll: false });
+  await clickSquare('f7', { scroll: false });
+  const accepted = await waitFor('f3–f7 accepted and Kd8', tacticsLiveHas, 'Kd8').catch((e) => String(e.message));
+  check(entry, 'f3–f7 accepted without an intermediate button', 'live text with Kd8', accepted === true ? 'Kd8' : accepted, accepted === true);
+}
+
+async function captureWrong(theme) {
+  const file = `${theme}-wrong-390.png`;
+  const entry = newEntry(report.captures, { step: 8, scene: 'wrong', theme, locale: 'pt-BR', size: '390x844', file });
+  try {
+    await wrongFlow(entry, theme, file);
+    entry.data.file = join(outDir, file);
+  } catch (error) {
+    check(entry, 'scene captured', file, String(error.message ?? error), false);
+  }
+  const reduced = newEntry(report.captures, { step: 8, scene: 'wrong (reduced motion)', theme, locale: 'pt-BR', size: '390x844' });
+  try {
+    await reducedMotion(true);
+    await wrongFlow(reduced, theme, null);
+  } catch (error) {
+    check(reduced, 'reduced-motion run', 'completes', String(error.message ?? error), false);
+  } finally {
+    await reducedMotion(false);
+  }
+  console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length + reduced.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+// ------------------------------------------------------------------ Step 9: keyboard and names
+
+async function keyboardShell(locale) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.keyboard, { step: 9, part: 'shell', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('today', 'light', locale, DESKTOP);
+  const skip = await press('Tab');
+  entry.data.skip = [skip];
+  check(entry, 'first Tab reaches the skip link', t.skip, skip.name, skip.tag === 'a' && skip.name === t.skip);
+  const main = await press('Enter');
+  entry.data.skip.push(main);
+  check(entry, 'Enter focuses #main-content', 'main#main-content', `${main.tag}#${main.id}`, main.tag === 'main' && main.id === 'main-content');
+  check(entry, '#main-content has no outline', 'none', main.outline, !main.ring);
+
+  await reload();
+  await fontsReady();
+  await settle();
+  const expected = [t.skip, t.home, ...t.nav, t.sound, t.theme('light'), 'Português', 'English', t.data];
+  const forward = [];
+  for (let i = 0; i < expected.length; i++) forward.push(await press('Tab'));
+  const backward = [];
+  for (let i = 0; i < expected.length - 1; i++) backward.push(await press('Tab', { shift: true }));
+  entry.data.forward = forward;
+  entry.data.backward = backward;
+  check(entry, 'Tab order: skip, logo, six links, sound, theme, PT, EN, data', expected, forward.map((f) => f.name), JSON.stringify(forward.map((f) => f.name)) === JSON.stringify(expected));
+  const reversed = expected.slice(0, -1).reverse();
+  check(entry, 'Shift+Tab walks back to the skip link', reversed, backward.map((f) => f.name), JSON.stringify(backward.map((f) => f.name)) === JSON.stringify(reversed));
+  const rail = forward.slice(1);
+  check(entry, 'visible focus on every rail stop', 'focus-visible with a ring', rail.filter((f) => !(f.focusVisible && f.ring)).map((f) => f.name), rail.every((f) => f.focusVisible && f.ring));
+
+  // Sound: Enter flips aria-pressed, the name stays.
+  const read = () => {
+    const b = [...document.querySelectorAll('aside button')].find((x) => x.getAttribute('aria-pressed') !== null && !x.lang);
+    return b && { pressed: b.getAttribute('aria-pressed'), label: b.getAttribute('aria-label') };
+  };
+  await call(() => [...document.querySelectorAll('aside button')].find((x) => x.getAttribute('aria-pressed') !== null && !x.lang).focus());
+  const before = await call(read);
+  const afterKey = await press('Enter');
+  const after = await call(read);
+  entry.data.sound = { before, after, focus: afterKey };
+  check(entry, 'Enter toggles sound aria-pressed', before && String(before.pressed !== 'true'), after?.pressed, before && after && after.pressed !== before.pressed);
+  check(entry, 'sound name unchanged', t.sound, afterKey.name, afterKey.name === t.sound && after?.label === before?.label);
+  await press('Enter');
+
+  // Mobile: the More sheet keeps the order Analysis, sound, theme, language, data.
+  const sheet = newEntry(report.keyboard, { step: 9, part: 'more sheet', locale, theme: 'light', size: MOBILE.join('x') });
+  await openScene('today', 'light', locale, MOBILE);
+  await call((more) => [...document.querySelectorAll('header button')].find((b) => b.getAttribute('aria-label') === more).focus(), t.more);
+  await press('Enter');
+  await waitFor('More sheet open', () => document.querySelector('dialog[open]'));
+  await settle();
+  const stops = [await focusInfo()];
+  for (let i = 0; i < 8; i++) stops.push(await press('Tab'));
+  sheet.data.stops = stops;
+  const names = stops.map((s) => s.name);
+  const index = (pred) => names.findIndex(pred);
+  const order = [
+    index((n) => n === t.nav[4]),
+    index((n) => n === t.sound),
+    index((n) => n === TEXT[locale].theme('light').split(': ')[1]),
+    index((n) => n === 'Português'),
+    index((n) => n === 'English'),
+    index((n) => n === t.data),
+  ];
+  check(sheet, 'More sheet order: Analysis, sound, theme, PT, EN, data', 'increasing indices', { names, order }, order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1])));
+  check(sheet, 'focus stays in the sheet', 'all in dialog', stops.filter((s) => !s.inDialog).map((s) => s.name), stops.every((s) => s.inDialog));
+}
+
+async function keyboardAnalysis(locale) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.keyboard, { step: 9, part: 'analysis tabs', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('analysis', 'light', locale, DESKTOP);
+  const position = () => [...document.querySelectorAll('main [data-square]')].map((s) => s.dataset.square + (s.querySelector('[data-piece]')?.dataset.piece ?? '')).join(',');
+  const fen0 = await call(position);
+  const narrowed = await call(() => {
+    const list = document.querySelector('main [role="tablist"]');
+    list.style.width = '160px';
+    list.style.maxWidth = '160px';
+    list.style.flex = 'none';
+    return { scrollWidth: list.scrollWidth, clientWidth: list.clientWidth };
+  });
+  check(entry, 'narrowed tab list overflows', 'scrollWidth > clientWidth', narrowed, narrowed.scrollWidth > narrowed.clientWidth);
+  await call(() => document.querySelector('main [role="tab"][aria-selected="true"]').focus());
+  const tabState = () => {
+    const list = document.querySelector('main [role="tablist"]');
+    const tab = document.activeElement;
+    const l = list.getBoundingClientRect();
+    const r = tab.getBoundingClientRect();
+    return { tab: tab.textContent.trim(), selected: tab.getAttribute('aria-selected'), inside: r.left >= l.left - 0.5 && r.right <= l.right + 0.5, tabRect: [r.left, r.right].map(Math.round), listRect: [l.left, l.right].map(Math.round) };
+  };
+  const steps = [];
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft', 'End', 'Home']) {
+    const focus = await press(key);
+    await settle(250);
+    steps.push({ key, focus: focus.name, ...(await call(tabState)), fenSame: (await call(position)) === fen0 });
+  }
+  entry.data.tabs = steps;
+  const tabNames = await call(() => [...document.querySelectorAll('main [role="tab"]')].map((x) => x.textContent.trim()));
+  const wrap = [tabNames[1], tabNames[2], tabNames[0], tabNames[2], tabNames[2], tabNames[0]];
+  check(entry, 'arrows wrap around, End and Home reach the ends', wrap, steps.map((s) => s.tab), JSON.stringify(steps.map((s) => s.tab)) === JSON.stringify(wrap));
+  check(entry, 'active tab selected and whole inside the list', 'all', steps.filter((s) => s.selected !== 'true' || !s.inside), steps.every((s) => s.selected === 'true' && s.inside));
+  check(entry, 'position unchanged by tab keys', fen0.length, steps.filter((s) => !s.fenSame).map((s) => s.key), steps.every((s) => s.fenSame));
+  const panel = await press('Tab');
+  const back = await press('Tab', { shift: true });
+  entry.data.panel = { panel, back };
+  check(entry, 'Tab enters the panel', 'tabpanel', panel.role, panel.role === 'tabpanel');
+  check(entry, 'Shift+Tab returns to the tab', 'tab', back.role, back.role === 'tab' && back.name === steps.at(-1).focus);
+  await call(() => {
+    const list = document.querySelector('main [role="tablist"]');
+    list.style.width = list.style.maxWidth = list.style.flex = '';
+  });
+  const ax = await axTree();
+  const names = t.analysisNav.map((name) => ({ name, found: ax.find('button', name).length }));
+  entry.data.names = names;
+  check(entry, 'navigation buttons named', t.analysisNav, names.filter((n) => !n.found).map((n) => n.name), names.every((n) => n.found));
+  const meter = ax.find('meter', t.evaluation);
+  check(entry, `meter named ${t.evaluation}`, t.evaluation, meter.map((m) => m.name?.value), meter.length === 1);
+}
+
+async function keyboardPlay(locale, liveEntry) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.keyboard, { step: 9, part: 'play dialog', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('play', 'light', locale, DESKTOP);
+  await clickSquare('e2');
+  await clickSquare('e4');
+  const game = await waitFor('bot reply', () => {
+    const g = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
+    return g && g.moves.length >= 2 && g;
+  });
+  await settle(500);
+
+  // Step 10: the live line against the real reply.
+  const chess = new Chess();
+  let last;
+  for (const uci of game.moves) last = chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  const expected = `${t.botPlayed(last.san)} ${t.yourTurn}${chess.inCheck() ? t.check : ''}`;
+  const state = await liveState();
+  liveEntry.data.play = { moves: game.moves, botSan: last.san, texts: liveTexts(state) };
+  checkSingleLive(liveEntry, state, 2);
+  check(liveEntry, 'play announces the real bot reply and the turn', expected, state.text, state.text === expected);
+
+  // New game dialog from the keyboard.
+  await call((label) => {
+    const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === label && x.getClientRects().length);
+    b.dataset.zzTrigger = '1';
+    b.focus();
+  }, t.newGame);
+  await press('Enter');
+  await waitFor('confirm dialog', () => document.querySelector('dialog[open]'));
+  await settle(200);
+  const initial = await focusInfo();
+  const loop = [];
+  for (let i = 0; i < 4; i++) loop.push(await press('Tab'));
+  for (let i = 0; i < 4; i++) loop.push(await press('Tab', { shift: true }));
+  const escape = await press('Escape');
+  await settle(200);
+  const restored = await call(() => ({ trigger: document.activeElement?.dataset.zzTrigger === '1', open: Boolean(document.querySelector('dialog[open]')) }));
+  entry.data = { initial, loop, escape, restored };
+  check(entry, 'dialog focuses Cancel first', t.cancel, initial.name, initial.name === t.cancel && initial.inDialog);
+  check(entry, 'Tab and Shift+Tab stay in the dialog', 'all in dialog', loop.map((s) => `${s.key}:${s.name}:${s.inDialog}`), loop.every((s) => s.inDialog));
+  check(entry, 'Escape closes and returns focus to the trigger', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
+}
+
+async function boardTraversal(locale) {
+  const t = TEXT[locale];
+  const visits = [
+    ['setup', []],
+    ['review', []],
+    ['tactics (before the level)', ['zugzwang:tactics:stats']],
+  ];
+  for (const [name, omit] of visits) {
+    const entry = newEntry(report.keyboard, { step: 9, part: `board traversal: ${name}`, locale, theme: 'light', size: DESKTOP.join('x') });
+    const scene = name.startsWith('tactics') ? 'tactics' : name;
+    await viewport(DESKTOP);
+    await restore('light', locale, omit);
+    await navigate(SCENES[scene].path());
+    await fontsReady();
+    if (scene === 'tactics') await waitFor('level choice', (label) => document.querySelector(`main [role="img"][aria-label="${label}"]`), t.board);
+    else await SCENES[scene].ready(t);
+    await settle();
+    const position = (label) => {
+      const host = document.querySelector(`main [aria-label="${label}"]`);
+      const el = document.activeElement;
+      if (!host || !el || el === document.body) return 'none';
+      if (host.contains(el)) return 'inside';
+      return host.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? 'after' : 'before';
+    };
+    await call(() => document.activeElement?.blur());
+    const forward = [];
+    for (let i = 0; i < 80; i++) {
+      const f = await press('Tab');
+      const where = await call(position, t.board);
+      forward.push({ name: f.name, where });
+      if (where === 'after') break;
+    }
+    const backward = [];
+    for (let i = 0; i < 80; i++) {
+      const f = await press('Tab', { shift: true });
+      const where = await call(position, t.board);
+      backward.push({ name: f.name, where });
+      if (where === 'before') break;
+    }
+    entry.data = { forward: forward.slice(-4), backward: backward.slice(-4), forwardStops: forward.length, backwardStops: backward.length };
+    check(entry, 'Tab passes the board', 'reaches an element after it', forward.at(-1)?.where, forward.at(-1)?.where === 'after');
+    check(entry, 'Shift+Tab passes the board', 'reaches an element before it', backward.at(-1)?.where, backward.at(-1)?.where === 'before');
+    const inside = [...forward, ...backward].filter((s) => s.where === 'inside');
+    check(entry, 'zero stops inside the board', 0, inside.length, inside.length === 0);
+    const ax = await axTree();
+    const images = ax.find('image', t.board);
+    const exposed = images.flatMap((img) => ax.descendants(img)).filter((n) => !n.ignored && (['button', 'link', 'gridcell', 'checkbox', 'textbox', 'menuitem'].includes(n.role?.value) || n.properties?.some((p) => p.name === 'focusable' && p.value.value)));
+    entry.data.ax = { images: images.length, exposed: exposed.map((n) => `${n.role?.value}:${n.name?.value}`) };
+    check(entry, `board is an image named ${t.board}`, 1, images.length, images.length === 1);
+    check(entry, 'no interactive descendant exposed', [], entry.data.ax.exposed, exposed.length === 0);
+  }
+}
+
+// ------------------------------------------------------------------ Step 10: live region
+
+async function liveTactics(locale) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.live, { step: 10, part: 'tactics', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('tactics', 'light', locale, DESKTOP);
+  for (let round = 1; round <= 2; round++) {
+    await clickSquare('a2');
+    await clickSquare('a3');
+    await waitFor(`wrong verdict ${round}`, (n) => window.__zzLive.log.flatMap((l) => l.added).filter((a) => a.text.includes('a3')).length >= n, round);
+  }
+  await clickSquare('f3');
+  await clickSquare('f7');
+  await waitFor('Kd8', tacticsLiveHas, 'Kd8');
+  const state = await liveState();
+  entry.data.texts = liveTexts(state);
+  entry.data.added = liveNodesAdded(state);
+  checkSingleLive(entry, state);
+  const texts = [state.regions.find((r) => r.inMain && r.live === 'polite')?.text, ...liveTexts(state)];
+  check(entry, 'announces the setup move Qxg5', 'Qxg5', texts.find((x) => x?.includes('Qxg5')) ?? texts, texts.some((x) => x?.includes('Qxg5')));
+  const wrongText = `a3 ${t.wrong} ${t.tacticsTurn}`;
+  const wrongNodes = liveNodesAdded(state).filter((a) => a.text === wrongText);
+  check(entry, 'two distinct nodes for the repeated a2–a3', `2 × "${wrongText}"`, wrongNodes, wrongNodes.length === 2 && wrongNodes[0].node !== wrongNodes[1].node);
+  const kd8 = texts.find((x) => x?.includes('Kd8'));
+  check(entry, 'announces Kd8 after f3–f7', `…Kd8. ${t.findNext}`, kd8, Boolean(kd8) && kd8.includes(t.findNext));
+}
+
+async function liveAnalysis(locale) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.live, { step: 10, part: 'analysis', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('analysis', 'light', locale, DESKTOP);
+  await waitFor('move class', () => document.querySelector('[data-testid="move-class"]'));
+  // Wait for a class that holds for two seconds.
+  let pill = await call(() => document.querySelector('[data-testid="move-class"]').textContent.trim());
+  for (let stable = Date.now(); Date.now() - stable < 2000; ) {
+    await sleep(250);
+    const now = await call(() => document.querySelector('[data-testid="move-class"]').textContent.trim());
+    if (now !== pill) {
+      pill = now;
+      stable = Date.now();
+    }
+  }
+  let state = await liveState();
+  checkSingleLive(entry, state);
+  const expected = `${pill}. ${t.whiteTurn}`;
+  check(entry, 'announces e5, its class and White to move', expected, state.text, state.text === expected);
+  const before = state.log.length;
+  const depth0 = await call(() => document.querySelector('[data-testid="engine-depth"]').textContent);
+  const tabs = await call(() => [...document.querySelectorAll('main [role="tab"]')].map((x) => x.textContent.trim()));
+  for (const tab of [tabs[1], tabs[2], tabs[0]]) await clickAt(`tab ${tab}`, byText, ['[role="tab"]', tab, 'main']);
+  const depth1 = await waitFor('deeper search', (d0) => {
+    const d = document.querySelector('[data-testid="engine-depth"]').textContent;
+    return d !== d0 && d;
+  }, depth0).catch(() => null);
+  const pillAfter = await call(() => document.querySelector('[data-testid="move-class"]').textContent.trim());
+  state = await liveState();
+  entry.data = { pill, pillAfter, depth0, depth1, texts: liveTexts(state), mutationsAfter: state.log.slice(before) };
+  check(entry, 'depth advanced during the check', 'a deeper depth', depth1, depth1 !== null);
+  if (pillAfter === pill) {
+    check(entry, 'tab changes and depth add no live mutation', 0, state.log.length - before, state.log.length === before);
+  } else {
+    check(entry, 'class stable during the check', pill, pillAfter, false);
+  }
+}
+
+// ------------------------------------------------------------------ main
+
+async function main() {
+  const profile = mkdtempSync(join(tmpdir(), 'zz-capture-chrome-'));
+  const chrome = spawn(
+    chromeBinary(),
+    [
+      '--headless=new',
+      '--remote-debugging-address=127.0.0.1',
+      '--remote-debugging-port=0',
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-component-update',
+      '--disable-sync',
+      '--hide-scrollbars',
+      '--mute-audio',
+      '--force-color-profile=srgb',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-background-timer-throttling',
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  let ws;
+  const abort = () => {
+    chrome.kill('SIGTERM');
+    rmSync(profile, { recursive: true, force: true });
+    process.exit(130);
+  };
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(signal, abort);
+  try {
+    const [port] = (await waitForFile(join(profile, 'DevToolsActivePort'), TIMEOUT)).split('\n');
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    report.chrome = version.Browser;
+    // A page of our own, rather than the start page Chrome may still be replacing.
+    const page = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+    ws = new WebSocket(page.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('DevTools WebSocket did not open')), TIMEOUT);
+      ws.addEventListener('open', () => { clearTimeout(timer); resolve(); }, { once: true });
+      ws.addEventListener('error', () => { clearTimeout(timer); reject(new Error('DevTools WebSocket failed')); }, { once: true });
+    });
+    cdp = new Cdp(ws);
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Accessibility.enable');
+    // Headless Chrome stops answering when focus leaves the page for the (absent) browser UI.
+    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: INIT_SCRIPT });
+    cdp.on('Runtime.exceptionThrown', (p) => report.console.push({ type: 'exception', text: p.exceptionDetails?.exception?.description ?? p.exceptionDetails?.text }));
+    cdp.on('Runtime.consoleAPICalled', (p) => {
+      if (p.type === 'error' || p.type === 'warning') report.console.push({ type: p.type, text: p.args.map((a) => a.value ?? a.description).join(' ') });
+    });
+    await reducedMotion(false);
+
+    await captureMatrix();
+    for (const locale of ['pt-BR', 'en']) {
+      const liveEntry = newEntry(report.live, { step: 10, part: 'play', locale, theme: 'light', size: DESKTOP.join('x') });
+      for (const [label, run] of [
+        ['shell keyboard', () => keyboardShell(locale)],
+        ['analysis keyboard', () => keyboardAnalysis(locale)],
+        ['play keyboard and live', () => keyboardPlay(locale, liveEntry)],
+        ['board traversal', () => boardTraversal(locale)],
+        ['tactics live', () => liveTactics(locale)],
+        ['analysis live', () => liveAnalysis(locale)],
+      ]) {
+        try {
+          await run();
+        } catch (error) {
+          const entry = newEntry(report.keyboard, { step: label.includes('live') ? 10 : 9, part: label, locale });
+          check(entry, `${label} completes`, 'no error', String(error.message ?? error), false);
+        }
+        console.log(`${locale} ${label}: done`);
+      }
+    }
+  } finally {
+    ws?.close();
+    chrome.kill('SIGTERM');
+    await new Promise((resolve) => (chrome.exitCode !== null ? resolve() : chrome.once('exit', resolve)));
+    rmSync(profile, { recursive: true, force: true });
+  }
+
+  const expectedFiles = THEMES.flatMap((theme) => [
+    ...Object.keys(SCENES).flatMap((scene) => SIZES.map(([w]) => `${theme}-${scene}-${w}.png`)),
+    `${theme}-wrong-390.png`,
+  ]);
+  const missing = expectedFiles.filter((f) => !existsSync(join(outDir, f)));
+  report.images = { expected: expectedFiles.length, missing };
+  if (missing.length) report.failures.push({ name: 'missing captures', expected: expectedFiles.length, observed: missing, pass: false });
+}
+
+let exitCode = 0;
+try {
+  await main();
+} catch (error) {
+  report.failures.push({ name: 'run', observed: String(error.stack ?? error), pass: false });
+}
+report.finishedAt = new Date().toISOString();
+writeFileSync(join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+if (report.failures.length) {
+  exitCode = 1;
+  console.error(`${report.failures.length} failing checks; see ${join(outDir, 'report.json')}`);
+  for (const f of report.failures) console.error(`- ${[f.scene ?? f.part, f.theme, f.locale, f.size].filter(Boolean).join(' / ')}: ${f.name}`);
+} else {
+  console.log(`all checks passed; ${join(outDir, 'report.json')}`);
+}
+process.exit(exitCode);
