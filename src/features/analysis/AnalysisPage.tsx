@@ -12,7 +12,8 @@ import { saveGame } from '../../lib/games.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
-import { CLASS_COLOR, CLASS_SYMBOL, CLASS_TEXT, LABELS } from '../review/labels.ts';
+import { ClassGlyph } from '../review/ClassGlyph.tsx';
+import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
 import { loadProfile } from '../review/store.ts';
 import { ClassLegend } from '../review/ui.tsx';
@@ -166,9 +167,10 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     lastPly && lastClass
       ? {
           square: lastPly.to,
-          icon: CLASS_SYMBOL[lastClass.classification],
+          icon: <ClassGlyph cls={lastClass.classification} />,
           color: CLASS_COLOR[lastClass.classification],
           label: l.classLabel[lastClass.classification],
+          compact: hasCompactGlyph(lastClass.classification),
         }
       : null;
 
@@ -406,7 +408,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
                 data-testid="move-class"
                 title={l.classHelp[lastClass.classification]}
               >
-                <span>{CLASS_SYMBOL[lastClass.classification]}</span>
+                <ClassGlyph cls={lastClass.classification} />
                 <span>{l.classSentence[lastClass.classification](displaySan(lastPly.san))}</span>
               </p>
             )}
@@ -527,8 +529,15 @@ function MoveList({
       >
         <span>{displaySan(line.plies[i].san)}</span>
         {cls && cls !== 'good' && (
-          <span className="text-xs font-bold" style={{ color: CLASS_TEXT[cls] }} title={l.classLabel[cls]} aria-label={l.classLabel[cls]} data-class={cls}>
-            {CLASS_SYMBOL[cls]}
+          <span
+            className="text-xs font-bold"
+            style={{ color: CLASS_TEXT[cls] }}
+            role="img"
+            title={l.classLabel[cls]}
+            aria-label={l.classLabel[cls]}
+            data-class={cls}
+          >
+            <ClassGlyph cls={cls} />
           </span>
         )}
       </button>

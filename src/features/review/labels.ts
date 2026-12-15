@@ -1,13 +1,11 @@
 import { defineMessages, msg, type Locale } from '../../i18n/index.ts';
 import type { Color, Motif, MoveClass, Phase, PieceKind } from './types';
 
-/** Short glyph shown next to moves and on the board (chess.com style). */
-export const CLASS_SYMBOL: Record<MoveClass, string> = {
-  book: '📖',
+/** Text glyph of each class shown next to moves and on the board; book and excellent use icons (ClassGlyph). */
+export const CLASS_SYMBOL: Record<Exclude<MoveClass, 'book' | 'excellent'>, string> = {
   brilliant: '!!',
   great: '!',
   best: '★',
-  excellent: '👍',
   good: '✓',
   inaccuracy: '?!',
   mistake: '?',
@@ -15,6 +13,11 @@ export const CLASS_SYMBOL: Record<MoveClass, string> = {
   blunder: '??',
   forced: '□',
 };
+
+/** Classes whose two-character glyph needs the compact square badge. */
+export function hasCompactGlyph(c: MoveClass): boolean {
+  return c === 'brilliant' || c === 'inaccuracy' || c === 'blunder';
+}
 
 /** Hex colors (also used for board arrows and badges). */
 export const CLASS_COLOR: Record<MoveClass, string> = {
