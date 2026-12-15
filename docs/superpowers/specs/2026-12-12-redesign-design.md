@@ -157,7 +157,7 @@ Os componentes atuais `Button`, `Card`, `PageHeader` e `Spinner` mantêm a API p
 
 Componente de layout com quatro áreas: coluna do tabuleiro, linha de retorno, painel e barra de ações.
 
-- **Desktop.** Grid com duas colunas: tabuleiro `minmax(0, 640px)` e painel `minmax(320px, 440px)`, centralizadas no container com 24px de intervalo. O lado do tabuleiro é `min(640px, 100vh - 220px)`. O painel cresce até 440px em vez de deixar vão vazio.
+- **Desktop.** Grid com duas colunas: tabuleiro `minmax(0, 640px)` e painel `minmax(320px, 440px)`, centralizadas no container com 24px de intervalo. O lado do tabuleiro é `clamp(320px, 100vh - reservado, 640px)`, calculado em `src/components/boardLayout.ts`: o reservado soma 220px de moldura, mais 52px quando há etiquetas de jogador e a altura (`extraHeight`) que a página cede ao próprio conteúdo. Numa janela baixa a página rola em vez de encolher o tabuleiro abaixo de 320px. (fase 2: decisão do assistente) O painel cresce até 440px em vez de deixar vão vazio.
 - **Coluna do tabuleiro.** Barra de avaliação opcional à esquerda, etiquetas de jogador acima e abaixo (Jogar), tabuleiro, e barra de controles abaixo: navegação de lances, virar, ações extras da página.
 - **Painel.** Abas segmentadas no topo, corpo rolável, área de ações fixa no rodapé do painel quando a página tem ações primárias.
 - **Linha de retorno.** Mostra o veredito do lance. No desktop fica visível sem rolar o painel. No celular fica logo abaixo do tabuleiro, junto da barra de ações. (auditoria de 2026-12-14: decisão do assistente)
