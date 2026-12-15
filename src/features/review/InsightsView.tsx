@@ -8,7 +8,7 @@ import { paths } from '../../lib/paths.ts';
 import type { Opening } from '../openings/model/types.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { formatScore } from './classify.ts';
-import { buildPuzzles, drillStats, loadDrillStates } from './drills.ts';
+import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFilter, type Puzzle } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, percent, playerName } from './format.ts';
 import { computeInsights, type Insights, type TrendPoint, type WorstPosition } from './insights.ts';
@@ -43,7 +43,7 @@ export default function InsightsView() {
     const insights = computeInsights(raw.games, raw.index, 12, locale);
     const puzzles = buildPuzzles(raw.games, raw.index);
     const stats = drillStats(puzzles, loadDrillStates());
-    return { insights, stats, totalGames: raw.games.length };
+    return { insights, stats, puzzles };
   }, [raw, locale]);
   const courses = useMemo(() => coursesByOpening(raw.games, raw.index), [raw]);
   const { insights: ins, stats } = data;
@@ -86,7 +86,7 @@ export default function InsightsView() {
           </div>
         </Card>
       ) : (
-        <InsightsBody ins={ins} courses={courses} />
+        <InsightsBody ins={ins} courses={courses} puzzles={data.puzzles} />
       )}
     </div>
   );
@@ -101,7 +101,18 @@ function TrainLink({ to, title, children }: { to: string; title: string; childre
   );
 }
 
-function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Opening> }) {
+function RedoLink({ puzzles, filter }: { puzzles: Puzzle[]; filter: DrillFilter }) {
+  const t = useMessages(INSIGHTS);
+  const count = matchingDrills(puzzles, filter).length;
+  if (!count) return null;
+  return (
+    <LinkButton to={paths.reviewTrain(filter)} variant="primary" className="mt-2">
+      {t.redo(count)}
+    </LinkButton>
+  );
+}
+
+function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<string, Opening>; puzzles: Puzzle[] }) {
   const t = useMessages(INSIGHTS);
   const l = useMessages(LABELS);
   const locale = useLocale();
@@ -151,6 +162,7 @@ function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Op
                   <span style={{ color: CLASS_COLOR.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> ·{' '}
                   {t.nMoves(p.moves)}
                 </div>
+                <RedoLink puzzles={puzzles} filter={{ phase: p.phase }} />
               </li>
             ))}
           </ul>
@@ -174,6 +186,7 @@ function InsightsBody({ ins, courses }: { ins: Insights; courses: Map<string, Op
                       <span className="text-zinc-400">{t.motifCount(m.count, m.games)}</span>
                     </div>
                     <Bar value={m.count} max={maxMotif} color="#f97316" />
+                    <RedoLink puzzles={puzzles} filter={{ motif: m.motif }} />
                     {theme && (
                       <div className="mt-1">
                         <TrainLink to={tacticsThemeUrl(theme)} title={t.trainThemeTitle}>

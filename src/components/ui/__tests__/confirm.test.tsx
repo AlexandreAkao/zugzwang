@@ -44,9 +44,24 @@ describe('requestConfirm + ConfirmHost', () => {
     await expect(p).resolves.toBe(false);
   });
 
-  it('focuses the confirm button when it opens', async () => {
+  it.each([undefined, 'default'] as const)('focuses confirm for tone %s', async (tone) => {
+    render(<ConfirmHost />);
+    void requestConfirm({ title: 'Sair', tone });
+    expect(await screen.findByRole('button', { name: 'Confirmar' })).toHaveFocus();
+  });
+
+  it('focuses cancel for destructive actions', async () => {
+    render(<ConfirmHost />);
+    void requestConfirm({ title: 'Excluir partida', tone: 'danger', cancelLabel: 'Manter' });
+    expect(await screen.findByRole('button', { name: 'Manter' })).toHaveFocus();
+  });
+
+  it('moves focus to cancel if a destructive request replaces a normal one', async () => {
     render(<ConfirmHost />);
     void requestConfirm({ title: 'Sair' });
     expect(await screen.findByRole('button', { name: 'Confirmar' })).toHaveFocus();
+    void requestConfirm({ title: 'Excluir', tone: 'danger' });
+    await screen.findByRole('dialog', { name: 'Excluir' });
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
   });
 });

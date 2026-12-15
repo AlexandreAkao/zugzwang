@@ -175,7 +175,7 @@ describe('backward compatibility with pre-i18n caches', () => {
       source: 'pgn',
       playedAt: null,
       opening: null,
-    });
+    })!;
     const analysis: StoredAnalysis = {
       version: 1,
       gameId: game.id,
@@ -316,7 +316,7 @@ describe('insights phrases (en)', () => {
     const { saveJSON } = await import('../../../lib/storage');
     const ids: Record<string, string> = {};
     for (const g of GAMES) {
-      const saved = saveGame({ pgn: `[Event "${g.id}"]\n\n1. e4 *`, white: g.white, black: g.black, result: g.result, playerColor: g.playerColor, source: 'pgn', playedAt: null, opening: g.opening });
+      const saved = saveGame({ pgn: `[Event "${g.id}"]\n\n1. e4 *`, white: g.white, black: g.black, result: g.result, playerColor: g.playerColor, source: 'pgn', playedAt: null, opening: g.opening })!;
       ids[g.id] = saved.id;
     }
     const index = Object.fromEntries(Object.entries(INDEX).map(([k, e]) => [ids[k], { ...e, gameId: ids[k] }]));

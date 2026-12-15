@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Chess } from 'chess.js';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { listGames } from '../../lib/games.ts';
-import { paths } from '../../lib/paths.ts';
+import { paths, QUERY } from '../../lib/paths.ts';
 import { formatScore } from './classify.ts';
 import {
   BOX_INTERVAL_DAYS,
+  NEW_PER_DAY,
   buildPuzzles,
   checkDrillMove,
   drillStats,
   duePuzzles,
+  introduceDrill,
   loadDrillStates,
+  matchingDrills,
+  type DrillFilter,
   recheckDrillMove,
   recordDrillResult,
   type Puzzle,
@@ -40,14 +45,29 @@ type Feedback =
 
 const BEST_ARROW = 'rgba(34, 197, 94, 0.85)';
 
+function filterKey<K extends string>(labels: Record<K, string>, key: string | null): K | undefined {
+  return key && Object.hasOwn(labels, key) ? key as K : undefined;
+}
+
 export default function DrillsView() {
+  const [params] = useSearchParams();
+  const l = useMessages(LABELS);
+  const motif = filterKey(l.motif, params.get(QUERY.motif));
+  const phase = filterKey(l.phase, params.get(QUERY.phase));
+  // A filter change starts a fresh queue, including when navigating back.
+  return <DrillSession key={paths.reviewTrain({ motif, phase })} motif={motif} phase={phase} />;
+}
+
+function DrillSession({ motif, phase }: DrillFilter) {
+  const l = useMessages(LABELS);
+  const filters = [motif && l.motif[motif], phase && l.phase[phase]].filter(Boolean).join(' · ');
   const t = useMessages(DRILLS);
   const c = useMessages(COMMON);
   const locale = useLocale();
-  const puzzles = useMemo(() => buildPuzzles(listGames(), loadIndex()), []);
+  const puzzles = useMemo(() => matchingDrills(buildPuzzles(listGames(), loadIndex()), { motif, phase }), [motif, phase]);
   const [states, setStates] = useState(() => loadDrillStates());
   // Session queue is fixed at start; finished items leave it, so failed ones don't loop forever.
-  const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, loadDrillStates()));
+  const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, states));
   const [solved, setSolved] = useState(0);
   const stats = drillStats(puzzles, states);
   const current = queue[0];
@@ -56,15 +76,17 @@ export default function DrillsView() {
     setQueue((q) => q.filter((x) => x.id !== p.id));
   }
 
-  function record(p: Puzzle, correct: boolean) {
-    recordDrillResult(p.id, correct);
+  function record(p: Puzzle, correct: boolean, hinted: boolean) {
+    recordDrillResult(p.id, correct, new Date(), hinted);
     setStates(loadDrillStates());
     if (correct) setSolved((n) => n + 1);
   }
 
   const [openedAt] = useState(() => Date.now());
-  const futureDue = Object.values(states)
-    .map((s) => Date.parse(s.due))
+  const futureDue = puzzles
+    .map((p) => states[p.id])
+    .filter(Boolean)
+    .map((s) => new Date(s.due).setHours(0, 0, 0, 0))
     .filter((t) => t > openedAt);
   const nextDue = futureDue.length ? new Date(Math.min(...futureDue)) : null;
 
@@ -74,6 +96,12 @@ export default function DrillsView() {
         title={t.title}
         subtitle={t.subtitle}
       />
+      {filters && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-zinc-300">
+          <span>{filters}</span>
+          <LinkButton to={paths.reviewTrain()} variant="secondary">{t.clearFilters}</LinkButton>
+        </div>
+      )}
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
         <StatTile label={t.dueToday} value={queue.length} tone={queue.length > 0 ? 'bad' : 'good'} />
         <StatTile label={t.solvedNow} value={solved} />
@@ -81,7 +109,11 @@ export default function DrillsView() {
         <StatTile label={t.fresh} value={stats.fresh} hint={t.freshHint} />
       </div>
 
-      {puzzles.length === 0 ? (
+      {stats.waiting > 0 && <p className="mb-4 text-sm text-zinc-400">{t.waiting(stats.waiting, NEW_PER_DAY)}</p>}
+
+      {puzzles.length === 0 && filters ? (
+        <Card>{t.noMatches}</Card>
+      ) : puzzles.length === 0 ? (
         <Card>
           <p className="text-zinc-300">{t.none}</p>
           <p className="mt-1 text-sm text-zinc-400">{t.noneHelp}</p>
@@ -117,7 +149,7 @@ function PuzzleCard({
   remaining,
 }: {
   puzzle: Puzzle;
-  onRecord: (p: Puzzle, correct: boolean) => void;
+  onRecord: (p: Puzzle, correct: boolean, hinted: boolean) => void;
   onNext: (p: Puzzle) => void;
   remaining: number;
 }) {
@@ -132,12 +164,15 @@ function PuzzleCard({
   const [hint, setHint] = useState(false);
   const recorded = useRef(false);
   const ctrl = useRef<AbortController | null>(null);
-  useEffect(() => () => ctrl.current?.abort(), []);
+  useEffect(() => {
+    introduceDrill(puzzle.id);
+    return () => ctrl.current?.abort();
+  }, [puzzle.id]);
 
   function recordOnce(correct: boolean) {
     if (recorded.current) return;
     recorded.current = true;
-    onRecord(puzzle, correct);
+    onRecord(puzzle, correct, hint);
   }
 
   function onMove(m: BoardMove): boolean {

@@ -42,26 +42,34 @@ describe('Leitner scheduling', () => {
     expect(isDue(p, today)).toBe(true);
   });
 
-  it('climbs boxes with growing intervals and caps at the last box', () => {
-    let p = reviewLine(undefined, 0, today); // box 1, +1
-    p = reviewLine(p, 0, today); // box 2, +3
-    expect([p.box, p.due]).toEqual([2, '2026-12-15']);
-    p = reviewLine(p, 0, today); // box 3, +7
-    expect([p.box, p.due]).toEqual([3, '2026-12-19']);
+  it('counts early practice without promoting the line or postponing its review', () => {
+    let p = reviewLine(undefined, 0, today);
     p = reviewLine(p, 0, today);
-    p = reviewLine(p, 0, today);
-    p = reviewLine(p, 0, today);
+    expect([p.box, p.due]).toEqual([1, '2026-12-13']);
+    p = reviewLine(p, 0, p.due);
+    p = reviewLine(p, 0, '2026-12-15');
+    expect(p).toEqual({ box: 2, due: '2026-12-16', lastReviewed: '2026-12-15', reps: 4, lapses: 0 });
+  });
+
+  it('promotes due and overdue lines with growing intervals up to the last box', () => {
+    let p = reviewLine(undefined, 0, today);
+    p = reviewLine(p, 0, '2026-12-14');
+    expect([p.box, p.due]).toEqual([2, '2026-12-17']);
+    p = reviewLine(p, 0, p.due);
+    expect([p.box, p.due]).toEqual([3, '2026-12-24']);
+    p = reviewLine(p, 0, p.due);
+    p = reviewLine(p, 0, p.due);
+    p = reviewLine(p, 0, p.due);
     expect(p.box).toBe(MAX_BOX);
-    expect(p.due).toBe('2027-01-11');
+    expect(p.due).toBe('2027-03-08');
     expect(p.reps).toBe(6);
   });
 
-  it('sends a learned line back to box 1 after a mistake', () => {
+  it('sends a learned line back to box 1 even after an early mistake', () => {
     let p = reviewLine(undefined, 0, today);
-    p = reviewLine(p, 0, today);
-    p = reviewLine(p, 0, today);
-    p = reviewLine(p, 1, today);
-    expect([p.box, p.due, p.lapses]).toEqual([1, '2026-12-13', 1]);
+    p = reviewLine(p, 0, p.due);
+    p = reviewLine(p, 1, '2026-12-14');
+    expect([p.box, p.due, p.lapses]).toEqual([1, '2026-12-15', 1]);
     expect(isLearned(p)).toBe(true);
   });
 

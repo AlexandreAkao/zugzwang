@@ -9,11 +9,13 @@ import { uiMessages } from './messages.ts';
 export function ConfirmHost() {
   const t = useMessages(uiMessages);
   const request = useConfirmRequest();
+  const danger = request?.tone === 'danger';
 
   useEffect(() => () => settleConfirm(false), []);
 
   return (
     <Dialog
+      key={request?.id}
       open={request !== null}
       size="sm"
       title={request?.title ?? ''}
@@ -21,13 +23,13 @@ export function ConfirmHost() {
       onClose={() => settleConfirm(false)}
       footer={
         <>
-          <Button variant="secondary" onClick={() => settleConfirm(false)}>
+          <Button variant="secondary" data-autofocus={danger || undefined} onClick={() => settleConfirm(false)}>
             {request?.cancelLabel ?? t.cancel}
           </Button>
           {/* `data-autofocus`, not `autoFocus`: see `Dialog`. */}
           <Button
-            variant={request?.tone === 'danger' ? 'danger' : 'primary'}
-            data-autofocus
+            variant={danger ? 'danger' : 'primary'}
+            data-autofocus={danger ? undefined : true}
             onClick={() => settleConfirm(true)}
           >
             {request?.confirmLabel ?? t.confirm}

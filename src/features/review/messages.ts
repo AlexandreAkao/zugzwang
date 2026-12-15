@@ -235,6 +235,7 @@ export const IMPORT = defineMessages({
     importFrom: (site: string) => `Importar do ${site}`,
     publicApi: (site: string) => `Usa a API pública do ${site}; apenas partidas de xadrez padrão.`,
     resultTitle: (source: string) => `Resultado — ${source}`,
+    failed: (n: number) => `Não foi possível salvar ${n} partida${s(n)} neste navegador.`,
     added: (n: number) => (n === 0 ? 'Nenhuma partida nova.' : `${n} partida${s(n)} importada${s(n)}.`),
     duplicates: (n: number) => ` ${n} já estava${n > 1 ? 'm' : ''} salva${s(n)}.`,
     someNoColor:
@@ -263,6 +264,7 @@ export const IMPORT = defineMessages({
     importFrom: (site: string) => `Import from ${site}`,
     publicApi: (site: string) => `Uses the public ${site} API; standard chess games only.`,
     resultTitle: (source: string) => `Result — ${source}`,
+    failed: (n: number) => `Could not save ${n} game${s(n)} in this browser.`,
     added: (n: number) => (n === 0 ? 'No new games.' : `${n} game${s(n)} imported.`),
     duplicates: (n: number) => ` ${n} ${n > 1 ? 'were' : 'was'} already saved.`,
     someNoColor: 'Some games have no color set for you — enter your username above or pick the color in “My games”.',
@@ -458,6 +460,7 @@ export const INSIGHTS = defineMessages({
     courseTitle: 'Abrir o curso desta abertura',
     studyCourse: (name: string) => `Estudar ${name} →`,
     trainTheme: (theme: string) => `Treinar: ${theme} →`,
+    redo: (n: number) => n === 1 ? 'Refazer meu erro deste tipo' : `Refazer meus ${n} erros deste tipo`,
     trainThemeTitle: 'Resolver problemas de tática com este tema',
   },
   en: {
@@ -513,6 +516,7 @@ export const INSIGHTS = defineMessages({
     courseTitle: 'Open the course for this opening',
     studyCourse: (name: string) => `Study ${name} →`,
     trainTheme: (theme: string) => `Train: ${theme} →`,
+    redo: (n: number) => n === 1 ? 'Redo my mistake of this kind' : `Redo my ${n} mistakes of this kind`,
     trainThemeTitle: 'Solve tactics puzzles with this theme',
   },
 });
@@ -529,7 +533,11 @@ export const DRILLS = defineMessages({
     mastered: 'Dominados',
     masteredHint: 'acertados várias vezes seguidas',
     fresh: 'Novos',
+    clearFilters: 'Limpar filtros',
+    noMatches: 'Nenhum exercício corresponde aos filtros.',
     freshHint: 'ainda não tentados',
+    waiting: (n: number, limit: number) =>
+      `Limite diário de ${limit} novos exercícios. ${n === 1 ? 'Ficou' : 'Ficaram'} ${n} exercício${s(n)} novo${s(n)} para os próximos dias.`,
     none: 'Ainda não há exercícios.',
     noneHelp:
       'Cada Erro, Chance perdida ou Blunder seu em uma partida revisada vira um exercício aqui. Revise partidas (com a sua cor definida) para ' +
@@ -569,7 +577,11 @@ export const DRILLS = defineMessages({
     mastered: 'Mastered',
     masteredHint: 'solved several times in a row',
     fresh: 'New',
+    clearFilters: 'Clear filters',
+    noMatches: 'No puzzles match these filters.',
     freshHint: 'not tried yet',
+    waiting: (n: number, limit: number) =>
+      `Daily limit of ${limit} new puzzles. ${n} new puzzle${s(n)} will be available in the coming days.`,
     none: 'No puzzles yet.',
     noneHelp:
       'Every Mistake, Miss or Blunder of yours in a reviewed game becomes a puzzle here. Review games (with your color set) to ' +

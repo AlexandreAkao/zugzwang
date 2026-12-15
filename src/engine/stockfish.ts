@@ -7,10 +7,12 @@ const ENGINE_MESSAGES = defineMessages({
   'pt-BR': {
     cancelled: 'A análise foi cancelada',
     loadFailed: (detail: string) => `Falha ao carregar o Stockfish${detail ? `: ${detail}` : ''}`,
+    searchFailed: (detail: string) => `Erro do Stockfish ao analisar a posição${detail ? `: ${detail}` : ''}`,
   },
   en: {
     cancelled: 'The analysis was cancelled',
     loadFailed: (detail) => `Failed to load Stockfish${detail ? `: ${detail}` : ''}`,
+    searchFailed: (detail) => `Stockfish failed to analyze the position${detail ? `: ${detail}` : ''}`,
   },
 });
 
@@ -77,7 +79,11 @@ export class StockfishEngine implements ChessEngine {
 
   ready(): Promise<void> {
     if (this.disposed) return Promise.reject(new Error('Engine disposed'));
-    this.readyPromise ??= this.boot();
+    this.readyPromise ??= this.boot().catch((err: unknown) => {
+      if (this.disposed) throw err;
+      this.resetWorker();
+      throw new Error(msg(ENGINE_MESSAGES).loadFailed(err instanceof Error ? err.message : ''));
+    });
     return this.readyPromise;
   }
 
@@ -155,13 +161,24 @@ export class StockfishEngine implements ChessEngine {
     if (this.disposed) return;
     this.disposed = true;
     this.failCurrent?.(new Error('Engine disposed'));
-    this.failCurrent = null;
-    this.listeners.clear();
-    this.worker?.terminate();
-    this.worker = null;
+    this.resetWorker();
   }
 
   // --- internals -----------------------------------------------------------
+
+  private resetWorker(): void {
+    if (this.worker) {
+      this.worker.onmessage = null;
+      this.worker.onerror = null;
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.readyPromise = null;
+    this.failCurrent = null;
+    this.listeners.clear();
+    this.strengthKey = '';
+    this.multiPv = 1;
+  }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
     const run = () => {
@@ -180,9 +197,7 @@ export class StockfishEngine implements ChessEngine {
   private async boot(): Promise<void> {
     const worker = this.createWorker();
     this.worker = worker;
-    worker.onerror = (ev: ErrorEvent) => {
-      this.failCurrent?.(new Error(msg(ENGINE_MESSAGES).loadFailed(ev?.message ?? '')));
-    };
+    worker.onerror = (ev) => this.failCurrent?.(new Error(ev.message ?? ''));
     worker.onmessage = (ev: MessageEvent) => {
       const data = typeof ev.data === 'string' ? ev.data : String(ev.data);
       for (const line of data.split('\n')) {
@@ -194,6 +209,10 @@ export class StockfishEngine implements ChessEngine {
     this.post('setoption name Hash value 32');
     this.post('setoption name UCI_AnalyseMode value true');
     await this.sync();
+    worker.onerror = (ev) => {
+      this.failCurrent?.(new Error(msg(ENGINE_MESSAGES).searchFailed(ev.message ?? '')));
+      this.resetWorker();
+    };
   }
 
   /** Also settle the handshake if the review is cancelled during worker startup. */

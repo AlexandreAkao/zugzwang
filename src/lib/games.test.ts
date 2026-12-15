@@ -33,7 +33,7 @@ describe('games', () => {
   beforeEach(() => localStorage.clear());
 
   it('saves, gets, updates and deletes', () => {
-    const g = saveGame(base);
+    const g = saveGame(base)!;
     expect(g.id).toBeTruthy();
     expect(g.importedAt).toBeTruthy();
     expect(getGame(g.id)).toEqual(g);
@@ -44,8 +44,8 @@ describe('games', () => {
   });
 
   it('dedupes identical PGN', () => {
-    const a = saveGame(base);
-    const b = saveGame({ ...base, pgn: `${base.pgn}\n` });
+    const a = saveGame(base)!;
+    const b = saveGame({ ...base, pgn: `${base.pgn}\n` })!;
     expect(b.id).toBe(a.id);
     expect(listGames()).toHaveLength(1);
   });

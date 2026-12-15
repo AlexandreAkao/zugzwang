@@ -30,8 +30,8 @@ function readAll(): StoredGame[] {
   return Array.isArray(games) ? games : [];
 }
 
-function writeAll(games: StoredGame[]): void {
-  saveJSON(KEY, games);
+function writeAll(games: StoredGame[]): boolean {
+  return saveJSON(KEY, games);
 }
 
 function normalizePgn(pgn: string): string {
@@ -46,6 +46,11 @@ function timeOf(g: StoredGame): number {
   return Number.isNaN(imported) ? 0 : imported;
 }
 
+/** Count without sorting, so a malformed game cannot prevent a backup. */
+export function countGames(): number {
+  return readAll().length;
+}
+
 /** All stored games, newest first (by playedAt, falling back to importedAt). */
 export function listGames(): StoredGame[] {
   return readAll().sort((a, b) => timeOf(b) - timeOf(a));
@@ -55,16 +60,15 @@ export function getGame(id: string): StoredGame | undefined {
   return readAll().find((g) => g.id === id);
 }
 
-/** Saves a game. If a game with the identical PGN exists, returns the existing one instead. */
-export function saveGame(g: Omit<StoredGame, 'id' | 'importedAt'>): StoredGame {
+/** Saves a game. If a game with the identical PGN exists, returns the existing one instead. Returns null if the write fails. */
+export function saveGame(g: Omit<StoredGame, 'id' | 'importedAt'>): StoredGame | null {
   const games = readAll();
   const pgn = normalizePgn(g.pgn);
   const existing = games.find((x) => normalizePgn(x.pgn) === pgn);
   if (existing) return existing;
   const game: StoredGame = { ...g, pgn, id: uid(), importedAt: new Date().toISOString() };
   games.push(game);
-  writeAll(games);
-  return game;
+  return writeAll(games) ? game : null;
 }
 
 export function updateGame(id: string, patch: Partial<StoredGame>): StoredGame | undefined {
@@ -73,8 +77,7 @@ export function updateGame(id: string, patch: Partial<StoredGame>): StoredGame |
   if (idx === -1) return undefined;
   const updated: StoredGame = { ...games[idx], ...patch, id };
   games[idx] = updated;
-  writeAll(games);
-  return updated;
+  return writeAll(games) ? updated : undefined;
 }
 
 export function deleteGame(id: string): void {

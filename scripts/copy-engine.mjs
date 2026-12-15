@@ -9,9 +9,10 @@ const srcDir = join(root, 'node_modules', 'stockfish', 'bin');
 const outDir = join(root, 'public', 'engine');
 const files = ['stockfish-19-lite-single.js', 'stockfish-19-lite-single.wasm'];
 
-if (!existsSync(srcDir)) {
-  console.warn('[copy-engine] node_modules/stockfish not found; skipping');
-  process.exit(0);
+const missing = files.filter((file) => !existsSync(join(srcDir, file)));
+if (missing.length) {
+  console.error(`[copy-engine] Missing Stockfish files in node_modules/stockfish/bin: ${missing.join(', ')}. Run pnpm install.`);
+  process.exit(1);
 }
 mkdirSync(outDir, { recursive: true });
 for (const file of files) {

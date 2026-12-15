@@ -22,7 +22,7 @@ function openGame(id: string, ply?: number) {
 }
 
 function fixture() {
-  const game = saveGame({ pgn, white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: null });
+  const game = saveGame({ pgn, white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: null })!;
   const searches: string[] = [];
   let hold = true;
   vi.spyOn(engine, 'createEngine').mockImplementation(() => {
@@ -59,7 +59,7 @@ describe('progressive review', () => {
     const game = saveGame({
       pgn: '1. e4 d5 2. exd5 Qxd5 3. Bb5+ Qxb5 4. Qe2 Qxe2+ *',
       white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: null,
-    });
+    })!;
     const play = vi.mocked(HTMLMediaElement.prototype.play);
     openGame(game.id, 2);
     expect(play).not.toHaveBeenCalled();
@@ -101,7 +101,7 @@ describe('progressive review', () => {
     }));
     const game = saveGame({
       pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', source: 'pgn', playedAt: null, result: '1-0', playerColor: 'black',
-    });
+    })!;
     const play = vi.mocked(HTMLMediaElement.prototype.play);
     openGame(game.id);
     await screen.findByText(/Análise do Stockfish concluída/);
@@ -120,7 +120,7 @@ describe('progressive review', () => {
     const game = saveGame({
       pgn: '[TimeControl "180+2"]\n[WhiteElo "692"]\n\n1. e4 { [%clk 0:02:57] } e5 { [%clk 0:02:54] } *',
       white: 'Ana', black: 'Bia', source: 'pgn', playedAt: null, result: '*', playerColor: 'white',
-    });
+    })!;
     openGame(game.id);
     await screen.findByText(/Análise do Stockfish concluída/);
     const white = screen.getByRole('group', { name: 'Brancas' });

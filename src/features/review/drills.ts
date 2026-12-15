@@ -1,8 +1,8 @@
 import type { ChessEngine } from '../../engine/types';
 import type { StoredGame } from '../../lib/games';
 import { loadJSON, saveJSON } from '../../lib/storage';
-import { GOOD_MOVE_WINDOW, terminalOf } from './analyze';
-import { positionWinFor, sameMove } from './classify';
+import { terminalOf } from './analyze';
+import { positionWinFor, sameMove, THRESHOLDS } from './classify';
 import { KEYS } from './store';
 import { SERIOUS_CLASSES, type Color, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
 import type { Score } from '../../engine/types';
@@ -36,6 +36,15 @@ export interface Puzzle {
   opening: string | null;
 }
 
+export interface DrillFilter {
+  motif?: Motif;
+  phase?: Phase;
+}
+
+export function matchingDrills(puzzles: Puzzle[], { motif, phase }: DrillFilter): Puzzle[] {
+  return puzzles.filter((p) => (!motif || p.motifs.includes(motif)) && (!phase || p.phase === phase));
+}
+
 export interface DrillState {
   box: number;
   due: string;
@@ -43,12 +52,14 @@ export interface DrillState {
   successes: number;
   lastResult: 'pass' | 'fail' | null;
   lastSeen: string | null;
+  /** Day a new drill took a slot, even if skipped. Absent on older reviews. */
+  introducedAt?: string;
 }
 
 /** Days until the next review for each Leitner box (box 0 = again today). */
 export const BOX_INTERVAL_DAYS = [0, 1, 3, 7, 16, 35];
 export const MASTERED_BOX = 4;
-const DAY = 24 * 60 * 60 * 1000;
+export const NEW_PER_DAY = 10;
 
 export function puzzleId(gameId: string, ply: number): string {
   return `${gameId}:${ply}`;
@@ -100,13 +111,16 @@ export function saveDrillStates(states: Record<string, DrillState>): void {
   saveJSON(KEYS.drills, states);
 }
 
-/** Leitner update: pass → next box, fail → back to box 0 (due again today). */
-export function gradeDrill(prev: DrillState | undefined, correct: boolean, now: Date = new Date()): DrillState {
-  const box = correct ? Math.min((prev?.box ?? 0) + 1, BOX_INTERVAL_DAYS.length - 1) : 0;
-  const due = new Date(now.getTime() + BOX_INTERVAL_DAYS[box] * DAY).toISOString();
+/** A hint earns a review tomorrow without advancing. A failure resets the box. */
+export function gradeDrill(prev: DrillState | undefined, correct: boolean, now = new Date(), hinted = false): DrillState {
+  const current = prev?.box ?? 0;
+  const box = !correct ? 0 : hinted ? current : Math.min(current + 1, BOX_INTERVAL_DAYS.length - 1);
+  const days = hinted && correct ? 1 : BOX_INTERVAL_DAYS[box];
+  const due = days ? new Date(now.getFullYear(), now.getMonth(), now.getDate() + days) : now;
   return {
     box,
-    due,
+    due: due.toISOString(),
+    introducedAt: prev?.attempts ? prev.introducedAt : now.toISOString(),
     attempts: (prev?.attempts ?? 0) + 1,
     successes: (prev?.successes ?? 0) + (correct ? 1 : 0),
     lastResult: correct ? 'pass' : 'fail',
@@ -114,49 +128,83 @@ export function gradeDrill(prev: DrillState | undefined, correct: boolean, now: 
   };
 }
 
-export function recordDrillResult(id: string, correct: boolean, now: Date = new Date()): DrillState {
+export function recordDrillResult(id: string, correct: boolean, now = new Date(), hinted = false): DrillState {
   const states = loadDrillStates();
-  const next = gradeDrill(states[id], correct, now);
+  const next = gradeDrill(states[id], correct, now, hinted);
   states[id] = next;
   saveDrillStates(states);
   return next;
 }
 
 export function isDue(state: DrillState | undefined, now: Date = new Date()): boolean {
-  return !state || new Date(state.due).getTime() <= now.getTime();
+  return !state || new Date(state.due).setHours(0, 0, 0, 0) <= now.getTime();
+}
+
+function introducedToday(state: DrillState, today: string): boolean {
+  return !!state.introducedAt && new Date(state.introducedAt).toDateString() === today;
+}
+
+/** Reserve a slot on display so skipping and switching filters cannot bypass the cap. */
+export function introduceDrill(id: string, now = new Date()): void {
+  const states = loadDrillStates();
+  const prev = states[id];
+  if (prev && (prev.attempts || introducedToday(prev, now.toDateString()))) return;
+  const at = now.toISOString();
+  states[id] = { box: 0, due: at, attempts: 0, successes: 0, lastResult: null, lastSeen: null, introducedAt: at };
+  saveDrillStates(states);
+}
+
+// Count across all drills, even when the current queue is filtered.
+function dailyAllowance(states: Record<string, DrillState>, now: Date) {
+  const today = now.toDateString();
+  let used = Object.values(states).filter((s) => introducedToday(s, today)).length;
+  return (s: DrillState | undefined): boolean => {
+    if (s && (s.attempts || introducedToday(s, today))) return true;
+    if (used >= NEW_PER_DAY) return false;
+    used++;
+    return true;
+  };
 }
 
 /** Due puzzles: failed ones first, then new ones (biggest blunders first), then scheduled. */
 export function duePuzzles(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): Puzzle[] {
   const rank = (p: Puzzle) => {
     const s = states[p.id];
-    if (!s) return 1;
+    if (!s?.attempts) return 1;
     if (s.lastResult === 'fail') return 0;
     return 2;
   };
+  const admit = dailyAllowance(states, now);
   return puzzles
     .filter((p) => isDue(states[p.id], now))
-    .sort((a, b) => rank(a) - rank(b) || b.winLoss - a.winLoss);
+    .sort((a, b) => rank(a) - rank(b) || b.winLoss - a.winLoss)
+    .filter((p) => admit(states[p.id]));
 }
 
 export interface DrillStats {
   total: number;
   due: number;
   fresh: number;
+  waiting: number;
   mastered: number;
 }
 
 export function drillStats(puzzles: Puzzle[], states: Record<string, DrillState>, now: Date = new Date()): DrillStats {
+  const admit = dailyAllowance(states, now);
+  let waiting = 0;
   let due = 0;
   let fresh = 0;
   let mastered = 0;
   for (const p of puzzles) {
     const s = states[p.id];
-    if (!s) fresh++;
-    if (isDue(s, now)) due++;
+    if (!s?.attempts) fresh++;
+    if (isDue(s, now)) {
+      if (admit(s)) due++;
+      else waiting++;
+    }
     if (s && s.box >= MASTERED_BOX) mastered++;
   }
-  return { total: puzzles.length, due, fresh, mastered };
+  return { total: puzzles.length, due, fresh, waiting, mastered };
 }
 
 export type MoveVerdict = 'best' | 'good' | 'played' | 'unknown';
@@ -165,13 +213,13 @@ export type MoveVerdict = 'best' | 'good' | 'played' | 'unknown';
 export function checkDrillMove(p: Puzzle, uci: string): MoveVerdict {
   if (sameMove(uci, p.bestMove)) return 'best';
   if (p.goodMoves.some((m) => sameMove(m, uci))) return 'good';
-  if (sameMove(uci, p.playedUci)) return 'played';
+  if (sameMove(uci, p.playedUci)) return p.winLoss <= THRESHOLDS.inaccuracy ? 'good' : 'played';
   return 'unknown';
 }
 
 /**
  * Re-check an unknown move with the engine: accept it if the position after it
- * is within GOOD_MOVE_WINDOW win% of the stored pre-move evaluation.
+ * is within the review inaccuracy threshold of the stored pre-move evaluation.
  */
 export async function recheckDrillMove(
   p: Puzzle,
@@ -190,5 +238,5 @@ export async function recheckDrillMove(
     afterWin = positionWinFor({ score, fen: fenAfter }, p.color);
   }
   const winLoss = Math.max(0, before - afterWin);
-  return { accepted: winLoss <= GOOD_MOVE_WINDOW, winLoss };
+  return { accepted: winLoss <= THRESHOLDS.inaccuracy, winLoss };
 }

@@ -9,6 +9,7 @@ import {
   drillStats,
   duePuzzles,
   gradeDrill,
+  isDue,
   loadDrillStates,
   recheckDrillMove,
   recordDrillResult,
@@ -164,12 +165,12 @@ describe('drills', () => {
   });
 
   it('schedules with Leitner boxes', () => {
-    const now = new Date('2024-05-01T12:00:00.000Z');
+    const now = new Date(2024, 4, 1, 23, 59);
     const s1 = gradeDrill(undefined, true, now);
-    expect(s1).toMatchObject({ box: 1, attempts: 1, successes: 1, lastResult: 'pass', due: '2024-05-02T12:00:00.000Z' });
+    expect(s1).toMatchObject({ box: 1, attempts: 1, successes: 1, lastResult: 'pass', due: new Date(2024, 4, 2).toISOString() });
     const s2 = gradeDrill(s1, true, now);
     expect(s2.box).toBe(2);
-    expect(s2.due).toBe('2024-05-04T12:00:00.000Z');
+    expect(s2.due).toBe(new Date(2024, 4, 4).toISOString());
     const s3 = gradeDrill(s2, false, now);
     expect(s3).toMatchObject({ box: 0, attempts: 3, successes: 2, lastResult: 'fail', due: now.toISOString() });
     let s = s1;
@@ -186,8 +187,49 @@ describe('drills', () => {
     };
     const due = duePuzzles(puzzles, states, now);
     expect(due.map((p) => p.id)).toEqual(['c:70', 'b:22', 'a:25']);
-    expect(drillStats(puzzles, states, now)).toEqual({ total: 4, due: 3, fresh: 2, mastered: 0 });
+    expect(drillStats(puzzles, states, now)).toEqual({ total: 4, due: 3, fresh: 2, waiting: 0, mastered: 0 });
     expect(duePuzzles(puzzles, states, new Date('2024-05-03T00:00:00.000Z')).map((p) => p.id)).toContain('a:21');
+  });
+
+  it('introduces the ten biggest new mistakes and keeps reviews outside the daily cap', () => {
+    const now = new Date(2026, 11, 31, 23, 59);
+    const tomorrow = new Date(2027, 0, 1);
+    const [base] = buildPuzzles(GAMES, INDEX);
+    const puzzles = Array.from({ length: 13 }, (_, i) => ({ ...base, id: String(i), winLoss: i }));
+    expect(duePuzzles(puzzles, {}, now).map((p) => p.winLoss)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+    const states = Object.fromEntries(puzzles.slice(3).map((p) => [p.id, gradeDrill(undefined, true, now)]));
+    states['3'] = gradeDrill(states['3'], false, now);
+    const old = gradeDrill(undefined, true, new Date(2026, 11, 30));
+    delete old.introducedAt;
+    states['0'] = gradeDrill(old, false, now);
+    expect(duePuzzles(puzzles, states, now).map((p) => p.id)).toEqual(['3', '0']);
+    expect(drillStats(puzzles, states, now)).toMatchObject({ due: 2, fresh: 2, waiting: 2 });
+    expect(duePuzzles(puzzles, states, tomorrow)).toHaveLength(13);
+    expect(drillStats(puzzles, states, tomorrow)).toMatchObject({ due: 13, waiting: 0 });
+  });
+
+  it('uses local midnight even for reviews saved with a later time of day', () => {
+    const now = new Date(2026, 11, 31, 23, 59);
+    const saved = { ...gradeDrill(undefined, true, now), due: new Date(2027, 0, 1, 22).toISOString() };
+    expect(isDue(saved, now)).toBe(false);
+    expect(isDue(saved, new Date(2027, 0, 1))).toBe(true);
+  });
+
+  it('keeps the current box after a hint and schedules tomorrow even in box zero', () => {
+    const now = new Date(2026, 11, 31, 23, 59);
+    const learned = gradeDrill(undefined, true, new Date(2026, 11, 30));
+    for (const prev of [undefined, learned]) {
+      const result = gradeDrill(prev, true, now, true);
+      expect(result.box).toBe(prev?.box ?? 0);
+      expect(isDue(result, now)).toBe(false);
+      expect(isDue(result, new Date(2027, 0, 1))).toBe(true);
+    }
+  });
+
+  it('accepts a stored loss of exactly five points but rejects a larger one', () => {
+    const [p] = buildPuzzles(GAMES, INDEX);
+    expect(checkDrillMove({ ...p, winLoss: 5 }, p.playedUci)).toBe('good');
+    expect(checkDrillMove({ ...p, winLoss: 5.01 }, p.playedUci)).toBe('played');
   });
 
   it('checks moves against stored lines and re-checks unknown moves with the engine', async () => {
@@ -200,13 +242,13 @@ describe('drills', () => {
     const afterC4 = 'rnbqkbnr/pppppppp/8/8/2P5/8/PP1PPPPP/RNBQKBNR b KQkq - 0 1';
     const afterA4 = 'rnbqkbnr/pppppppp/8/8/P7/8/1PPPPPPP/RNBQKBNR b KQkq - 0 1';
     const engine = fakeEngine({
-      [afterC4]: { score: { type: 'cp', value: 15 }, pv: ['e7e5'] },
+      [afterC4]: { score: { type: 'cp', value: -20 }, pv: ['e7e5'] },
       [afterA4]: { score: { type: 'cp', value: -120 }, pv: ['e7e5'] },
     });
     expect((await recheckDrillMove(p, afterC4, engine)).accepted).toBe(true);
     const bad = await recheckDrillMove(p, afterA4, engine);
     expect(bad.accepted).toBe(false);
-    expect(bad.winLoss).toBeGreaterThan(2);
+    expect(bad.winLoss).toBeGreaterThan(5);
   });
 
   it('persists drill results', () => {
@@ -255,9 +297,9 @@ describe('backfillOpenings (mocked storage)', () => {
   it('names games without an opening and repairs castling debris from old imports', () => {
     const ecoUrl = 'https://www.chess.com/openings/Four-Knights-Game-Glek-Variation-4...Bc5-5.Bg2-O-O-6.O-O';
     const base = { white: 'A', black: 'B', result: '*', playerColor: null, source: 'pgn' as const, playedAt: null };
-    const broken = saveGame({ ...base, pgn: `[ECOUrl "${ecoUrl}"]\n\n1. e4 e5 *`, opening: 'Four Knights Game: Glek Variation O O O' });
-    const missing = saveGame({ ...base, pgn: '1. e4 c5 *', opening: null });
-    const fine = saveGame({ ...base, pgn: '1. d4 d5 *', opening: 'Custom Name' });
+    const broken = saveGame({ ...base, pgn: `[ECOUrl "${ecoUrl}"]\n\n1. e4 e5 *`, opening: 'Four Knights Game: Glek Variation O O O' })!;
+    const missing = saveGame({ ...base, pgn: '1. e4 c5 *', opening: null })!;
+    const fine = saveGame({ ...base, pgn: '1. d4 d5 *', opening: 'Custom Name' })!;
     expect(backfillOpenings()).toBe(2);
     expect(getGame(broken.id)?.opening).toBe('Four Knights Game: Glek Variation');
     expect(getGame(missing.id)?.opening).toBe('Defesa Siciliana');

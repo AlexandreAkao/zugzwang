@@ -6,7 +6,7 @@ import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { paths } from '../../lib/paths.ts';
-import { displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
+import { START_FEN, displaySan, formatSanLine, pvToSan, uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
 import { tacticsMessages } from './messages.ts';
@@ -14,9 +14,10 @@ import { FILTER_THEMES, THEME_PARAM, themeLabel } from './themes.ts';
 import {
   DIFFICULTIES,
   applyUci,
+  emptyStats,
   initialFilters,
   isCorrectMove,
-  loadStats,
+  loadSavedStats,
   pickPuzzle,
   recordAttempt,
   saveStats,
@@ -78,11 +79,13 @@ function solutionText(p: Puzzle): string {
 export default function TacticsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [init] = useState(() => {
-    const stats = loadStats();
+    const stats = loadSavedStats();
     const filters = initialFilters(loadJSON<Partial<PuzzleFilters>>(FILTERS_KEY, {}), searchParams.get(THEME_PARAM));
-    return { stats, filters, run: newRun(pickPuzzle(PUZZLES, filters, stats)) };
+    if (!stats) filters.difficulty = 'auto';
+    return { stats, filters, run: stats ? newRun(pickPuzzle(PUZZLES, filters, stats)) : null };
   });
-  const [stats, setStats] = useState<TacticsStats>(init.stats);
+  const [savedStats, setStats] = useState(init.stats);
+  const stats = savedStats ?? emptyStats();
   const [filters, setFilters] = useState<PuzzleFilters>(init.filters);
   const [run, setRun] = useState<Run | null>(init.run);
   const locale = useLocale();
@@ -102,6 +105,13 @@ export default function TacticsPage() {
     }, delay);
     return () => clearTimeout(timer);
   }, [run]);
+
+  function start(rating?: number) {
+    const initial = emptyStats(rating);
+    saveStats(initial);
+    setStats(initial);
+    setRun(newRun(pickPuzzle(PUZZLES, filters, initial)));
+  }
 
   function record(puzzle: Puzzle, outcome: PuzzleOutcome): number {
     const res = recordAttempt(stats, puzzle, outcome);
@@ -156,7 +166,7 @@ export default function TacticsPage() {
     const f = { ...filters, ...patch };
     setFilters(f);
     saveJSON(FILTERS_KEY, f);
-    nextPuzzle(f);
+    if (savedStats) nextPuzzle(f);
     // The saved filters take over from a theme that came in through the URL.
     if (searchParams.has(THEME_PARAM)) {
       setSearchParams(
@@ -186,7 +196,19 @@ export default function TacticsPage() {
       <PageHeader title={m.title} subtitle={m.subtitle} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="w-full" style={{ maxWidth: BOARD_MAX_WIDTH }}>
-          {run ? (
+          {!savedStats ? (
+            <>
+              <Card title={m.level} className="mb-4">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => start(900)}>{m.beginner}</Button>
+                  <Button size="sm" onClick={() => start(1300)}>{m.intermediate}</Button>
+                  <Button size="sm" onClick={() => start(1700)}>{m.advanced}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => start()}>{m.skip}</Button>
+                </div>
+              </Card>
+              <Board fen={START_FEN} interactive={false} />
+            </>
+          ) : run ? (
             <Board
               key={run.puzzle.id}
               fen={run.fen}
@@ -253,7 +275,7 @@ export default function TacticsPage() {
             </Card>
           )}
 
-          <StatsCard stats={stats} />
+          {savedStats && <StatsCard stats={savedStats} />}
 
           <Card title={m.filters}>
             <label className="mb-1 block text-sm text-zinc-400" htmlFor="tactics-theme">
@@ -279,6 +301,7 @@ export default function TacticsPage() {
                   key={d.id}
                   type="button"
                   role="radio"
+                  disabled={!savedStats}
                   aria-checked={filters.difficulty === d.id}
                   onClick={() => changeFilters({ difficulty: d.id })}
                   className={cn(

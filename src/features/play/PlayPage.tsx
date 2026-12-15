@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Board, type BoardMove } from '../../components/Board.tsx';
-import { Button, Card, PageHeader, requestConfirm, Spinner } from '../../components/ui.tsx';
+import { Button, Card, FeedbackBox, PageHeader, requestConfirm, Spinner } from '../../components/ui.tsx';
 import { getEngine } from '../../engine/index.ts';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -38,7 +38,7 @@ interface Prefs {
 }
 
 interface Finished extends GameOutcome {
-  gameId: string;
+  gameId: string | null;
   pgn: string;
   resigned: boolean;
 }
@@ -169,7 +169,9 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const navigate = useNavigate();
   const locale = useLocale();
   const m = useMessages(playMessages);
-  const [engineError, setEngineError] = useState<string | null>(null);
+  const [engineFailure, setEngineFailure] = useState<{ message: string } | 'retry' | null>(null);
+  const retrying = engineFailure === 'retry';
+  const engineError = retrying ? null : engineFailure;
   /** A confirmation is open. Unlike the browser's native prompt it doesn't block, so the bot is held until it's answered. */
   const [confirming, setConfirming] = useState(false);
   const chess = useMemo(() => replay(game.moves), [game.moves]);
@@ -209,7 +211,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
       playedAt: g.startedAt,
       opening: null,
     });
-    onFinish({ ...outcome, gameId: saved.id, pgn, resigned });
+    onFinish({ ...outcome, gameId: saved?.id ?? null, pgn, resigned });
   }
 
   // Each match is a new game for the engine (Match remounts per game, keyed by
@@ -223,12 +225,12 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   // Bot's move.
   const movesKey = game.moves.join(' ');
   useEffect(() => {
-    if (!botTurn || confirming) return;
+    if (!botTurn || confirming || engineError) return;
     let cancelled = false;
     const engine = getEngine();
     const startedAt = Date.now();
     const position = replay(game.moves);
-    const randomPick = Math.random() < level.randomness;
+    const randomPick = !retrying && Math.random() < level.randomness;
     // The whole game goes to the engine so the bot sees repetitions (a BotGame starts from the initial position).
     const history = { start: 'startpos', moves: game.moves };
     const request: Promise<string | null> = randomPick
@@ -239,12 +241,12 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         const elapsed = Date.now() - startedAt;
         if (elapsed < MIN_BOT_DELAY_MS) await new Promise((r) => setTimeout(r, MIN_BOT_DELAY_MS - elapsed));
         if (cancelled || !uci) return;
-        setEngineError(null);
+        setEngineFailure(null);
         const san = commit(uci);
         if (san) playMoveSound(san);
       })
       .catch((err: Error) => {
-        if (!cancelled) setEngineError(err.message || '');
+        if (!cancelled) setEngineFailure({ message: err.message });
       });
     return () => {
       cancelled = true;
@@ -252,7 +254,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     };
     // commit/game are captured for this exact position (movesKey).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botTurn, movesKey, confirming]);
+  }, [botTurn, movesKey, confirming, retrying, engineError]);
 
   function onMove(move: BoardMove): boolean {
     if (finished || !playerTurn) return false;
@@ -262,6 +264,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   const undo = takebackPlies(game);
   function takeback() {
     if (!undo || finished) return;
+    setEngineFailure(null);
     onChange({ ...game, moves: game.moves.slice(0, game.moves.length - undo) });
   }
 
@@ -309,7 +312,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div style={{ maxWidth: BOARD_MAX_WIDTH }} className="w-full">
-          <PlayerTag name={game.playerColor === 'white' ? names.black : names.white} active={!finished && chess.turn() !== game.playerColor[0]} thinking={botTurn} />
+          <PlayerTag name={game.playerColor === 'white' ? names.black : names.white} active={!finished && chess.turn() !== game.playerColor[0]} thinking={botTurn && !engineError} />
           <Board
             fen={fen}
             orientation={game.playerColor}
@@ -329,9 +332,13 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
               </h2>
               <p className="mt-1 text-sm text-zinc-400">{finishedReason}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId))}>
-                  {m.reviewGame}
-                </Button>
+                {finished.gameId ? (
+                  <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
+                    {m.reviewGame}
+                  </Button>
+                ) : (
+                  <p role="alert" className="w-full text-sm text-danger">{m.saveFailed}</p>
+                )}
                 <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
                 <Button variant="ghost" onClick={onNewGame}>
                   {m.newGame}
@@ -342,7 +349,9 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
             <Card>
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-sm" data-testid="turn-status">
-                  {botTurn ? (
+                  {engineError ? (
+                    <Button size="sm" onClick={() => setEngineFailure('retry')}>{m.retry}</Button>
+                  ) : botTurn ? (
                     <>
                       <Spinner className="h-4 w-4" /> <span className="text-zinc-300">{m.thinking}</span>
                     </>
@@ -359,7 +368,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
                   </Button>
                 </div>
               </div>
-              {engineError !== null && <p className="mt-2 text-sm text-red-400">{engineError || m.engineError}</p>}
+              {engineError && <FeedbackBox className="mt-2" tone="danger" role="alert" title={engineError.message || m.engineError} />}
             </Card>
           )}
 

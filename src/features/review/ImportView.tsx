@@ -96,8 +96,9 @@ function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome
       setError(errors[0] ?? t.noGamesInText);
       return;
     }
-    onImported(importGames(games, 'pgn', getUsernames()), errors);
-    setText('');
+    const outcome = importGames(games, 'pgn', getUsernames());
+    onImported(outcome, errors);
+    if (!outcome.failed) setText('');
   }
 
   async function onFile(e: ChangeEvent<HTMLInputElement>) {
@@ -201,13 +202,16 @@ function ImportReport({ report }: { report: Report }) {
   const t = useMessages(IMPORT);
   const c = useMessages(COMMON);
   const locale = useLocale();
-  const { added, duplicates } = report.outcome;
+  const { added, duplicates, failed } = report.outcome;
   return (
     <Card className="mt-6" title={t.resultTitle(report.source)}>
-      <p className="text-sm text-zinc-200">
-        {t.added(added.length)}
-        {duplicates > 0 && t.duplicates(duplicates)}
-      </p>
+      {failed > 0 && <p role="alert" className="text-sm text-danger">{t.failed(failed)}</p>}
+      {(!failed || added.length > 0 || duplicates > 0) && (
+        <p className="text-sm text-zinc-200">
+          {t.added(added.length)}
+          {duplicates > 0 && t.duplicates(duplicates)}
+        </p>
+      )}
       {report.errors.length > 0 && (
         <ul className="mt-2 list-disc pl-5 text-sm text-amber-300">
           {report.errors.slice(0, 10).map((e) => (

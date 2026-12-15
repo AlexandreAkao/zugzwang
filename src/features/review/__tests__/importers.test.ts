@@ -167,8 +167,8 @@ describe('Lichess', () => {
     const [original] = parseLichessNdjson(LICHESS_NDJSON, 'TryingHard87');
     const { added: [game] } = importGames([original], 'lichess', []);
     const timed = { ...original, pgn: original.pgn.replace('1. d4 d5', '1. d4 { [%clk 0:02:58] } 1... d5 { [%clk 0:02:57] }') };
-    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1 });
-    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1 });
+    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1, failed: 0 });
+    expect(importGames([timed], 'lichess', [])).toEqual({ added: [], duplicates: 1, failed: 0 });
     expect(listGames()).toHaveLength(1);
     expect(getGame(game.id)).toMatchObject({ pgn: original.pgn, moveClockSeconds: [178, 177, null, null, null, null, null] });
   });

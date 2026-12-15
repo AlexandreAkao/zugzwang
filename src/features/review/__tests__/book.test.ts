@@ -146,7 +146,7 @@ describe('old cached reviews', () => {
       }),
       DEFAULT_SETTINGS,
     );
-    const game = saveGame({ pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', result: '1-0', playerColor: 'black', source: 'pgn', playedAt: null });
+    const game = saveGame({ pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', result: '1-0', playerColor: 'black', source: 'pgn', playedAt: null })!;
     const analysis: StoredAnalysis = {
       version: 1,
       gameId: game.id,
@@ -189,7 +189,7 @@ describe('old cached reviews', () => {
     chess.loadPgn(pgn);
     const fens = [START, ...chess.history({ verbose: true }).map((m) => m.after)];
     const positions = await analyzePositions(fens, fakeEngine(), DEFAULT_SETTINGS);
-    const game = saveGame({ pgn, white: 'Ana', black: 'Bia', result: '*', playerColor: 'white', source: 'pgn', playedAt: null });
+    const game = saveGame({ pgn, white: 'Ana', black: 'Bia', result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
     saveReview(game, { version: 1, gameId: game.id, pgnHash: hashPgn(game.pgn), analyzedAt: '2023-06-01T00:00:00.000Z', settings: DEFAULT_SETTINGS, positions });
     const { saveJSON } = await import('../../../lib/storage');
     const idx = loadIndex();

@@ -30,7 +30,7 @@ describe('game review under React StrictMode', () => {
   });
 
   it('auto-started analysis survives the simulated unmount/remount and completes', async () => {
-    const game = saveGame({ pgn: PGN, white: 'Eu', black: 'Oponente', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: null });
+    const game = saveGame({ pgn: PGN, white: 'Eu', black: 'Oponente', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: null })!;
     render(
       <StrictMode>
         <MemoryRouter initialEntries={[`/review/game/${game.id}`]}>
