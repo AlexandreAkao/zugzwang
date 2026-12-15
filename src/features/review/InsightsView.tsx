@@ -221,10 +221,10 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
               <thead className="text-left text-fg-muted">
                 <tr>
                   <th className="pb-2 font-medium">{t.colOpening}</th>
-                  <th className="pb-2 text-right font-medium">{t.colGames}</th>
-                  <th className="pb-2 text-right font-medium">{t.colWdl}</th>
-                  <th className="pb-2 text-right font-medium">{t.colAccuracy}</th>
-                  <th className="pb-2 text-right font-medium" title={t.colSeriousTitle}>
+                  <th className="pb-2 pl-3 text-right font-medium">{t.colGames}</th>
+                  <th className="pb-2 pl-3 text-right font-medium">{t.colWdl}</th>
+                  <th className="pb-2 pl-3 text-right font-medium">{t.colAccuracy}</th>
+                  <th className="pb-2 pl-3 text-right font-medium" title={t.colSeriousTitle}>
                     {t.colSerious}
                   </th>
                 </tr>
@@ -244,12 +244,12 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
                           </div>
                         )}
                       </td>
-                      <td className="py-2 text-right tabular-nums">{o.games}</td>
-                      <td className="py-2 text-right tabular-nums text-fg-muted">
+                      <td className="py-2 pl-3 text-right tabular-nums">{o.games}</td>
+                      <td className="py-2 pl-3 text-right tabular-nums text-fg-muted">
                         {o.wins}/{o.draws}/{o.losses}
                       </td>
-                      <td className="py-2 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
-                      <td className={cn('py-2 text-right tabular-nums', o.seriousPerGame >= 1 && 'text-danger-text')}>
+                      <td className="py-2 pl-3 text-right tabular-nums">{percent(o.avgAccuracy, 0, locale)}</td>
+                      <td className={cn('py-2 pl-3 text-right tabular-nums', o.seriousPerGame >= 1 && 'text-danger-text')}>
                         {fixed(o.seriousPerGame, 1, locale)}
                       </td>
                     </tr>
