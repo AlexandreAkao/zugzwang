@@ -134,7 +134,7 @@ function PhaseTick({ at, label }: { at: number; label: string }) {
     >
       <span
         className={cn(
-          'absolute top-1 whitespace-nowrap bg-surface px-1 text-[11px] text-fg-muted',
+          'absolute top-1 whitespace-nowrap bg-surface px-1 text-label text-fg-muted',
           at > FLIP_AT ? 'right-full mr-1' : 'left-full ml-1',
         )}
       >
