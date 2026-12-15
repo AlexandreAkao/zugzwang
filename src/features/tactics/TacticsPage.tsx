@@ -334,7 +334,7 @@ export default function TacticsPage() {
             </p>
           </Card>
 
-          <p className="text-xs text-zinc-600">{m.source}</p>
+          <p className="text-xs text-zinc-500">{m.source}</p>
         </div>
       </div>
     </div>
@@ -477,7 +477,7 @@ function MiniStat({ label, value, hint, testId }: { label: string; value: string
         {value}
       </div>
       <div className="mt-0.5 text-xs text-zinc-500">{label}</div>
-      {hint && <div className="text-[11px] text-zinc-600">{hint}</div>}
+      {hint && <div className="text-[11px] text-zinc-500">{hint}</div>}
     </div>
   );
 }
