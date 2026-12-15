@@ -51,6 +51,8 @@ const TEXT = {
     start: 'Começar partida',
     white: 'Brancas',
     newGame: 'Nova partida',
+    resign: 'Desistir',
+    resultActions: ['Revisar partida', 'Abrir na análise', 'Nova partida'],
     cancel: 'Cancelar',
     botPlayed: (san) => `Stockfish jogou ${san}.`,
     yourTurn: 'Sua vez',
@@ -77,6 +79,8 @@ const TEXT = {
     start: 'Start game',
     white: 'White',
     newGame: 'New game',
+    resign: 'Resign',
+    resultActions: ['Review game', 'Open in analysis', 'New game'],
     cancel: 'Cancel',
     botPlayed: (san) => `Stockfish played ${san}.`,
     yourTurn: 'Your move',
@@ -1009,8 +1013,14 @@ async function keyboardPlay(locale, liveEntry) {
   check(entry, 'Escape closes and returns focus to the trigger', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
 }
 
-/** Play at 1024×768 after 1. e4 and the bot's reply, when the verdict takes two lines: no page scroll. */
+/**
+ * Play at 1024×768 after 1. e4 and the bot's reply, when the verdict takes two lines: no page
+ * scroll. Then resign: at 1024×768 and 1440×900 the verdict box and the three result actions must
+ * be entirely inside the viewport with the page at the top. The page scroll there is only data:
+ * the last 32px of the page are padding.
+ */
 async function playFit(locale) {
+  const t = TEXT[locale];
   const size = [1024, 768];
   const entry = newEntry(report.captures, { step: 12, scene: 'play two-line verdict', theme: 'light', locale, size: size.join('x') });
   await openScene('play', 'light', locale, size);
@@ -1027,6 +1037,39 @@ async function playFit(locale) {
   });
   entry.data = fit;
   check(entry, 'no page scroll after the bot reply', `<= ${fit.innerHeight}`, fit.scrollHeight, fit.scrollHeight <= fit.innerHeight);
+
+  await clickAt('Resign', byText, ['button', t.resign, 'main']);
+  await waitFor('resign dialog', () => document.querySelector('dialog[open]'));
+  await settle(200);
+  await clickAt('confirm Resign', byText, ['button', t.resign, 'dialog[open]']);
+  await waitFor('game verdict', () => document.querySelector('[data-testid="game-verdict"]'));
+  for (const finishedSize of [size, [1440, 900]]) {
+    const finished = newEntry(report.captures, { step: 12, scene: 'play finished', theme: 'light', locale, size: finishedSize.join('x') });
+    await viewport(finishedSize);
+    await call(() => window.scrollTo(0, 0));
+    await settle(500);
+    const state = await call((labels) => {
+      const rect = (el) => {
+        if (!el || el.getClientRects().length === 0) return null;
+        const r = el.getBoundingClientRect();
+        const inside = r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth;
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), inside };
+      };
+      const box = document.querySelector('[data-testid="game-verdict"]')?.closest('.rounded-control');
+      const buttons = labels.map((label) => {
+        const b = [...document.querySelectorAll('main button')].filter((x) => x.textContent.trim() === label && x.getClientRects().length);
+        return { label, count: b.length, ...rect(b[0]) };
+      });
+      const scroller = document.scrollingElement;
+      return { scrollY, pageScroll: scroller.scrollHeight - innerHeight, box: rect(box), buttons };
+    }, t.resultActions);
+    finished.data = state;
+    check(finished, 'page at the top', 0, state.scrollY, state.scrollY === 0);
+    check(finished, 'verdict box entirely inside the viewport', 'inside', state.box, state.box?.inside);
+    for (const b of state.buttons) {
+      check(finished, `${b.label} once and entirely inside the viewport`, 'once, inside', b, b.count === 1 && b.inside);
+    }
+  }
 }
 
 async function boardTraversal(locale) {

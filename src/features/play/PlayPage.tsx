@@ -317,6 +317,9 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   // The live line reads the last move and whose turn it is, or the result; a resignation adds no move.
   let announcement: string;
   let feedback: ReactNode = null;
+  // Once the game is over, the next steps go in the workspace's actions: the panel footer on
+  // desktop, visible on every tab, and right under the verdict on phones.
+  let actions: ReactNode;
   if (finished) {
     const v = verdict(finished.result, game.playerColor);
     const verdictText = v === 'win' ? m.won : v === 'loss' ? m.lost : m.draw;
@@ -327,32 +330,29 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     const result = `${verdictText} — ${reason}`;
     announcement = last && !finished.resigned ? `${moveText(last.san)} ${result}` : result;
     feedback = (
-      <FeedbackBox
-        size="lg"
-        tone={VERDICT_TONE[v]}
-        title={<span data-testid="game-verdict">{verdictText}</span>}
-        actions={
-          <>
-            {finished.gameId ? (
-              <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
-                {m.reviewGame}
-              </Button>
-            ) : (
-              <p role="alert" className="w-full text-sm text-danger-text">
-                {m.saveFailed}
-              </p>
-            )}
-            <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
-            <Button variant="ghost" onClick={onNewGame}>
-              {m.newGame}
-            </Button>
-          </>
-        }
-      >
+      <FeedbackBox size="lg" tone={VERDICT_TONE[v]} title={<span data-testid="game-verdict">{verdictText}</span>}>
         <p className="tabular-nums">
           {m.gameOver(finished.result)} · {reason}
         </p>
+        {!finished.gameId && (
+          <p role="alert" className="mt-2 text-sm text-danger-text">
+            {m.saveFailed}
+          </p>
+        )}
       </FeedbackBox>
+    );
+    actions = (
+      <>
+        {finished.gameId && (
+          <Button variant="primary" onClick={() => navigate(paths.reviewGame(finished.gameId!))}>
+            {m.reviewGame}
+          </Button>
+        )}
+        <Button onClick={() => navigate(paths.analysis({ pgn: finished.pgn }))}>{m.openInAnalysis}</Button>
+        <Button variant="ghost" onClick={onNewGame}>
+          {m.newGame}
+        </Button>
+      </>
     );
   } else {
     announcement = last ? `${moveText(last.san)} ${turnText}` : turnText;
@@ -453,6 +453,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         bottomPlayer={<PlayerTag name={game.playerColor === 'white' ? names.white : names.black} active={!finished && playerTurn} />}
         feedback={feedback}
         announcement={announcement}
+        actions={actions}
         panelLabel={m.title}
         sections={sections}
         active={section}

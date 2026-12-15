@@ -150,13 +150,67 @@ describe('PlayPage workspace', () => {
       await advance(0);
 
       expect(screen.getByTestId('game-verdict')).toHaveTextContent(m.won);
-      expect(screen.getByTestId('game-verdict').closest('.bg-success-soft')).not.toBeNull();
-      for (const name of [m.reviewGame, m.openInAnalysis, m.newGame]) expect(screen.getByRole('button', { name })).toBeVisible();
-      expect(screen.getByRole('tabpanel', { name: m.moves })).toBeVisible();
+      const box = screen.getByTestId('game-verdict').closest<HTMLElement>('.bg-success-soft')!;
+      expect(box).not.toBeNull();
+      const panel = screen.getByRole('tabpanel', { name: m.moves });
+      expect(panel).toBeVisible();
+      // The result actions sit in the panel footer, under the active tab, not in the verdict box.
+      const buttons = [m.reviewGame, m.openInAnalysis, m.newGame].map((name) => screen.getByRole('button', { name }));
+      for (const button of buttons) {
+        expect(button).toBeVisible();
+        expect(box).not.toContainElement(button);
+        expect(panel.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      expect(buttons[0].compareDocumentPosition(buttons[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(buttons[1].compareDocumentPosition(buttons[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(live()).toHaveTextContent(m.played('Qh4#'));
       expect(live()).toHaveTextContent(m.won);
       expect(listGames()).toHaveLength(1);
     });
+  });
+
+  it('puts the result actions right under the verdict on phones', async () => {
+    const m = playMessages['pt-BR'];
+    saveJSON('play:current', { playerColor: 'black', levelId: 3, moves: ['f2f3', 'e7e5', 'g2g4'], startedAt: '2026-12-13T12:00:00.000Z' });
+    renderPage();
+    fireEvent.click(square('d8'));
+    fireEvent.click(square('h4'));
+    await advance(0);
+
+    const box = screen.getByTestId('game-verdict').closest<HTMLElement>('.bg-success-soft')!;
+    const order = [
+      box,
+      ...[m.reviewGame, m.openInAnalysis, m.newGame].map((name) => screen.getByRole('button', { name })),
+      screen.getByRole('heading', { name: m.game }),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(box).not.toContainElement(order[1]);
+  });
+
+  it('keeps the save-failed alert in the verdict box and two actions in the footer', async () => {
+    const m = playMessages['pt-BR'];
+    setMediaQuery(DESKTOP, true);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+      if (key === 'zugzwang:games') throw new Error('disk full');
+      setItem.call(this, key, value);
+    });
+    saveJSON('play:current', { playerColor: 'black', levelId: 3, moves: ['f2f3', 'e7e5', 'g2g4'], startedAt: '2026-12-13T12:00:00.000Z' });
+    renderPage();
+    fireEvent.click(square('d8'));
+    fireEvent.click(square('h4'));
+    await advance(0);
+
+    const box = screen.getByTestId('game-verdict').closest<HTMLElement>('.bg-success-soft')!;
+    expect(within(box).getByRole('alert')).toHaveTextContent(m.saveFailed);
+    expect(screen.queryByRole('button', { name: m.reviewGame })).toBeNull();
+    for (const name of [m.openInAnalysis, m.newGame]) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeVisible();
+      expect(box).not.toContainElement(button);
+    }
   });
 
   it('selects a level from anywhere on its tile, including the rating', () => {
