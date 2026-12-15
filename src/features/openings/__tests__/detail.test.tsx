@@ -48,6 +48,16 @@ describe('opening detail', () => {
     expect(within(about).getByRole('heading', { level: 2, name: 'Key ideas' })).toBeInTheDocument();
     expect(within(about).getByRole('heading', { level: 2, name: 'Traps and pitfalls' })).toBeInTheDocument();
 
+    // The description and the ideas are reading text, on the shared token.
+    const opening = getOpening('caro-kann')!;
+    const description = within(about).getByText(dText(opening.description, 'en'));
+    const ideas = within(about).getByText(dText(opening.ideas[0], 'en')).closest('ul')!;
+    for (const el of [description, ideas]) {
+      expect(el).toHaveClass('text-reading');
+      expect(el).not.toHaveClass('text-[15px]');
+      expect(el).not.toHaveClass('leading-relaxed');
+    }
+
     const tree = cardOf(screen.getByRole('heading', { level: 2, name: 'How White can attack' }));
     expect(tree).toBeTruthy();
     expect(tree).not.toBe(about);

@@ -91,7 +91,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
           <div className="divide-y divide-line">
             <section className={PART}>
               <h2 className={SECTION_TITLE}>{m.about}</h2>
-              <p className="text-[15px] leading-relaxed text-fg">{dText(opening.description, locale)}</p>
+              <p className="text-reading text-fg">{dText(opening.description, locale)}</p>
               <div className="mt-4">
                 <div className="mb-1.5 flex justify-between gap-2 text-sm text-fg-muted">
                   <span>{m.linesLearned}</span>
@@ -105,7 +105,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
             </section>
             <section className={PART}>
               <h2 className={SECTION_TITLE}>{m.keyIdeas}</h2>
-              <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-fg">
+              <ul className="list-disc space-y-1.5 pl-5 text-reading text-fg">
                 {opening.ideas.map((idea) => (
                   <li key={idea['pt-BR']}>{dText(idea, locale)}</li>
                 ))}
