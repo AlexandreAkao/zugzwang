@@ -23,6 +23,10 @@ describe('Button', () => {
     expect(btn).toHaveAttribute('aria-busy', 'true');
     expect(within(btn).getByRole('status', { name: 'Carregando' })).toBeInTheDocument();
   });
+  it('uses danger ink on both button states', () => {
+    render(<Button variant="danger">Excluir</Button>);
+    expect(screen.getByRole('button')).toHaveClass('text-danger-text', 'hover:text-danger-fg');
+  });
   it('IconButton exposes the label as name and title', () => {
     render(<IconButton icon={CloseIcon} label="Fechar" />);
     expect(screen.getByRole('button', { name: 'Fechar' })).toHaveAttribute('title', 'Fechar');

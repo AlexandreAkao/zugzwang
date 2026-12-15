@@ -16,11 +16,11 @@ export interface BadgeProps {
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: 'bg-surface-2 text-fg-muted',
-  accent: 'bg-accent-soft text-accent-text',
-  success: 'bg-success-soft text-success',
-  danger: 'bg-danger-soft text-danger',
-  warning: 'bg-warning-soft text-warning',
-  info: 'bg-info-soft text-info',
+  accent: 'bg-accent-soft text-accent-on-soft',
+  success: 'bg-success-soft text-success-text',
+  danger: 'bg-danger-soft text-danger-text',
+  warning: 'bg-warning-soft text-warning-text',
+  info: 'bg-info-soft text-info-text',
 };
 
 export function Badge({

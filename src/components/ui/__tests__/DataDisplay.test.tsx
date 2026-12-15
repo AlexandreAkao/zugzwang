@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Badge, ProgressBar, Stat } from '../index.ts';
 import { TodayIcon } from '../icons.ts';
@@ -22,6 +22,13 @@ describe('DataDisplay', () => {
     expect(screen.getByText('Rating tático')).toBeInTheDocument();
     expect(screen.getByText('1620').className).toContain('text-success');
     expect(screen.getByText('sequência 4')).toBeInTheDocument();
+  });
+  it('wraps a zero hint in an inset stat', () => {
+    const { container } = render(<Stat variant="inset" label="Erros" value={10} hint={0} />);
+    const stat = container.firstElementChild as HTMLElement;
+    expect(stat).not.toHaveClass('border');
+    expect(stat).toHaveClass('bg-surface-2', 'p-3');
+    expect(within(stat).getByText('0').tagName).toBe('SPAN');
   });
   it('Badge with an arbitrary color sets inline styles', () => {
     render(<Badge color="#ef4444">??</Badge>);

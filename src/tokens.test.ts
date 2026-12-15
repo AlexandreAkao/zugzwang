@@ -9,7 +9,16 @@ import { MOVE_CLASSES, type MoveClass } from './features/review/types.ts';
 // Vitest runs from the project root; under jsdom import.meta.url is not a file: URL.
 const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8');
 
-const TOKENS = ['page','surface','surface-2','line','line-strong','fg','fg-muted','fg-subtle','accent','accent-hover','accent-fg','accent-text','success','danger','warning','info','board-light','board-dark'];
+const TOKENS = ['page','surface','surface-2','line','line-strong','fg','fg-muted','fg-subtle','accent','accent-hover','accent-fg','accent-hover-fg','accent-text','accent-on-soft','success','success-text','danger','danger-fg','danger-text','warning','warning-text','info','info-text','board-light','board-dark'];
+
+// State tone -> the ink used for text on its 14% tint.
+const TINT_INK: [tone: string, ink: string][] = [
+  ['accent', 'accent-on-soft'],
+  ['success', 'success-text'],
+  ['danger', 'danger-text'],
+  ['warning', 'warning-text'],
+  ['info', 'info-text'],
+];
 
 // Move-class text ink per theme: [dark, light].
 const CLASS_TEXT_HEX: Record<MoveClass, [string, string]> = {
@@ -47,6 +56,14 @@ function hex(source: string, name: string): string {
   const match = source.match(new RegExp(`--zz-${name}:\\s*(#[0-9a-f]{6})`));
   if (!match) throw new Error(`token not found: --zz-${name}`);
   return match[1];
+}
+
+// `front` composited at `alpha` over the opaque `back`, as sRGB #rrggbb (each channel rounded after compositing).
+function mix(front: string, back: string, alpha: number): string {
+  const channel = (color: string, i: number) => parseInt(color.slice(i, i + 2), 16);
+  return `#${[1, 3, 5]
+    .map((i) => Math.round(channel(front, i) * alpha + channel(back, i) * (1 - alpha)).toString(16).padStart(2, '0'))
+    .join('')}`;
 }
 
 // WCAG 2.1 relative luminance of a #rrggbb color.
@@ -94,6 +111,27 @@ describe('design tokens', () => {
     expect(contrast(hex(b,'fg-muted'), hex(b,'surface'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(hex(b,'accent-fg'), hex(b,'accent'))).toBeGreaterThanOrEqual(4.5);
     for (const name of ['accent-text','success','danger','warning','info']) expect(contrast(hex(b,name), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('checks text on the actual surfaces and tints', () => {
+    for (const b of [block(css, ':root'), block(css, '[data-theme="light"]')]) {
+      for (const base of ['page', 'surface', 'surface-2']) {
+        for (const name of ['fg', 'fg-muted']) expect(contrast(hex(b, name), hex(b, base))).toBeGreaterThanOrEqual(4.5);
+        for (const [tone, ink] of TINT_INK) {
+          expect(b).toContain(`--zz-${tone}-soft: color-mix(in srgb, var(--zz-${tone}) 14%, transparent)`);
+          const tint = mix(hex(b, tone), hex(b, base), 0.14);
+          for (const name of [ink, 'fg']) expect(contrast(hex(b, name), tint)).toBeGreaterThanOrEqual(4.5);
+          expect(contrast(hex(b, ink), hex(b, base))).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
+  it('checks button hovers', () => {
+    for (const b of [block(css, ':root'), block(css, '[data-theme="light"]')]) {
+      expect(contrast(hex(b, 'danger-fg'), hex(b, 'danger'))).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hex(b, 'accent-hover-fg'), hex(b, 'accent-hover'))).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('keeps class text and filled badges legible', () => {
