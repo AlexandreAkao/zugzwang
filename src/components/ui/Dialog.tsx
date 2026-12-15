@@ -41,7 +41,7 @@ function tabStops(root: HTMLElement): HTMLElement[] {
       !el.matches(':disabled') &&
       el.tabIndex >= 0 &&
       // jsdom has no checkVisibility.
-      (typeof el.checkVisibility !== 'function' || el.checkVisibility()) &&
+      (typeof el.checkVisibility !== 'function' || el.checkVisibility({ visibilityProperty: true })) &&
       !el.closest('[inert]'),
   );
   const isRadio = (el: HTMLElement): el is HTMLInputElement => el instanceof HTMLInputElement && el.type === 'radio' && el.name !== '';

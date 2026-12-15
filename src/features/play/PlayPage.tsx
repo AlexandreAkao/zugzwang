@@ -390,9 +390,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         ) : botTurn ? (
           <>
             {/* The live line already speaks for the wait; the spinner is only seen. */}
-            <span aria-hidden="true" className="flex">
-              <Spinner size="sm" />
-            </span>
+            <Spinner size="sm" decorative className="shrink-0" />
             <span className="text-fg-muted">{m.thinking}</span>
           </>
         ) : (

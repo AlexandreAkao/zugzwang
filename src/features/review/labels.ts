@@ -14,9 +14,9 @@ export const CLASS_SYMBOL: Record<Exclude<MoveClass, 'book' | 'excellent'>, stri
   forced: '□',
 };
 
-/** Classes whose two-character glyph needs the compact square badge. */
+/** Classes whose two-character glyph needs the compact square badge; book and excellent are icons. */
 export function hasCompactGlyph(c: MoveClass): boolean {
-  return c === 'brilliant' || c === 'inaccuracy' || c === 'blunder';
+  return c !== 'book' && c !== 'excellent' && CLASS_SYMBOL[c].length === 2;
 }
 
 /** Hex colors (also used for board arrows and badges). */

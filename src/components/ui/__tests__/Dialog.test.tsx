@@ -233,6 +233,29 @@ describe('Dialog', () => {
       expect(tab()).toBe(true);
     });
 
+    it('skips a last control hidden with visibility at the wrap', () => {
+      // jsdom has no checkVisibility; this one honours only what the browser's would.
+      const checkVisibility = vi.fn(function (this: HTMLElement, options?: CheckVisibilityOptions) {
+        return !(options?.visibilityProperty && this.style.visibility === 'hidden');
+      });
+      Object.defineProperty(HTMLElement.prototype, 'checkVisibility', { configurable: true, value: checkVisibility });
+      try {
+        const { close } = renderDialog(
+          <>
+            <button>Cancelar</button>
+            <button style={{ visibility: 'hidden' }}>Salvar</button>
+          </>,
+        );
+        screen.getByRole('button', { name: 'Cancelar' }).focus();
+        expect(tab()).toBe(false);
+        expect(close).toHaveFocus();
+        expect(tab(true)).toBe(false);
+        expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+      } finally {
+        delete (HTMLElement.prototype as { checkVisibility?: unknown }).checkVisibility;
+      }
+    });
+
     it('lets content that handles Tab itself keep it', () => {
       const ownTab = (e: { key: string; preventDefault: () => void }) => {
         if (e.key === 'Tab') e.preventDefault();

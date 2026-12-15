@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { ClassGlyph } from '../ClassGlyph.tsx';
+import { hasCompactGlyph } from '../labels.ts';
 import type { MoveClass } from '../types.ts';
 
 const CASES: [MoveClass, string][] = [
@@ -26,5 +27,12 @@ describe('ClassGlyph', () => {
     expect(root.textContent).not.toMatch(/📖|👍/u);
     if (cls === 'book' || cls === 'excellent') expect(svg).toHaveClass(cls === 'book' ? 'lucide-book-open' : 'lucide-thumbs-up');
     else expect(root.textContent).toBe(expected);
+  });
+});
+
+describe('hasCompactGlyph', () => {
+  it.each(CASES)('needs the compact badge only for a two-character glyph (%s)', (cls, glyph) => {
+    expect(hasCompactGlyph(cls)).toBe(glyph.length === 2);
+    expect(hasCompactGlyph(cls)).toBe(cls === 'brilliant' || cls === 'inaccuracy' || cls === 'blunder');
   });
 });

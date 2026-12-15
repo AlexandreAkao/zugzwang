@@ -17,9 +17,9 @@ const TAB_VARIANTS: Record<TabVariant, { list: string; tab: string; active: stri
   // through the 4px padding to cover it.
   underline: {
     list: 'flex gap-1 bg-[linear-gradient(to_top,var(--color-line)_1px,transparent_1px)]',
-    tab: 'relative after:absolute after:inset-x-0 after:-bottom-1 after:h-0.5',
+    tab: 'relative after:absolute after:inset-x-0 after:-bottom-1 after:h-0.5 after:transition-colors after:duration-150',
     active: 'text-fg after:bg-accent',
-    inactive: 'text-fg-muted hover:text-fg',
+    inactive: 'text-fg-muted after:bg-transparent hover:text-fg',
   },
   segmented: {
     list: 'inline-flex rounded-control bg-surface-2',

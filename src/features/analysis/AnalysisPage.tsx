@@ -411,9 +411,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
     engineBody = (
       <div className="flex items-center gap-2 text-sm text-fg-muted">
         {/* The text says the same; the spinner is only seen. */}
-        <span aria-hidden="true" className="flex">
-          <Spinner size="sm" />
-        </span>
+        <Spinner size="sm" decorative className="shrink-0" />
         {m.calculating}
       </div>
     );
@@ -465,9 +463,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
         <div className="flex flex-col gap-3 border-b border-line pb-3">
           {batch ? (
             <div className="flex items-center gap-3">
-              <span aria-hidden="true" className="flex">
-                <Spinner size="sm" />
-              </span>
+              <Spinner size="sm" decorative className="shrink-0" />
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="text-xs text-fg-muted tabular-nums">
                   {m.classifying(Math.min(batch.done + 1, batch.total), batch.total)}

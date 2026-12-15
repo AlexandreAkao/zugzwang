@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
-import { BOARD_ARROW } from '../../components/boardTheme.ts';
+import { BOARD_ARROW, SQUARE_STYLES } from '../../components/boardTheme.ts';
 import {
   Badge,
   Button,
@@ -48,7 +48,6 @@ const PUZZLE_IDS = new Set(PUZZLES.map((p) => p.id));
 const SETUP_DELAY_MS = 700;
 const OPPONENT_DELAY_MS = 450;
 const REVEAL_STEP_MS = 700;
-const HINT_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 4px var(--zz-accent)' };
 
 type Phase = 'intro' | 'playing' | 'opponent' | 'revealing' | 'done';
 type Side = 'white' | 'black';
@@ -253,7 +252,7 @@ export default function TacticsPage() {
   }, []);
 
   const expected = run && run.ply < run.puzzle.moves.length ? uciToMove(run.puzzle.moves[run.ply]) : null;
-  const squareStyles = run?.hint && expected ? { [expected.from]: HINT_STYLE } : undefined;
+  const squareStyles = run?.hint && expected ? { [expected.from]: SQUARE_STYLES.hint } : undefined;
   // The rejected attempt in danger; only the requested solution draws the correct move.
   const arrows: BoardArrow[] = run?.wrong
     ? [{ from: run.wrong.from, to: run.wrong.to, color: BOARD_ARROW.danger }]
@@ -423,12 +422,8 @@ function Feedback({ run, color, rating }: { run: Run; color: Side; rating: numbe
     <div data-testid="puzzle-feedback">
       <FeedbackBox tone={tone} title={title}>
         {text && <p>{text}</p>}
-        {run.phase === 'intro' && (
-          // The live line already speaks for the wait; the spinner is only seen.
-          <span aria-hidden="true" className="mt-1 flex">
-            <Spinner size="sm" />
-          </span>
-        )}
+        {/* The live line stays silent during the setup move, which is short; the spinner is only seen. */}
+        {run.phase === 'intro' && <Spinner size="sm" decorative className="mt-1 align-top" />}
         {!run.review && run.delta !== null && run.phase === 'done' && (
           <p>
             {f.yourRating} <span className="font-semibold tabular-nums">{rating}</span>{' '}

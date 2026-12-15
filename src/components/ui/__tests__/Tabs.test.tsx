@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SegmentedControl } from '../SegmentedControl.tsx';
 import { LinkTabs, TabPanel, Tabs } from '../Tabs.tsx';
+import { tabClass } from '../tabStyles.ts';
 
 afterEach(cleanup);
 
@@ -269,4 +270,12 @@ describe('keeps the active tab whole inside a list that overflows', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
+});
+
+it('fades the underline bar in and out with the colour transition', () => {
+  const active = tabClass('underline', true).split(' ');
+  const inactive = tabClass('underline', false).split(' ');
+  for (const classes of [active, inactive]) expect(classes).toEqual(expect.arrayContaining(['after:transition-colors', 'after:duration-150']));
+  expect(active).toContain('after:bg-accent');
+  expect(inactive).toContain('after:bg-transparent');
 });
