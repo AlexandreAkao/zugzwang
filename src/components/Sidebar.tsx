@@ -39,7 +39,7 @@ export function Sidebar({ onOpenData }: { onOpenData: () => void }) {
         <SoundToggle />
         <ThemeSwitcher variant="cycle" />
         <LanguageSwitcher />
-        <IconButton icon={DataIcon} label={m.data.title} onClick={onOpenData} />
+        <IconButton icon={DataIcon} aria-label={m.data.title} onClick={onOpenData} />
       </div>
     </aside>
   );

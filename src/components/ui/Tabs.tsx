@@ -2,7 +2,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
-import { nextTabIndex, TAB_SIZES, tabClass, tabListClass, type TabVariant } from './tabStyles.ts';
+import { nextTabIndex, TAB_SIZES, tabClass, tabListClass, tabStopIndex, type TabVariant } from './tabStyles.ts';
 
 export interface TabItem<K extends string> {
   key: K;
@@ -14,7 +14,7 @@ export interface TabItem<K extends string> {
 
 export interface TabsProps<K extends string> {
   id: string;
-  label: string;
+  'aria-label': string;
   items: readonly TabItem<K>[];
   value: K;
   onChange: (key: K) => void;
@@ -24,15 +24,17 @@ export interface TabsProps<K extends string> {
 
 export function Tabs<K extends string>({
   id,
-  label,
+  'aria-label': ariaLabel,
   items,
   value,
   onChange,
   variant = 'underline',
   className,
 }: TabsProps<K>) {
+  const stop = tabStopIndex(items, items.findIndex((item) => item.key === value));
+
   function handleKeyDown(event: KeyboardEvent) {
-    const next = nextTabIndex(event, items, items.findIndex((item) => item.key === value));
+    const next = nextTabIndex(event, items, stop);
     if (next === null) return;
     event.preventDefault();
     const { key } = items[next];
@@ -41,8 +43,8 @@ export function Tabs<K extends string>({
   }
 
   return (
-    <div role="tablist" aria-label={label} className={cn(tabListClass(variant), className)} onKeyDown={handleKeyDown}>
-      {items.map(({ key, label: text, icon: Icon, count, disabled }) => {
+    <div role="tablist" aria-label={ariaLabel} className={cn(tabListClass(variant), className)} onKeyDown={handleKeyDown}>
+      {items.map(({ key, label: text, icon: Icon, count, disabled }, index) => {
         const active = key === value;
         return (
           <button
@@ -52,7 +54,7 @@ export function Tabs<K extends string>({
             id={`${id}-tab-${key}`}
             aria-controls={`${id}-panel-${key}`}
             aria-selected={active}
-            tabIndex={active ? 0 : -1}
+            tabIndex={index === stop ? 0 : -1}
             disabled={disabled}
             className={cn(tabClass(variant, active), TAB_SIZES[variant])}
             onClick={() => onChange(key)}
@@ -85,6 +87,7 @@ export function TabPanel({ id, tabKey, activeKey, keepMounted = false, className
       id={`${id}-panel-${tabKey}`}
       aria-labelledby={`${id}-tab-${tabKey}`}
       hidden={!active}
+      tabIndex={active ? 0 : undefined}
       className={className}
     >
       {(active || keepMounted) && children}
@@ -100,18 +103,18 @@ export interface LinkTabItem {
 }
 
 export function LinkTabs({
-  label,
+  'aria-label': ariaLabel,
   items,
   variant = 'underline',
   className,
 }: {
-  label: string;
+  'aria-label': string;
   items: readonly LinkTabItem[];
   variant?: TabVariant;
   className?: string;
 }) {
   return (
-    <nav aria-label={label} className={cn(tabListClass(variant), className)}>
+    <nav aria-label={ariaLabel} className={cn(tabListClass(variant), className)}>
       {items.map(({ to, label: text, end, icon: Icon }) => (
         <NavLink
           key={to}

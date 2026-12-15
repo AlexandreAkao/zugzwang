@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
-import { nextTabIndex, tabClass, tabListClass } from './tabStyles.ts';
+import { nextTabIndex, tabClass, tabListClass, tabStopIndex } from './tabStyles.ts';
 
 export interface SegmentedOption<V extends string> {
   value: V;
@@ -13,22 +13,24 @@ export interface SegmentedOption<V extends string> {
 const SIZES = { sm: 'h-8 px-3', md: 'h-10 px-4' };
 
 export function SegmentedControl<V extends string>({
-  label,
+  'aria-label': ariaLabel,
   options,
   value,
   onChange,
   size = 'sm',
   className,
 }: {
-  label: string;
+  'aria-label': string;
   options: readonly SegmentedOption<V>[];
   value: V;
-  onChange: (v: V) => void;
+  onChange: (value: V) => void;
   size?: 'sm' | 'md';
   className?: string;
 }) {
+  const stop = tabStopIndex(options, options.findIndex((option) => option.value === value));
+
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const next = nextTabIndex(event, options, options.findIndex((option) => option.value === value));
+    const next = nextTabIndex(event, options, stop, true);
     if (next === null) return;
     event.preventDefault();
     event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next].focus();
@@ -36,8 +38,14 @@ export function SegmentedControl<V extends string>({
   }
 
   return (
-    <div role="radiogroup" aria-label={label} className={cn(tabListClass('segmented'), className)} onKeyDown={handleKeyDown}>
-      {options.map(({ value: option, label: text, icon: Icon, disabled }) => {
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      // Radios wrap onto a new line in a narrow group instead of scrolling like a tab list.
+      className={cn(tabListClass('segmented'), 'flex-wrap', className)}
+      onKeyDown={handleKeyDown}
+    >
+      {options.map(({ value: option, label: text, icon: Icon, disabled }, index) => {
         const checked = option === value;
         return (
           <button
@@ -45,7 +53,7 @@ export function SegmentedControl<V extends string>({
             type="button"
             role="radio"
             aria-checked={checked}
-            tabIndex={checked ? 0 : -1}
+            tabIndex={index === stop ? 0 : -1}
             disabled={disabled}
             className={cn(tabClass('segmented', checked), SIZES[size])}
             onClick={() => onChange(option)}

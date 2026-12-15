@@ -4,18 +4,22 @@ import { cn } from '../../lib/cn.ts';
 
 export type TabVariant = 'underline' | 'segmented';
 
+// Labels stay on one line; a list wider than its container scrolls instead of squeezing them.
 const TAB_BASE =
-  'inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50';
+
+// Scrolling clips overflow, so the list keeps 4px inside for the 2px focus outline and its 2px offset.
+const LIST_BASE = 'max-w-full overflow-x-auto p-1';
 
 const TAB_VARIANTS: Record<TabVariant, { list: string; tab: string; active: string; inactive: string }> = {
   underline: {
     list: 'flex gap-1 border-b border-line',
-    tab: '-mb-px',
+    tab: '',
     active: 'border-b-2 border-accent text-fg',
     inactive: 'border-b-2 border-transparent text-fg-muted hover:text-fg',
   },
   segmented: {
-    list: 'inline-flex rounded-control bg-surface-2 p-0.5',
+    list: 'inline-flex rounded-control bg-surface-2',
     tab: 'rounded-[4px]',
     active: 'bg-surface text-fg shadow-sm',
     inactive: 'text-fg-muted hover:text-fg',
@@ -25,7 +29,7 @@ const TAB_VARIANTS: Record<TabVariant, { list: string; tab: string; active: stri
 export const TAB_SIZES: Record<TabVariant, string> = { underline: 'h-10 px-3', segmented: 'h-8 px-3' };
 
 export function tabListClass(variant: TabVariant): string {
-  return TAB_VARIANTS[variant].list;
+  return cn(TAB_VARIANTS[variant].list, LIST_BASE);
 }
 
 export function tabClass(variant: TabVariant, active: boolean): string {
@@ -34,23 +38,41 @@ export function tabClass(variant: TabVariant, active: boolean): string {
 }
 
 /**
+ * Index of the item that holds the tab stop: the selected one when it is enabled, otherwise the
+ * first enabled item, so a missing or disabled value still leaves the group reachable. -1 when
+ * every item is disabled.
+ */
+export function tabStopIndex(items: readonly { disabled?: boolean }[], selected: number): number {
+  if (selected >= 0 && !items[selected]?.disabled) return selected;
+  return items.findIndex((item) => !item.disabled);
+}
+
+/**
  * Index that ArrowLeft/ArrowRight (circular) or Home/End should move to, skipping disabled
- * items. `null` when the key is not a navigation key, so the browser keeps handling it.
+ * items. With `vertical`, ArrowUp/ArrowDown move like ArrowLeft/ArrowRight, as in a native radio
+ * group. `null` when the key is not a navigation key, so the browser keeps handling it.
  */
 export function nextTabIndex(
   event: KeyboardEvent,
   items: readonly { disabled?: boolean }[],
   current: number,
+  vertical = false,
 ): number | null {
   if (event.altKey || event.ctrlKey || event.metaKey) return null;
   const enabled = items.flatMap((item, index) => (item.disabled ? [] : [index]));
   if (enabled.length === 0) return null;
   const last = enabled[enabled.length - 1];
+  const next = () => enabled.find((index) => index > current) ?? enabled[0];
+  const previous = () => enabled.filter((index) => index < current).pop() ?? last;
   switch (event.key) {
     case 'ArrowRight':
-      return enabled.find((index) => index > current) ?? enabled[0];
+      return next();
     case 'ArrowLeft':
-      return enabled.filter((index) => index < current).pop() ?? last;
+      return previous();
+    case 'ArrowDown':
+      return vertical ? next() : null;
+    case 'ArrowUp':
+      return vertical ? previous() : null;
     case 'Home':
       return enabled[0];
     case 'End':

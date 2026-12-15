@@ -88,7 +88,7 @@ describe('Dialog', () => {
           <button>Fora</button>
           <Dialog open onClose={() => {}} title="T">
             <button>Dentro</button>
-            <SegmentedControl label="Lado" value="white" onChange={onChange} options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]} />
+            <SegmentedControl aria-label="Lado" value="white" onChange={onChange} options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]} />
           </Dialog>
         </>,
       );

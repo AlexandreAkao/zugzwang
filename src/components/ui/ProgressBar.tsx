@@ -4,7 +4,7 @@ export interface ProgressBarProps {
   value: number;
   max?: number;
   tone?: 'accent' | 'success' | 'danger' | 'warning' | 'info';
-  label: string;
+  'aria-label': string;
   showValue?: boolean;
   size?: 'sm' | 'md';
   className?: string;
@@ -28,7 +28,7 @@ export function ProgressBar({
   value,
   max = 100,
   tone = 'accent',
-  label,
+  'aria-label': ariaLabel,
   showValue = false,
   size = 'md',
   className,
@@ -40,7 +40,7 @@ export function ProgressBar({
     <div className={cn('flex items-center gap-2', className)}>
       <div
         role="progressbar"
-        aria-label={label}
+        aria-label={ariaLabel}
         aria-valuemin={0}
         aria-valuemax={safeMax}
         aria-valuenow={now}

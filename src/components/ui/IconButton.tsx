@@ -5,14 +5,15 @@ import type { LucideIcon } from './icons.ts';
 
 export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> {
   icon: LucideIcon;
-  label: string;
+  /** The button shows only an icon, so its name lives here and is echoed in the tooltip. */
+  'aria-label': string;
   variant?: 'ghost' | 'secondary' | 'primary' | 'danger';
   size?: 'sm' | 'md';
 }
 
 export function IconButton({
   icon: Icon,
-  label,
+  'aria-label': ariaLabel,
   variant = 'ghost',
   size = 'md',
   className,
@@ -22,8 +23,8 @@ export function IconButton({
   return (
     <button
       type={type}
-      aria-label={label}
-      title={label}
+      aria-label={ariaLabel}
+      title={ariaLabel}
       className={cn(BUTTON_BASE, size === 'sm' ? 'h-8 w-8' : 'h-10 w-10', 'px-0', BUTTON_VARIANTS[variant], className)}
       {...rest}
     >

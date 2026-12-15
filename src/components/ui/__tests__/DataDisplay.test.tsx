@@ -7,15 +7,15 @@ afterEach(cleanup);
 
 describe('DataDisplay', () => {
   it('ProgressBar clamps the value and exposes it to assistive tech', () => {
-    render(<ProgressBar label="Progresso" value={150} max={100} showValue />);
+    render(<ProgressBar aria-label="Progresso" value={150} max={100} showValue />);
     const bar = screen.getByRole('progressbar', { name: 'Progresso' });
     expect(bar).toHaveAttribute('aria-valuenow', '100');
     expect(bar).toHaveAttribute('aria-valuemax', '100');
     expect(screen.getByText('100%')).toBeInTheDocument();
   });
   it('ProgressBar handles max 0 without NaN', () => {
-    render(<ProgressBar label="Vazio" value={0} max={0} />);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    render(<ProgressBar aria-label="Vazio" value={0} max={0} />);
+    expect(screen.getByRole('progressbar', { name: 'Vazio' })).toHaveAttribute('aria-valuenow', '0');
   });
   it('Stat renders label, value and hint', () => {
     render(<Stat label="Rating tático" value={1620} hint="sequência 4" tone="success" />);

@@ -37,7 +37,7 @@ export function ToastHost() {
         <div className="pointer-events-auto flex items-center gap-2 rounded-control border border-line bg-surface px-3 py-2 text-fg shadow-lg motion-safe:animate-[fade-in_150ms_ease-out]">
           <tone.icon size={16} aria-hidden="true" className={cn('shrink-0', tone.className)} />
           <span>{item.message}</span>
-          <IconButton icon={CloseIcon} label={t.dismiss} size="sm" onClick={dismissToast} />
+          <IconButton icon={CloseIcon} aria-label={t.dismiss} size="sm" onClick={dismissToast} />
         </div>
       )}
     </div>

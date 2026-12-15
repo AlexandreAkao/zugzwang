@@ -125,7 +125,7 @@ export function Dialog({
                 </div>
               )}
             </div>
-            <IconButton icon={CloseIcon} label={t.close} size="sm" className="shrink-0" onClick={onClose} />
+            <IconButton icon={CloseIcon} aria-label={t.close} size="sm" className="shrink-0" onClick={onClose} />
           </div>
           <div className="px-5 py-4">{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}

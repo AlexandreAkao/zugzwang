@@ -11,7 +11,7 @@ const ITEMS = [{ key: 'a', label: 'Problema' }, { key: 'b', label: 'Desempenho' 
 function Harness({ keepMounted = false }) {
   const [value, setValue] = useState<'a' | 'b' | 'c'>('a');
   return (<>
-    <Tabs id="t" label="Painel" items={ITEMS} value={value} onChange={setValue} />
+    <Tabs id="t" aria-label="Painel" items={ITEMS} value={value} onChange={setValue} />
     <TabPanel id="t" tabKey="a" activeKey={value}>painel A</TabPanel>
     <TabPanel id="t" tabKey="b" activeKey={value} keepMounted={keepMounted}>painel B</TabPanel>
   </>);
@@ -46,14 +46,15 @@ it('keepMounted keeps the inactive panel in the DOM, hidden', () => {
 });
 it('SegmentedControl is a radiogroup driven by arrows', () => {
   const onChange = vi.fn();
-  render(<SegmentedControl label="Lado" value="white" onChange={onChange} options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]} />);
-  expect(screen.getByRole('radiogroup', { name: 'Lado' })).toBeInTheDocument();
+  render(<SegmentedControl aria-label="Lado" value="white" onChange={onChange} options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]} />);
+  // Radios wrap onto a new line in a narrow group instead of scrolling.
+  expect(screen.getByRole('radiogroup', { name: 'Lado' })).toHaveClass('flex-wrap');
   expect(screen.getByRole('radio', { name: 'Brancas' })).toHaveAttribute('aria-checked', 'true');
   fireEvent.keyDown(screen.getByRole('radio', { name: 'Brancas' }), { key: 'ArrowRight' });
   expect(onChange).toHaveBeenCalledWith('black');
 });
 it('LinkTabs marks the current route', () => {
-  render(<MemoryRouter initialEntries={['/review/import']}><LinkTabs label="Seções" items={[{ to: '/review', label: 'Partidas', end: true }, { to: '/review/import', label: 'Importar' }]} /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/review/import']}><LinkTabs aria-label="Seções" items={[{ to: '/review', label: 'Partidas', end: true }, { to: '/review/import', label: 'Importar' }]} /></MemoryRouter>);
   expect(screen.getByRole('link', { name: 'Importar' })).toHaveAttribute('aria-current', 'page');
   expect(screen.getByRole('link', { name: 'Partidas' })).not.toHaveAttribute('aria-current');
 });
@@ -65,13 +66,17 @@ describe('keyboard and ARIA details', () => {
     expect(screen.getByRole('tab', { name: 'Problema' })).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('tab', { name: 'Desempenho' })).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('tabpanel', { name: 'Problema' })).toHaveAttribute('id', 't-panel-a');
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('tabindex', '0');
+    const inactive = document.getElementById('t-panel-b');
+    expect(inactive).not.toBeVisible();
+    expect(inactive).not.toHaveAttribute('tabindex');
   });
   it('skips disabled tabs and wraps backwards with ArrowLeft', () => {
     const onChange = vi.fn();
     render(
       <Tabs
         id="d"
-        label="Painel"
+        aria-label="Painel"
         value="a"
         onChange={onChange}
         items={[{ key: 'a', label: 'A' }, { key: 'b', label: 'B', disabled: true }, { key: 'c', label: 'C', count: 3 }]}
@@ -86,7 +91,7 @@ describe('keyboard and ARIA details', () => {
   });
   it('leaves modified arrows to the browser', () => {
     const onChange = vi.fn();
-    render(<Tabs id="m" label="Painel" items={ITEMS} value="b" onChange={onChange} />);
+    render(<Tabs id="m" aria-label="Painel" items={ITEMS} value="b" onChange={onChange} />);
     // fireEvent returns false when the handler called preventDefault (Alt+ArrowLeft is "back").
     const notPrevented = fireEvent.keyDown(screen.getByRole('tab', { name: 'Desempenho' }), { key: 'ArrowLeft', altKey: true });
     expect(notPrevented).toBe(true);
@@ -96,7 +101,7 @@ describe('keyboard and ARIA details', () => {
     const onChange = vi.fn();
     render(
       <SegmentedControl
-        label="Lado"
+        aria-label="Lado"
         value="white"
         onChange={onChange}
         options={[{ value: 'white', label: 'Brancas' }, { value: 'black', label: 'Pretas' }]}
@@ -114,9 +119,88 @@ describe('keyboard and ARIA details', () => {
   it('LinkTabs is a named navigation landmark', () => {
     render(
       <MemoryRouter>
-        <LinkTabs label="Seções" items={[{ to: '/', label: 'Início', end: true }]} />
+        <LinkTabs aria-label="Seções" items={[{ to: '/', label: 'Início', end: true }]} />
       </MemoryRouter>,
     );
     expect(screen.getByRole('navigation', { name: 'Seções' })).toBeInTheDocument();
   });
+});
+
+type Key = 'a' | 'b' | 'c' | 'x';
+const SPARSE = [
+  { value: 'a', label: 'A' },
+  { value: 'b', label: 'B', disabled: true },
+  { value: 'c', label: 'C' },
+] as const;
+
+describe('keeps a focus target without a match', () => {
+  it.each<{ case: string; value: Key }>([
+    { case: 'an absent value', value: 'x' },
+    { case: 'a disabled value', value: 'b' },
+  ])('SegmentedControl falls back to the first enabled radio for $case', ({ value }) => {
+    const onChange = vi.fn();
+    const { rerender } = render(<SegmentedControl<Key> aria-label="Lado" value={value} onChange={onChange} options={SPARSE} />);
+    const a = screen.getByRole('radio', { name: 'A' });
+    const c = screen.getByRole('radio', { name: 'C' });
+    expect(a).toHaveAttribute('tabindex', '0');
+    expect(a).toHaveAttribute('aria-checked', 'false');
+    expect(c).toHaveAttribute('tabindex', '-1');
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(a, { key: 'ArrowDown' });
+    expect(c).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith('c');
+    rerender(<SegmentedControl<Key> aria-label="Lado" value="c" onChange={onChange} options={SPARSE} />);
+    fireEvent.keyDown(c, { key: 'ArrowUp' });
+    expect(a).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith('a');
+  });
+
+  it.each<{ case: string; value: Key }>([
+    { case: 'an absent value', value: 'x' },
+    { case: 'a disabled value', value: 'b' },
+  ])('Tabs fall back to the first enabled tab for $case', ({ value }) => {
+    const onChange = vi.fn();
+    const items = SPARSE.map(({ value: key, label, ...rest }) => ({ key, label, ...rest }));
+    render(<Tabs<Key> id="f" aria-label="Painel" value={value} onChange={onChange} items={items} />);
+    const a = screen.getByRole('tab', { name: 'A' });
+    const c = screen.getByRole('tab', { name: 'C' });
+    expect(a).toHaveAttribute('tabindex', '0');
+    expect(a).toHaveAttribute('aria-selected', 'false');
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(a, { key: 'ArrowRight' });
+    expect(c).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith('c');
+  });
+
+  it('leaves vertical arrows to the browser in a tablist', () => {
+    const onChange = vi.fn();
+    render(<Tabs id="v" aria-label="Painel" items={ITEMS} value="a" onChange={onChange} />);
+    expect(fireEvent.keyDown(screen.getByRole('tab', { name: 'Problema' }), { key: 'ArrowDown' })).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('offers no tab stop when every option is disabled', () => {
+    render(
+      <SegmentedControl<Key>
+        aria-label="Lado"
+        value="a"
+        onChange={() => {}}
+        options={[{ value: 'a', label: 'A', disabled: true }, { value: 'c', label: 'C', disabled: true }]}
+      />,
+    );
+    for (const radio of screen.getAllByRole('radio')) expect(radio).toHaveAttribute('tabindex', '-1');
+  });
+});
+
+it('keeps a long tablist scrollable', () => {
+  // Wider than a 320px screen together; jsdom has no layout, so the real measure is a visual check.
+  const long = [
+    { key: 'games', label: 'Minhas partidas importadas' },
+    { key: 'import', label: 'Importar partidas de um arquivo' },
+    { key: 'mistakes', label: 'Onde estou errando com mais frequência' },
+    { key: 'train', label: 'Treinar meus erros recorrentes' },
+  ] as const;
+  render(<Tabs id="l" aria-label="Seções" items={long} value="games" onChange={() => {}} />);
+  expect(screen.getByRole('tablist')).toHaveClass('max-w-full', 'overflow-x-auto');
+  expect(screen.getAllByRole('tab')[0]).toHaveClass('shrink-0', 'whitespace-nowrap');
 });
