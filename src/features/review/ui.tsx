@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { outcomeFor, outcomeLabel } from './format.ts';
-import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
+import { CLASS_SYMBOL, CLASS_TEXT, LABELS } from './labels.ts';
 import { GAME } from './messages.ts';
 import { MOVE_CLASSES, type Color, type MoveClass } from './types.ts';
 
@@ -76,7 +76,7 @@ export function Bar({ value, max, color = '#ef4444' }: { value: number; max: num
 /** Class glyph in its color, fixed width so labels line up. */
 export function ClassIcon({ cls, className }: { cls: MoveClass; className?: string }) {
   return (
-    <span className={cn('inline-block w-6 text-center font-bold', className)} style={{ color: CLASS_COLOR[cls] }} aria-hidden>
+    <span className={cn('inline-block w-6 text-center font-bold', className)} style={{ color: CLASS_TEXT[cls] }} aria-hidden>
       {CLASS_SYMBOL[cls]}
     </span>
   );
@@ -90,7 +90,7 @@ export function ClassLegend() {
     <div className="mt-2 text-xs text-zinc-500" aria-label={t.legend}>
       {MOVE_CLASSES.map((c) => (
         <span key={c} className="mr-3 inline-block whitespace-nowrap" title={l.classHelp[c]}>
-          <span className="font-bold" style={{ color: CLASS_COLOR[c] }}>
+          <span className="font-bold" style={{ color: CLASS_TEXT[c] }}>
             {CLASS_SYMBOL[c]}
           </span>{' '}
           {l.classLabel[c]}

@@ -16,7 +16,7 @@ import { fenTurn, formatScore, opposite, positionWhiteWin, sameMove } from './cl
 import { formatClock, replayClocks } from './clocks.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { renderReasons } from './explain.ts';
-import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from './labels.ts';
+import { CLASS_COLOR, CLASS_SYMBOL, CLASS_TEXT, LABELS } from './labels.ts';
 import { COMMON, GAME } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
@@ -460,7 +460,7 @@ function SummaryCard({ review, game }: { review: GameReview; game: StoredGame })
                 <td
                   key={s.color}
                   className="py-1 text-right tabular-nums text-zinc-200"
-                  style={review.counts[s.color][c] > 0 ? { color: CLASS_COLOR[c] } : undefined}
+                  style={review.counts[s.color][c] > 0 ? { color: CLASS_TEXT[c] } : undefined}
                 >
                   {review.counts[s.color][c]}
                 </td>
@@ -523,8 +523,8 @@ function MovePanel(props: {
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xl font-semibold">{label}</span>
         <span
-          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-neutral-900"
-          style={{ backgroundColor: color }}
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold"
+          style={{ backgroundColor: color, color: 'var(--zz-class-fg)' }}
           data-testid="move-class"
           title={l.classHelp[move.classification]}
         >
@@ -631,7 +631,7 @@ function MoveList({ parsed, review, ply, onSelect }: { parsed: ParsedGame; revie
         {showSymbol && (
           <span
             className="text-xs font-bold"
-            style={{ color: CLASS_COLOR[cls] }}
+            style={{ color: CLASS_TEXT[cls] }}
             title={l.classLabel[cls]}
             aria-label={l.classLabel[cls]}
             data-class={cls}

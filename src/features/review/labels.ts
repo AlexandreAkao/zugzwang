@@ -31,6 +31,21 @@ export const CLASS_COLOR: Record<MoveClass, string> = {
   forced: '#a1a1aa',
 };
 
+/** Text color of each class, per theme (CLASS_COLOR is for fills and board drawings). */
+export const CLASS_TEXT: Record<MoveClass, string> = {
+  book: 'var(--zz-class-book-text)',
+  brilliant: 'var(--zz-class-brilliant-text)',
+  great: 'var(--zz-class-great-text)',
+  best: 'var(--zz-class-best-text)',
+  excellent: 'var(--zz-class-excellent-text)',
+  good: 'var(--zz-class-good-text)',
+  inaccuracy: 'var(--zz-class-inaccuracy-text)',
+  mistake: 'var(--zz-class-mistake-text)',
+  miss: 'var(--zz-class-miss-text)',
+  blunder: 'var(--zz-class-blunder-text)',
+  forced: 'var(--zz-class-forced-text)',
+};
+
 interface LabelSet {
   classLabel: Record<MoveClass, string>;
   classPlural: Record<MoveClass, string>;

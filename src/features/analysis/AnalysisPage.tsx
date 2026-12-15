@@ -12,7 +12,7 @@ import { saveGame } from '../../lib/games.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
 import { analyzePositions } from '../review/analyze.ts';
-import { CLASS_COLOR, CLASS_SYMBOL, LABELS } from '../review/labels.ts';
+import { CLASS_COLOR, CLASS_SYMBOL, CLASS_TEXT, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
 import { loadProfile } from '../review/store.ts';
 import { ClassLegend } from '../review/ui.tsx';
@@ -401,8 +401,8 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           <Card title={m.moves}>
             {lastPly && lastClass && (
               <p
-                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold text-neutral-900"
-                style={{ backgroundColor: CLASS_COLOR[lastClass.classification] }}
+                className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-sm font-semibold"
+                style={{ backgroundColor: CLASS_COLOR[lastClass.classification], color: 'var(--zz-class-fg)' }}
                 data-testid="move-class"
                 title={l.classHelp[lastClass.classification]}
               >
@@ -527,7 +527,7 @@ function MoveList({
       >
         <span>{displaySan(line.plies[i].san)}</span>
         {cls && cls !== 'good' && (
-          <span className="text-xs font-bold" style={{ color: CLASS_COLOR[cls] }} title={l.classLabel[cls]} aria-label={l.classLabel[cls]} data-class={cls}>
+          <span className="text-xs font-bold" style={{ color: CLASS_TEXT[cls] }} title={l.classLabel[cls]} aria-label={l.classLabel[cls]} data-class={cls}>
             {CLASS_SYMBOL[cls]}
           </span>
         )}

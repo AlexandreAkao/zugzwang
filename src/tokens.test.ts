@@ -3,11 +3,28 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { THEME_COLORS } from './lib/theme.ts';
+import { CLASS_COLOR, CLASS_TEXT } from './features/review/labels.ts';
+import { MOVE_CLASSES, type MoveClass } from './features/review/types.ts';
 
 // Vitest runs from the project root; under jsdom import.meta.url is not a file: URL.
 const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8');
 
 const TOKENS = ['page','surface','surface-2','line','line-strong','fg','fg-muted','fg-subtle','accent','accent-hover','accent-fg','accent-text','success','danger','warning','info','board-light','board-dark'];
+
+// Move-class text ink per theme: [dark, light].
+const CLASS_TEXT_HEX: Record<MoveClass, [string, string]> = {
+  book: ['#e3bd90', '#634122'],
+  brilliant: ['#58dcd6', '#005957'],
+  great: ['#9dc3ff', '#214682'],
+  best: ['#55df85', '#005828'],
+  excellent: ['#87ecac', '#185d31'],
+  good: ['#c3d3e8', '#394b63'],
+  inaccuracy: ['#facc15', '#674d00'],
+  mistake: ['#fbab65', '#7c3700'],
+  miss: ['#ff9fce', '#842356'],
+  blunder: ['#ff938f', '#912523'],
+  forced: ['#cfcfd7', '#484851'],
+};
 
 // Text between `selector {` and its matching closing brace.
 function block(source: string, selector: string): string {
@@ -77,6 +94,20 @@ describe('design tokens', () => {
     expect(contrast(hex(b,'fg-muted'), hex(b,'surface'))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(hex(b,'accent-fg'), hex(b,'accent'))).toBeGreaterThanOrEqual(4.5);
     for (const name of ['accent-text','success','danger','warning','info']) expect(contrast(hex(b,name), hex(b,'page'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps class text and filled badges legible', () => {
+    const themes = [block(css, ':root'), block(css, '[data-theme="light"]')];
+    for (const c of MOVE_CLASSES) {
+      expect(CLASS_TEXT[c]).toBe(`var(--zz-class-${c}-text)`);
+      themes.forEach((b, i) => {
+        expect(hex(b, `class-${c}-text`)).toBe(CLASS_TEXT_HEX[c][i]);
+        expect(hex(b, 'class-fg')).toBe('#101010');
+        expect(contrast(hex(b, `class-${c}-text`), hex(b, 'surface'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(hex(b, `class-${c}-text`), hex(b, 'surface-2'))).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(hex(b, 'class-fg'), CLASS_COLOR[c])).toBeGreaterThanOrEqual(4.5);
+      });
+    }
   });
 
   it('keeps THEME_COLORS (the browser theme-color) equal to each theme\'s page color', () => {

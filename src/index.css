@@ -38,6 +38,19 @@
   --zz-info-soft: color-mix(in srgb, var(--zz-info) 14%, transparent);
   --zz-board-light: #dcd3c4;
   --zz-board-dark: #8a7d70;
+  /* Move-class text ink (CLASS_TEXT) and the ink on filled class badges (CLASS_COLOR fills). */
+  --zz-class-fg: #101010;
+  --zz-class-book-text: #e3bd90;
+  --zz-class-brilliant-text: #58dcd6;
+  --zz-class-great-text: #9dc3ff;
+  --zz-class-best-text: #55df85;
+  --zz-class-excellent-text: #87ecac;
+  --zz-class-good-text: #c3d3e8;
+  --zz-class-inaccuracy-text: #facc15;
+  --zz-class-mistake-text: #fbab65;
+  --zz-class-miss-text: #ff9fce;
+  --zz-class-blunder-text: #ff938f;
+  --zz-class-forced-text: #cfcfd7;
 }
 
 [data-theme="light"] {
@@ -65,6 +78,19 @@
   --zz-info-soft: color-mix(in srgb, var(--zz-info) 14%, transparent);
   --zz-board-light: #e9e1d2;
   --zz-board-dark: #9a8b79;
+  /* Move-class text ink (CLASS_TEXT) and the ink on filled class badges (CLASS_COLOR fills). */
+  --zz-class-fg: #101010;
+  --zz-class-book-text: #634122;
+  --zz-class-brilliant-text: #005957;
+  --zz-class-great-text: #214682;
+  --zz-class-best-text: #005828;
+  --zz-class-excellent-text: #185d31;
+  --zz-class-good-text: #394b63;
+  --zz-class-inaccuracy-text: #674d00;
+  --zz-class-mistake-text: #7c3700;
+  --zz-class-miss-text: #842356;
+  --zz-class-blunder-text: #912523;
+  --zz-class-forced-text: #484851;
 }
 
 /* Tailwind utilities for the tokens. Board colors have no utility; they are read as var(--zz-board-*). */
