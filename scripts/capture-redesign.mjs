@@ -1470,7 +1470,7 @@ async function keyboardOpenings(locale) {
   const live2 = await call(liveText);
   const position2 = await call(boardPosition);
   study.data = { live0, onTab: focusStop(onTab), onBody: focusStop(onBody), live2 };
-  check(study, 'ArrowRight on the body steps one move (to 2.d4)', '2.d4', live2, position2 !== position0 && live2.startsWith('2.'));
+  check(study, 'ArrowRight on the body steps one move (to 2.d4)', '2.d4', live2, position2 !== position0 && live2.startsWith('2.d4'));
 
   const play = newEntry(report.keyboard, { step: 'phase', part: 'play board focus', locale, theme: 'light', size: DESKTOP.join('x') });
   await openScene('play', 'light', locale, DESKTOP);
