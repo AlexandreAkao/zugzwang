@@ -32,8 +32,9 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 
 // The board's side: 640px at most, and short enough to fit the viewport under the page chrome.
 const BOARD_SIDE = 'min(640px, 100vh - 220px)';
-// Player tags make the column taller: with 220px, Play at 1024×768 overflowed by 29px.
-const BOARD_SIDE_WITH_PLAYERS = 'min(640px, 100vh - 256px)';
+// Player tags make the column taller, and so does Play's verdict once the bot's move and the
+// turn take two lines; the board gives way so both still fit a 768px-tall screen.
+const BOARD_SIDE_WITH_PLAYERS = 'min(640px, 100vh - 272px)';
 const GAP = 24;
 const PANEL_MIN = 320;
 const PANEL_MAX = 440;

@@ -1009,6 +1009,26 @@ async function keyboardPlay(locale, liveEntry) {
   check(entry, 'Escape closes and returns focus to the trigger', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
 }
 
+/** Play at 1024×768 after 1. e4 and the bot's reply, when the verdict takes two lines: no page scroll. */
+async function playFit(locale) {
+  const size = [1024, 768];
+  const entry = newEntry(report.captures, { step: 12, scene: 'play two-line verdict', theme: 'light', locale, size: size.join('x') });
+  await openScene('play', 'light', locale, size);
+  await clickSquare('e2', { scroll: false });
+  await clickSquare('e4', { scroll: false });
+  await waitFor('bot reply', () => {
+    const g = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
+    return g && g.moves.length >= 2 && g;
+  });
+  await settle(500);
+  const fit = await call(() => {
+    const live = document.querySelector('main [aria-live="polite"]');
+    return { scrollHeight: document.scrollingElement.scrollHeight, innerHeight, verdict: live?.textContent.trim() ?? null };
+  });
+  entry.data = fit;
+  check(entry, 'no page scroll after the bot reply', `<= ${fit.innerHeight}`, fit.scrollHeight, fit.scrollHeight <= fit.innerHeight);
+}
+
 async function boardTraversal(locale) {
   const t = TEXT[locale];
   const visits = [
@@ -1240,6 +1260,7 @@ async function main() {
         ['play keyboard and live', () => keyboardPlay(locale, liveEntry)],
         ['board traversal', () => boardTraversal(locale)],
         ['review arrows', () => reviewArrows(locale)],
+        ['play fit', () => playFit(locale)],
         ['tactics live', () => liveTactics(locale)],
         ['analysis live', () => liveAnalysis(locale)],
       ]) {

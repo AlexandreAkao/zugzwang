@@ -120,8 +120,8 @@ describe('BoardWorkspace', () => {
 
   it.each([
     ['without player tags', {}, 'min(640px, 100vh - 220px)'],
-    ['with a top player tag', { topPlayer: <p>bot</p> }, 'min(640px, 100vh - 256px)'],
-    ['with a bottom player tag', { bottomPlayer: <p>você</p> }, 'min(640px, 100vh - 256px)'],
+    ['with a top player tag', { topPlayer: <p>bot</p> }, 'min(640px, 100vh - 272px)'],
+    ['with a bottom player tag', { bottomPlayer: <p>você</p> }, 'min(640px, 100vh - 272px)'],
   ])('sizes the board column %s and keeps the panel height', (_, players, side) => {
     setMediaQuery(DESKTOP, true);
     const { container } = render(
