@@ -13,6 +13,7 @@ import { dLabel, dSan, dText } from './notation.ts';
 import { computePositions, playBoardMove, sanSquares } from '../model/position.ts';
 import type { LocalizedText, MoveNode, Opening } from '../model/types.ts';
 import { AnalyzeLink, BackLink, CommentBox, SideBadge } from './common.tsx';
+import { useDocumentTitle } from '../../../components/useDocumentTitle.ts';
 import NotFound from './NotFound.tsx';
 
 const USER_ARROW = 'rgba(16, 185, 129, 0.85)';
@@ -39,6 +40,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
   const locale = useLocale();
   const { common, study: m } = useMessages(openingsMessages);
   const name = tx(opening.name, locale);
+  useDocumentTitle(m.title(name));
 
   const positions = useMemo(() => computePositions(startFenOf(opening), path), [opening, path]);
   const sans = path.slice(0, cursor);
@@ -152,7 +154,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                       onClick={() => { setWrongSan(null); setCursor(i + 1); }}
                       className={cn(
                         'rounded px-1.5 py-0.5',
-                        i + 1 === cursor ? 'bg-accent-500/25 text-fg' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800',
+                        i + 1 === cursor ? 'bg-accent-500/25 text-fg' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-500 hover:bg-zinc-800',
                       )}
                     >
                       {i === 0 || moverAt(opening, i) === 'white' ? dLabel(opening, i, san) : dSan(san)}

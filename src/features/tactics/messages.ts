@@ -5,6 +5,7 @@ type Side = 'white' | 'black';
 export const tacticsMessages = defineMessages({
   'pt-BR': {
     title: 'Táticas',
+    review: 'Revisão de erro',
     level: 'Qual é o seu nível?',
     beginner: 'Iniciante',
     intermediate: 'Intermediário',
@@ -46,6 +47,7 @@ export const tacticsMessages = defineMessages({
     },
     stats: {
       title: 'Seu desempenho',
+      due: (n: number) => `${n} ${n === 1 ? 'erro' : 'erros'} para rever hoje`,
       rating: 'Rating',
       streak: 'Sequência',
       best: (n: number) => `Melhor: ${n}`,
@@ -55,6 +57,7 @@ export const tacticsMessages = defineMessages({
   },
   en: {
     title: 'Tactics',
+    review: 'Mistake review',
     level: 'What’s your level?',
     beginner: 'Beginner',
     intermediate: 'Intermediate',
@@ -96,6 +99,7 @@ export const tacticsMessages = defineMessages({
     },
     stats: {
       title: 'Your performance',
+      due: (n) => `${n} ${n === 1 ? 'mistake' : 'mistakes'} to review today`,
       rating: 'Rating',
       streak: 'Streak',
       best: (n) => `Best: ${n}`,

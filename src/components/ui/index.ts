@@ -43,6 +43,8 @@ export {
   SystemThemeIcon,
   LightThemeIcon,
   DarkThemeIcon,
+  SoundOnIcon,
+  SoundOffIcon,
   MoreIcon,
   CloseIcon,
   InfoIcon,

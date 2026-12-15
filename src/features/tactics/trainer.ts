@@ -1,5 +1,6 @@
 import { Chess, type Move } from 'chess.js';
 import type { LocalizedText } from '../../i18n/index.ts';
+import { localDay } from '../../lib/backup.ts';
 import { uciToMove } from '../../lib/chess.ts';
 import { loadJSON, saveJSON } from '../../lib/storage.ts';
 import type { Puzzle } from './puzzles.ts';
@@ -8,6 +9,7 @@ import { themeFromParam } from './themes.ts';
 export const STATS_KEY = 'tactics:stats';
 export const INITIAL_RATING = 1500;
 const RECENT_LIMIT = 300;
+const REVIEW_LIMIT = 200;
 
 export type Difficulty = 'auto' | 'easy' | 'medium' | 'hard';
 
@@ -56,6 +58,12 @@ export function initialFilters(saved: Partial<PuzzleFilters> | null, themeParam:
   return theme === null ? filters : { ...filters, theme };
 }
 
+interface MistakeReview {
+  id: string;
+  box: number;
+  due: string; // Local YYYY-MM-DD
+}
+
 export interface TacticsStats {
   rating: number;
   played: number;
@@ -64,6 +72,8 @@ export interface TacticsStats {
   bestStreak: number;
   themes: Record<string, { attempts: number; solved: number }>;
   recent: Array<{ id: string; ok: boolean; at: string }>;
+  /** In order of first failure, oldest first. */
+  reviews?: MistakeReview[];
 }
 
 /** solved = clean solve; assisted = solved after using a hint (no rating change); failed = wrong move or solution viewed. */
@@ -129,7 +139,28 @@ export function ratingDelta(stats: Pick<TacticsStats, 'rating' | 'played'>, puzz
   return Math.round(k * ((won ? 1 : 0) - expectedScore(stats.rating, puzzleRating)));
 }
 
+function scheduleReview(id: string, box: number, days: number, now: Date): MistakeReview {
+  const due = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  return { id, box, due };
+}
+
+export function dueReviews(stats: TacticsStats, now = new Date()): MistakeReview[] {
+  const today = localDay(now);
+  return (stats.reviews ?? []).filter((review) => review.due <= today);
+}
+
 export function recordAttempt(stats: TacticsStats, p: Puzzle, outcome: PuzzleOutcome, now = new Date()): { stats: TacticsStats; delta: number } {
+  const queue = stats.reviews ?? [];
+  const review = queue.find((entry) => entry.id === p.id);
+  if (review) {
+    const box = outcome === 'failed' ? 1 : outcome === 'assisted' ? review.box : review.box + 1;
+    const days = outcome !== 'solved' ? 1 : box === 2 ? 3 : 7;
+    const reviews = box > 3
+      ? queue.filter((entry) => entry !== review)
+      : queue.map((entry) => entry === review ? scheduleReview(p.id, box, days, now) : entry);
+    return { stats: { ...stats, reviews }, delta: 0 };
+  }
+
   const delta = outcome === 'assisted' ? 0 : ratingDelta(stats, p.rating, outcome === 'solved');
   const clean = outcome === 'solved';
   const themes = { ...stats.themes };
@@ -141,6 +172,7 @@ export function recordAttempt(stats: TacticsStats, p: Puzzle, outcome: PuzzleOut
   return {
     delta,
     stats: {
+      reviews: outcome === 'failed' ? [...queue, scheduleReview(p.id, 1, 1, now)].slice(-REVIEW_LIMIT) : queue,
       rating: Math.max(400, Math.min(3000, stats.rating + delta)),
       played: stats.played + 1,
       solved: stats.solved + (clean ? 1 : 0),
@@ -167,7 +199,7 @@ export function filterPuzzles(puzzles: Puzzle[], filters: PuzzleFilters, rating:
   return byTheme;
 }
 
-/** Random puzzle matching the filters, avoiding recently attempted ones when possible. */
+/** Due mistakes take priority. Only new puzzles use the difficulty and recent-history filters. */
 export function pickPuzzle(
   puzzles: Puzzle[],
   filters: PuzzleFilters,
@@ -175,7 +207,17 @@ export function pickPuzzle(
   excludeId?: string,
   random: () => number = Math.random,
 ): Puzzle | null {
-  const candidates = filterPuzzles(puzzles, filters, stats.rating).filter((p) => p.id !== excludeId);
+  const due = dueReviews(stats).sort((a, b) => a.due.localeCompare(b.due));
+  if (due.length) {
+    const bank = new Map(puzzles.map((p) => [p.id, p]));
+    for (const { id } of due) {
+      const p = bank.get(id);
+      if (p && id !== excludeId && (filters.theme === 'all' || p.themes.includes(filters.theme))) return p;
+    }
+  }
+  const queued = new Set(stats.reviews?.map((r) => r.id));
+  const available = queued.size ? puzzles.filter((p) => !queued.has(p.id)) : puzzles;
+  const candidates = filterPuzzles(available, filters, stats.rating).filter((p) => p.id !== excludeId);
   if (candidates.length === 0) return null;
   const recent = new Set(stats.recent.map((r) => r.id));
   const fresh = candidates.filter((p) => !recent.has(p.id));

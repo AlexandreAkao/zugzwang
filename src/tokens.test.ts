@@ -48,6 +48,14 @@ function contrast(a: string, b: string): number {
 }
 
 describe('design tokens', () => {
+  // Spec §7.1 reserves fg-subtle for decoration or text at least 14px tall.
+  // Informative text up to and including 14px still needs 4.5:1 (fg-muted).
+  it.each([':root', '[data-theme="light"]'])('keeps 3:1 for large subtle text in %s', (selector) => {
+    const b = block(css, selector);
+    expect(contrast(hex(b, 'fg-subtle'), hex(b, 'page'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(hex(b, 'fg-subtle'), hex(b, 'surface'))).toBeGreaterThanOrEqual(3);
+  });
+
   it('defines every token for both themes', () => {
     for (const name of TOKENS) {
       expect(block(css, ':root')).toMatch(new RegExp(`--zz-${name}:\\s*#[0-9a-f]{6}`));

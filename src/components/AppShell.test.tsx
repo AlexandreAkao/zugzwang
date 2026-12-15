@@ -38,6 +38,35 @@ describe('AppShell', () => {
     expect(within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Táticas' })).toBeInTheDocument();
   });
 
+  it('shares the persisted move sound preference between the sidebar and the More sheet', () => {
+    renderShell();
+    const sidebar = within(screen.getByRole('complementary'));
+    fireEvent.click(sidebar.getByRole('button', { name: 'Som dos lances', pressed: true }));
+    expect(sidebar.getByRole('button', { name: 'Som dos lances', pressed: false })).toBeInTheDocument();
+    expect(localStorage.getItem('zugzwang:settings:sound')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    const sheet = within(screen.getByRole('dialog'));
+    fireEvent.click(sheet.getByRole('button', { name: 'Move sounds', pressed: false }));
+    expect(sheet.getByRole('button', { name: 'Move sounds', pressed: true })).toBeInTheDocument();
+    expect(sidebar.getByRole('button', { name: 'Move sounds', pressed: true })).toBeInTheDocument();
+    expect(localStorage.getItem('zugzwang:settings:sound')).toBe('true');
+  });
+
+  it('offers a skip link first and moves focus to the main content on activation', () => {
+    const { container } = renderShell();
+    const skip = screen.getByRole('link', { name: 'Pular para o conteúdo' });
+    const main = screen.getByRole('main');
+    expect(container.querySelector('a[href], button, [tabindex="0"]')).toBe(skip);
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(skip).toHaveAttribute('href', `#${main.id}`);
+    skip.focus();
+    fireEvent.click(skip);
+    expect(main).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    expect(skip).toHaveAccessibleName('Skip to content');
+  });
+
   it('cycles the theme from the sidebar and persists it', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'Tema: Sistema' }));

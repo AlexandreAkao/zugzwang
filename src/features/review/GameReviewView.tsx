@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow } from '../../components/Board.tsx';
+import { useDocumentTitle } from '../../components/useDocumentTitle.ts';
 import { EvalBar } from '../../components/EvalBar.tsx';
 import { Button, Card, PageHeader, Spinner } from '../../components/ui.tsx';
 import { ClockIcon } from '../../components/ui/icons.ts';
@@ -55,20 +56,26 @@ function presetOf(s: ReviewSettings): string {
 }
 
 export default function GameReviewView() {
-  const t = useMessages(GAME);
   const { id = '' } = useParams();
   const game = useMemo(() => getGame(id), [id]);
-  if (!game) {
-    return (
-      <Card>
-        <p className="text-zinc-300">{t.notFound}</p>
+  if (!game) return <ReviewError kind="notFound" />;
+  return <GameReview key={game.id} game={game} />;
+}
+
+function ReviewError({ kind }: { kind: 'notFound' | 'pgnUnreadable' }) {
+  const t = useMessages(GAME);
+  const message = t[kind];
+  useDocumentTitle(message);
+  return (
+    <Card>
+      <p className={kind === 'notFound' ? 'text-zinc-300' : 'text-red-300'}>{message}</p>
+      {kind === 'notFound' && (
         <Link to={paths.review()} className="mt-3 inline-block text-sm text-accent-400 hover:underline">
           {t.backToGames}
         </Link>
-      </Card>
-    );
-  }
-  return <GameReview key={game.id} game={game} />;
+      )}
+    </Card>
+  );
 }
 
 function GameReview({ game }: { game: StoredGame }) {
@@ -139,13 +146,7 @@ function GameReview({ game }: { game: StoredGame }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [total]);
 
-  if (!parsed) {
-    return (
-      <Card>
-        <p className="text-red-300">{t.pgnUnreadable}</p>
-      </Card>
-    );
-  }
+  if (!parsed) return <ReviewError kind="pgnUnreadable" />;
 
   const positions = review?.evals ?? runner.partial;
   const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));

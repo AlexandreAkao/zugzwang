@@ -13,6 +13,7 @@ import { loadProgress, loadSelection, saveSelection, todayISO } from '../progres
 import { BackLink, SideBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 import TrainerSession from './TrainerSession.tsx';
+import { useDocumentTitle } from '../../../components/useDocumentTitle.ts';
 import { dMoves, dText, dVariationLabel } from './notation.ts';
 
 type Mode = TrainingSelection['mode'];
@@ -51,6 +52,7 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
   const locale = useLocale();
   const { common, train: m } = useMessages(openingsMessages);
   const name = tx(opening.name, locale);
+  useDocumentTitle(m.title(name));
 
   const selection: TrainingSelection =
     mode === 'random' ? { mode } : mode === 'variation' ? { mode, key: variationKey } : { mode, lineIds: [...checked] };

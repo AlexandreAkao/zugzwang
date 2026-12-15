@@ -32,4 +32,6 @@ it('retries live analysis of the current position and replaces the error with re
   expect(analyze).toHaveBeenLastCalledWith(fen, expect.objectContaining({ multiPv: 3 }));
   expect(screen.queryByText('offline')).toBeNull();
   expect(retry).not.toBeInTheDocument();
+  expect(screen.getByText(fen)).toHaveClass('text-zinc-500');
+  expect(screen.getByRole('textbox')).toHaveClass('placeholder:text-zinc-500');
 });

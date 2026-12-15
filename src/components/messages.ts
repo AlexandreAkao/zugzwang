@@ -10,6 +10,8 @@ export const shellMessages = defineMessages({
       analysis: 'Análise',
       review: 'Partidas',
     },
+    documentTitle: (page?: string) => page ? `${page} · Zugzwang` : 'Zugzwang',
+    skipToContent: 'Pular para o conteúdo',
     navLabel: 'Navegação principal',
     homeLink: 'Zugzwang — início',
     analysesRemoved: 'Removemos as análises mais antigas para liberar espaço. Suas partidas continuam salvas e podem ser analisadas de novo.',
@@ -24,6 +26,7 @@ export const shellMessages = defineMessages({
     tabsLabel: 'Seções',
     more: 'Mais',
     moreTitle: 'Mais opções',
+    moveSounds: 'Som dos lances',
     theme: { label: 'Tema', system: 'Sistema', light: 'Claro', dark: 'Escuro' },
     data: {
       title: 'Seus dados',
@@ -68,6 +71,8 @@ export const shellMessages = defineMessages({
       analysis: 'Analysis',
       review: 'Games',
     },
+    documentTitle: (page?: string) => page ? `${page} · Zugzwang` : 'Zugzwang',
+    skipToContent: 'Skip to content',
     navLabel: 'Main navigation',
     homeLink: 'Zugzwang — home',
     analysesRemoved: 'Older analyses were removed to free up space. Your games are still saved and can be analyzed again.',
@@ -82,6 +87,7 @@ export const shellMessages = defineMessages({
     tabsLabel: 'Sections',
     more: 'More',
     moreTitle: 'More options',
+    moveSounds: 'Move sounds',
     theme: { label: 'Theme', system: 'System', light: 'Light', dark: 'Dark' },
     data: {
       title: 'Your data',

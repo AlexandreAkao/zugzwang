@@ -80,6 +80,7 @@ describe('keyboard and ARIA details', () => {
     const first = screen.getByRole('tab', { name: 'A' });
     fireEvent.keyDown(first, { key: 'ArrowRight' });
     expect(screen.getByRole('tab', { name: 'C 3' })).toHaveFocus();
+    expect(screen.getByText('3')).toHaveClass('text-fg-muted');
     fireEvent.keyDown(first, { key: 'ArrowLeft' });
     expect(onChange.mock.calls).toEqual([['c'], ['c']]);
   });

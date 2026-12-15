@@ -4,6 +4,7 @@ import { useMessages } from '../i18n/index.ts';
 import { downloadBackup } from '../lib/downloadBackup.ts';
 import { paths } from '../lib/paths.ts';
 import { shellMessages } from './messages.ts';
+import { useDocumentTitle } from './useDocumentTitle.ts';
 import { Button, EmptyState } from './ui/index.ts';
 
 const RELOAD_KEY = 'zugzwang:chunk-reload';
@@ -62,6 +63,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
 
 function RouteError() {
   const { routeError: m, data } = useMessages(shellMessages);
+  useDocumentTitle(m.title);
   const [exportFailed, setExportFailed] = useState(false);
 
   function exportBackup() {

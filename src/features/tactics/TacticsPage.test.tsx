@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../i18n/index.ts';
 import { STORAGE_PREFIX } from '../../lib/storage.ts';
+import { PUZZLES } from './puzzles.ts';
 import TacticsPage from './TacticsPage.tsx';
 import * as trainer from './trainer.ts';
 
@@ -144,5 +145,63 @@ describe('TacticsPage ?theme= parameter', () => {
     expect(themeSelect().value).toBe('skewer');
     expect(JSON.parse(localStorage.getItem(FILTERS_KEY)!)).toMatchObject({ theme: 'skewer' });
     expect(screen.getByTestId('location').textContent).toBe('/tactics');
+  });
+});
+
+describe('mistake reviews', () => {
+  const puzzle = PUZZLES.find((p) => p.moves.length === 2 && p.themes.includes('mateIn1'))!;
+  const other = PUZZLES.find((p) => !p.themes.includes('mateIn1'))!;
+  const due = { id: puzzle.id, box: 2, due: '2027-01-01' };
+
+  it('counts all due mistakes, prunes missing IDs and leaves the rating out of review feedback', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 1) });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const reviews = [due, { ...due, id: other.id, due: '2026-12-30' }];
+    trainer.saveStats({ ...trainer.emptyStats(), reviews: [...reviews, { ...due, id: 'missing' }] });
+    renderAt('/tactics?theme=mateIn1');
+    expect(trainer.loadStats().reviews).toEqual(reviews);
+    expect(screen.getByTestId('board')).toHaveAttribute('data-fen', puzzle.fen);
+    expect(screen.getByText('Revisão de erro')).toBeInTheDocument();
+    expect(screen.getByText('2 erros para rever hoje')).toBeInTheDocument();
+    act(() => { vi.advanceTimersByTime(700); });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver solução' }));
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(screen.getByText('1 erro para rever hoje')).toBeInTheDocument();
+    expect(screen.getByTestId('puzzle-feedback')).not.toHaveTextContent('Seu rating');
+    expect(trainer.loadStats().reviews?.[0]).toEqual({ ...due, box: 1, due: '2027-01-02' });
+    vi.setSystemTime(new Date(2027, 0, 2));
+    fireEvent.click(screen.getByTestId('next-puzzle'));
+    expect(screen.getByTestId('board')).toHaveAttribute('data-fen', puzzle.fen);
+    expect(screen.getByText('2 erros para rever hoje')).toBeInTheDocument();
+  });
+
+  it('does not repeat a skipped review after more skips or filter changes', () => {
+    setLocale('en');
+    vi.useFakeTimers({ now: new Date(2027, 0, 1) });
+    trainer.saveStats({ ...trainer.emptyStats(), reviews: [due] });
+    renderAt('/tactics');
+    expect(screen.getByText('Mistake review')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'mateIn1' } });
+    expect(screen.queryByText('Mistake review')).toBeNull();
+    expect(screen.getByText('1 mistake to review today')).toBeInTheDocument();
+  });
+
+  it('starts old stats with no queue and schedules a revealed puzzle at local midnight', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 50) });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    trainer.saveStats({ ...trainer.emptyStats(), played: 5 });
+    vi.spyOn(trainer, 'pickPuzzle').mockReturnValueOnce(puzzle);
+    renderAt('/tactics');
+    expect(screen.queryByText('Revisão de erro')).toBeNull();
+    act(() => { vi.advanceTimersByTime(700); });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver solução' }));
+    act(() => { vi.advanceTimersByTime(700); });
+    expect(trainer.loadStats()).toMatchObject({ played: 6, reviews: [{ ...due, box: 1 }] });
+    expect(screen.queryByText(/para rever hoje/)).toBeNull();
+    act(() => { vi.advanceTimersByTime(10 * 60_000); });
+    expect(screen.getByText('1 erro para rever hoje')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('next-puzzle'));
+    expect(screen.getByText('Revisão de erro')).toBeInTheDocument();
   });
 });

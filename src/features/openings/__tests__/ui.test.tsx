@@ -82,6 +82,8 @@ describe('openings UI in English', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
     expect(screen.getByText('The Caro-Kann: prepares ...d5 with support from the c-pawn.')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: 'c6' })).toHaveClass('text-zinc-500');
     expectNoPortuguese();
   });
 

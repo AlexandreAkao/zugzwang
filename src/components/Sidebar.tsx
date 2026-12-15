@@ -5,6 +5,7 @@ import { paths } from '../lib/paths.ts';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 import { shellMessages } from './messages.ts';
 import { NAV_ITEMS } from './nav.ts';
+import { SoundToggle } from './SoundToggle.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { DataIcon, IconButton } from './ui/index.ts';
 
@@ -35,6 +36,7 @@ export function Sidebar({ onOpenData }: { onOpenData: () => void }) {
         ))}
       </nav>
       <div className="mt-auto flex flex-col items-center gap-2">
+        <SoundToggle />
         <ThemeSwitcher variant="cycle" />
         <LanguageSwitcher />
         <IconButton icon={DataIcon} label={m.data.title} onClick={onOpenData} />

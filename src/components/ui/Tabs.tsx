@@ -59,7 +59,7 @@ export function Tabs<K extends string>({
           >
             {Icon && <Icon size={16} aria-hidden="true" />}
             {text}
-            {count !== undefined && <span className="text-fg-subtle tabular-nums"> {count}</span>}
+            {count !== undefined && <span className="text-fg-muted tabular-nums"> {count}</span>}
           </button>
         );
       })}

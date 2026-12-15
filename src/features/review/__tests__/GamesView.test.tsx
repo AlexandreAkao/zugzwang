@@ -29,6 +29,7 @@ describe('GamesView', () => {
 
     const row = screen.getByText('Magnus').closest('tr');
     if (!row) throw new Error('row not found');
+    expect(within(row).getByText('PGN')).toHaveClass('text-zinc-500');
     fireEvent.click(within(row).getByRole('button', { name: 'Excluir partida' }));
     const dialog = await screen.findByRole('dialog', { name: 'Excluir partida' });
     expect(dialog).toHaveTextContent('Excluir esta partida e sua análise?');

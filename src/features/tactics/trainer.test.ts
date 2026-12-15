@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Puzzle } from './puzzles.ts';
 import {
+  DEFAULT_FILTERS,
   applyUci,
   emptyStats,
   expectedScore,
@@ -83,7 +84,65 @@ describe('tactics trainer logic', () => {
     expect(auto.every((p) => Math.abs(p.rating - 1200) <= 400)).toBe(true);
 
     const stats = { ...emptyStats(), recent: pool.slice(0, 19).map((p) => ({ id: p.id, ok: true, at: '' })) };
+    expect(pickPuzzle([backRank, mateIn1], DEFAULT_FILTERS, stats, backRank.id)).toBe(mateIn1);
     expect(pickPuzzle(pool, { theme: 'all', difficulty: 'auto' }, { ...stats, rating: 2100 }, undefined, () => 0)?.id).toBe('p19');
     expect(pickPuzzle(pool, { theme: 'nothing', difficulty: 'auto' }, stats)).toBeNull();
+  });
+});
+
+describe('mistake reviews', () => {
+  const today = new Date(2027, 0, 1);
+  const queued = { id: backRank.id, box: 1, due: '2027-01-01' };
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('queues a failure until local midnight even when the recent pool is exhausted', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 31, 23, 50) });
+    const { stats } = recordAttempt(emptyStats(), backRank, 'failed');
+    expect(stats.reviews).toEqual([queued]);
+    expect(pickPuzzle([backRank], DEFAULT_FILTERS, stats)).toBeNull();
+    vi.setSystemTime(today);
+    expect(pickPuzzle([mateIn1, backRank], DEFAULT_FILTERS, stats)).toBe(backRank);
+  });
+
+  it('picks the oldest due review matching the theme regardless of difficulty', () => {
+    vi.useFakeTimers({ now: today });
+    const stats = { ...emptyStats(), reviews: [queued, { ...queued, id: mateIn1.id, due: '2026-12-30' }] };
+    const bank = [backRank, mateIn1];
+    expect(pickPuzzle(bank, { theme: 'all', difficulty: 'hard' }, stats)).toBe(mateIn1);
+    expect(pickPuzzle(bank, { theme: 'hangingPiece', difficulty: 'hard' }, stats)).toBe(backRank);
+    expect(pickPuzzle(bank, { theme: 'fork', difficulty: 'hard' }, stats)).toBeNull();
+  });
+
+  it('preserves the queue on regular solves and retires a mistake after three clean reviews', () => {
+    const initial = { ...emptyStats(), reviews: [queued] };
+    const regular = recordAttempt(initial, mateIn1, 'solved', today).stats;
+    expect(regular.reviews).toEqual([queued]);
+    const first = recordAttempt(regular, backRank, 'solved', today).stats;
+    expect(first.reviews).toEqual([{ ...queued, box: 2, due: '2027-01-04' }]);
+    const second = recordAttempt(first, backRank, 'solved', new Date(2027, 0, 4)).stats;
+    expect(second.reviews).toEqual([{ ...queued, box: 3, due: '2027-01-11' }]);
+    const third = recordAttempt(second, backRank, 'solved', new Date(2027, 0, 11)).stats;
+    expect(third).toEqual({ ...regular, reviews: [] });
+  });
+
+  it.each([
+    ['solved', 3, '2027-01-08'],
+    ['assisted', 2, '2027-01-02'],
+    ['failed', 1, '2027-01-02'],
+  ] as const)('reschedules the review when %s without changing any performance stats', (outcome, box, due) => {
+    const stats = recordAttempt(emptyStats(), mateIn1, 'solved', today).stats;
+    const before = { ...stats, reviews: [{ ...queued, box: 2 }] };
+    const result = recordAttempt(before, backRank, outcome, today);
+    expect(result).toEqual({ delta: 0, stats: { ...stats, reviews: [{ id: backRank.id, box, due }] } });
+  });
+
+  it('drops the oldest entry when a 201st mistake is added', () => {
+    const reviews = Array.from({ length: 200 }, (_, i) => ({ ...queued, id: String(i) }));
+    const full = { ...emptyStats(), reviews };
+    const { stats } = recordAttempt(full, backRank, 'failed', new Date(2026, 11, 31));
+    expect(stats.reviews).toEqual([...reviews.slice(1), queued]);
   });
 });

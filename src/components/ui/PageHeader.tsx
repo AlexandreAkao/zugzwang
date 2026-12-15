@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { useDocumentTitle } from '../useDocumentTitle.ts';
 import { PrevIcon } from './icons.ts';
 
 type BackLink =
@@ -13,6 +14,7 @@ export type PageHeaderProps = {
 } & BackLink;
 
 export function PageHeader({ title, subtitle, actions, backTo, backLabel }: PageHeaderProps) {
+  useDocumentTitle(title);
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">

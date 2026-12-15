@@ -168,6 +168,11 @@ body {
   outline-offset: 2px;
 }
 
+/* The skip link focuses the entire content area. */
+main#main-content:focus-visible {
+  outline: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
