@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as engine from '../../../engine/index.ts';
@@ -6,6 +6,7 @@ import { setLocale, type Locale } from '../../../i18n/index.ts';
 import { displaySan } from '../../../lib/chess.ts';
 import { saveGame, type StoredGame } from '../../../lib/games.ts';
 import { paths } from '../../../lib/paths.ts';
+import { REDUCED_MOTION_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import GameReviewView from '../GameReviewView.tsx';
 import { LABELS } from '../labels.ts';
@@ -206,6 +207,37 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     expect(screen.getByRole('link', { name: c.myGames })).toHaveAttribute('href', '/review');
     expect(screen.getByText(kind === 'notFound' ? t.notFoundHelp : t.pgnUnreadableHelp)).toBeInTheDocument();
     expect(document.title).toBe(`${t[kind]} · Zugzwang`);
+  });
+});
+
+describe('the before view', () => {
+  const t = GAME['pt-BR'];
+  const pieceOn = (square: string) => document.querySelector(`[data-square="${square}"] [data-piece]`)?.getAttribute('data-piece');
+  const badgeSquare = () => screen.queryByTestId('square-badge')?.getAttribute('data-square');
+  /** The library applies a new position after a tick, even with no animation. */
+  const showsPiece = (square: string, piece: string | undefined) => waitFor(() => expect(pieceOn(square)).toBe(piece));
+
+  it('shows a best move as played and comes back on the next move it applies to', async () => {
+    setMediaQuery(REDUCED_MOTION_QUERY, true);
+    const game = await reviewedScholar('pt-BR');
+    openGame(game.id, 6); // 3...Nf6, a blunder
+    expect(pieceOn('f6')).toBe('bN');
+    expect(badgeSquare()).toBe('f6');
+
+    fireEvent.click(screen.getByRole('button', { name: t.showBefore }));
+    await showsPiece('g8', 'bN');
+    expect(badgeSquare()).toBeUndefined();
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' }); // 4. Qxf7#, the best move: no toggle, no before view
+    expect(screen.queryByRole('button', { name: t.showBefore })).toBeNull();
+    await showsPiece('f7', 'wQ');
+    expect(badgeSquare()).toBe('f7');
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' }); // back on Nf6: the stored preference shows the before view again
+    expect(screen.getByRole('button', { name: t.showBefore })).toHaveAttribute('aria-pressed', 'true');
+    await showsPiece('g8', 'bN');
+    expect(pieceOn('f6')).toBeUndefined();
+    expect(badgeSquare()).toBeUndefined();
   });
 });
 

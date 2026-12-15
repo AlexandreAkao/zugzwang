@@ -117,7 +117,11 @@ function GameReview({ game }: { game: StoredGame }) {
   const [flipped, setFlipped] = useState(false);
   const [showBefore, setShowBefore] = useState(false);
   const [section, setSection] = useState<Section>('move');
-  const shownPly = showBefore && ply > 0 ? ply - 1 : ply;
+  const move: MoveReview | undefined = runner.review && ply > 0 ? runner.review.moves[ply - 1] : undefined;
+  // The before view only applies where its toggle shows: a reviewed move that was not the best one.
+  // The preference itself stays, so the next such move opens in the before view again.
+  const before = showBefore && !!move && !playedBest(move);
+  const shownPly = before ? ply - 1 : ply;
 
   // Only navigation plays audio. Opening a deep link or toggling the preview stays silent.
   const previousPly = useRef(ply);
@@ -173,7 +177,6 @@ function GameReview({ game }: { game: StoredGame }) {
 
   const positions = review?.evals ?? runner.partial;
   const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
-  const move: MoveReview | undefined = review && ply > 0 ? review.moves[ply - 1] : undefined;
   const plyInfo = ply > 0 ? parsed.plies[ply - 1] : undefined;
   const fen = parsed.fens[shownPly];
   const evalPos = positions[shownPly];
@@ -197,13 +200,13 @@ function GameReview({ game }: { game: StoredGame }) {
 
   const arrows: BoardArrow[] = [];
   if (move) {
-    if (isMistakeMove(move) || showBefore) arrows.push({ from: move.from, to: move.to, color: CLASS_COLOR[move.classification] });
+    if (isMistakeMove(move) || before) arrows.push({ from: move.from, to: move.to, color: CLASS_COLOR[move.classification] });
     if (move.bestMove && !playedBest(move)) {
       arrows.push({ from: move.bestMove.slice(0, 2), to: move.bestMove.slice(2, 4), color: BOARD_ARROW.success });
     }
   }
   const badge =
-    move && plyInfo && !showBefore
+    move && plyInfo && !before
       ? {
           square: plyInfo.to,
           icon: <ClassGlyph cls={move.classification} />,
@@ -317,7 +320,7 @@ function GameReview({ game }: { game: StoredGame }) {
           move={move}
           san={plyInfo?.san}
           evalText={evalPos ? formatScore(evalPos.score, evalPos.terminal, evalPos.fen) : null}
-          showBefore={showBefore}
+          showBefore={before}
           onToggleBefore={() => setShowBefore((v) => !v)}
           analyzing={runner.status === 'running'}
           playerColor={game.playerColor}
@@ -379,7 +382,7 @@ function GameReview({ game }: { game: StoredGame }) {
             fen={fen}
             orientation={orientation}
             arrows={arrows}
-            lastMove={plyInfo && !showBefore ? { from: plyInfo.from, to: plyInfo.to } : null}
+            lastMove={plyInfo && !before ? { from: plyInfo.from, to: plyInfo.to } : null}
             squareBadge={badge}
           />
         }
