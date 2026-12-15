@@ -1,0 +1,140 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BOARD_ARROW } from '../../../components/boardTheme.ts';
+import { msg } from '../../../i18n/index.ts';
+import { paths } from '../../../lib/paths.ts';
+import { saveJSON } from '../../../lib/storage.ts';
+import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
+import { setMediaQuery } from '../../../test/matchMedia.ts';
+import type { TrendPoint } from '../insights.ts';
+import InsightsView from '../InsightsView.tsx';
+import { CLASS_COLOR, LABELS } from '../labels.ts';
+import { KEYS, loadIndex } from '../store.ts';
+import { TrendChart } from '../TrendChart.tsx';
+import { MOVE_CLASSES } from '../types.ts';
+import { seedMistakes } from './testUtils.ts';
+
+type BoardProps = { arrows?: { from: string; to: string; color: string }[]; interactive?: boolean };
+const boards: BoardProps[] = [];
+
+vi.mock('../../../components/Board.tsx', () => ({
+  Board: (props: BoardProps) => {
+    boards.push(props);
+    return <div data-testid="board" />;
+  },
+}));
+
+const l = msg(LABELS, 'pt-BR');
+
+function renderView() {
+  return render(
+    <MemoryRouter>
+      <InsightsView />
+    </MemoryRouter>,
+  );
+}
+
+/** The fill of a kit progress bar named `name`, with its value. */
+function bar(name: string) {
+  const el = screen.getByRole('progressbar', { name });
+  return { now: Number(el.getAttribute('aria-valuenow')), fill: el.firstElementChild?.className ?? '' };
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  boards.length = 0;
+});
+
+afterEach(cleanup);
+
+describe('InsightsView', () => {
+  it('draws the insights with the kit', () => {
+    const game = seedMistakes(4, true);
+    const view = renderView();
+
+    // Serious errors per 100 moves: 2 mistakes in 2 opening moves, none in the middlegame's one.
+    expect(bar(l.phase.opening)).toMatchObject({ now: 100, fill: expect.stringContaining('bg-danger') });
+    expect(bar(l.phase.middlegame)).toMatchObject({ now: 0, fill: expect.stringContaining('bg-danger') });
+    for (const motif of ['hanging_piece', 'material_loss', 'missed_tactic'] as const) {
+      expect(bar(l.motif[motif]).fill).toContain('bg-warning');
+    }
+    expect(bar(l.piece.p).fill).toContain('bg-info');
+    for (const c of MOVE_CLASSES.filter((c) => c !== 'forced')) {
+      expect(screen.getByTestId(`class-count-${c}`)).toBeInTheDocument();
+    }
+    expect(screen.queryByTestId('class-count-forced')).toBeNull();
+    // No class counts saved yet: no weakness to show.
+    expect(screen.queryByText('Seu principal ponto fraco')).toBeNull();
+
+    // Worst positions: read-only boards, the played move in its class colour and the best in green.
+    expect(boards.length).toBeGreaterThan(0);
+    expect(boards[0]).toMatchObject({
+      interactive: false,
+      arrows: [
+        { from: 'd2', to: 'd4', color: CLASS_COLOR.mistake },
+        { from: 'e2', to: 'e4', color: BOARD_ARROW.success },
+      ],
+    });
+    view.unmount();
+
+    const index = loadIndex();
+    saveJSON(KEYS.index, { [game.id]: { ...index[game.id], counts: { white: { mistake: 3, inaccuracy: 1 } } } });
+    renderView();
+
+    const weakness = screen.getByText('Seu principal ponto fraco').closest('section');
+    expect(weakness).toHaveClass('border-l-danger');
+    expect(weakness).toHaveTextContent('Erros na abertura');
+    // No card with a border inside another.
+    for (const section of document.querySelectorAll('section.border')) {
+      expect(section.querySelector('.border.rounded-card')).toBeNull();
+    }
+    expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
+  });
+
+  it('names every game in the trend and fits the phone', () => {
+    const points: TrendPoint[] = [
+      { gameId: 'g1', date: '2024-03-05', accuracy: 81.25, opponent: 'Ana', result: 'win' },
+      { gameId: 'g2', date: '2024-03-06', accuracy: 64.5, opponent: 'Bia', result: 'loss' },
+      { gameId: 'g3', date: '2024-03-07', accuracy: 72, opponent: 'Caio', result: 'draw' },
+    ];
+    const chart = (desktop: boolean) => {
+      setMediaQuery(DESKTOP_QUERY, desktop);
+      return render(
+        <MemoryRouter>
+          <TrendChart points={points} />
+        </MemoryRouter>,
+      );
+    };
+
+    const phone = chart(false);
+    const links = screen.getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual([
+      '05/03/2024 vs Ana: 81,3%',
+      '06/03/2024 vs Bia: 64,5%',
+      '07/03/2024 vs Caio: 72,0%',
+    ]);
+    expect(screen.getByRole('link', { name: '06/03/2024 vs Bia: 64,5%' })).toHaveAttribute('href', paths.reviewGame('g2'));
+    const svg = screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' });
+    expect(svg).toHaveAttribute('viewBox', '0 0 360 180');
+    for (const el of svg.querySelectorAll('*')) {
+      expect(el.getAttribute('fill') ?? '').not.toContain('#');
+      expect(el.getAttribute('stroke') ?? '').not.toContain('#');
+    }
+    expect(screen.getByText(/Linha laranja/)).toBeInTheDocument();
+    phone.unmount();
+
+    const desktop = chart(true);
+    expect(screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' })).toHaveAttribute('viewBox', '0 0 1000 200');
+    desktop.unmount();
+
+    setMediaQuery(DESKTOP_QUERY, false);
+    render(
+      <MemoryRouter>
+        <TrendChart points={points.slice(0, 1)} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('Revise pelo menos duas partidas para ver a evolução.')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+});

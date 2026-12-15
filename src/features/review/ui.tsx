@@ -5,7 +5,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { outcomeFor, outcomeLabel } from './format.ts';
 import { ClassGlyph } from './ClassGlyph.tsx';
-import { CLASS_TEXT, LABELS } from './labels.ts';
+import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
 import { GAME } from './messages.ts';
 import { MOVE_CLASSES, type Color, type MoveClass } from './types.ts';
 
@@ -72,13 +72,17 @@ export function StatTile({ label, value, hint, tone }: { label: string; value: R
   );
 }
 
-/** Horizontal bar used by the insight lists. */
-export function Bar({ value, max, color = '#ef4444' }: { value: number; max: number; color?: string }) {
-  const pct = max > 0 ? Math.max(2, (value / max) * 100) : 0;
+/** Filled pill of a move class: its glyph and label (or `children`) in the class colour. */
+export function ClassBadge({ cls, children, className }: { cls: MoveClass; children?: ReactNode; className?: string }) {
+  const l = useMessages(LABELS);
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
-      <div className="h-full rounded-full" style={{ width: `${value > 0 ? pct : 0}%`, backgroundColor: color }} />
-    </div>
+    <span
+      className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold', className)}
+      style={{ backgroundColor: CLASS_COLOR[cls], color: 'var(--zz-class-fg)' }}
+    >
+      <ClassGlyph cls={cls} />
+      {children ?? l.classLabel[cls]}
+    </span>
   );
 }
 

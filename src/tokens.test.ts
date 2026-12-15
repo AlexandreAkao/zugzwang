@@ -143,6 +143,8 @@ describe('design tokens', () => {
         expect(hex(b, 'class-fg')).toBe('#101010');
         expect(contrast(hex(b, `class-${c}-text`), hex(b, 'surface'))).toBeGreaterThanOrEqual(4.5);
         expect(contrast(hex(b, `class-${c}-text`), hex(b, 'surface-2'))).toBeGreaterThanOrEqual(4.5);
+        // The selected move in a move list sits on the accent tint.
+        expect(contrast(hex(b, 'class-' + c + '-text'), mix(hex(b, 'accent'), hex(b, 'surface'), 0.14))).toBeGreaterThanOrEqual(4.5);
         expect(contrast(hex(b, 'class-fg'), CLASS_COLOR[c])).toBeGreaterThanOrEqual(4.5);
       });
     }
