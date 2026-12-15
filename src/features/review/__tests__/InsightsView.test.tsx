@@ -130,12 +130,21 @@ describe('InsightsView', () => {
     expect(axisLabelRoom(svg)).toBeGreaterThanOrEqual(40);
     phone.unmount();
 
+    // From 640px the phone canvas would stretch its 14-unit labels to about 27px: a wider one keeps them near 14px.
+    setMediaQuery('(min-width: 40rem)', true);
+    const tablet = chart(false);
+    const middle = screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' });
+    expect(middle).toHaveAttribute('viewBox', '0 0 720 220');
+    expect(axisLabelRoom(middle)).toBeGreaterThanOrEqual(40);
+    tablet.unmount();
+
     const desktop = chart(true);
     const wide = screen.getByRole('group', { name: 'Precisão por partida ao longo do tempo' });
     expect(wide).toHaveAttribute('viewBox', '0 0 1000 200');
     expect(axisLabelRoom(wide)).toBeGreaterThanOrEqual(40);
     desktop.unmount();
 
+    setMediaQuery('(min-width: 40rem)', false);
     setMediaQuery(DESKTOP_QUERY, false);
     render(
       <MemoryRouter>
