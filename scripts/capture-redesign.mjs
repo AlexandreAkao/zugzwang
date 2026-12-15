@@ -760,9 +760,9 @@ async function captureMatrix() {
   }
 }
 
-/** The arrow drawn on the board, as squares under its two ends. */
-function arrowSquares() {
-  const host = document.querySelector('main [role="group"], main [role="img"]');
+/** The last arrow drawn on the board, as squares under its two ends; `label` picks the board by name. */
+function arrowSquares(label) {
+  const host = document.querySelector(label ? `main [aria-label="${label}"]` : 'main [role="group"], main [role="img"]');
   // react-chessboard draws each arrow as `<path d="Mx,y Lx,y">` with an arrowhead marker.
   const path = [...(host?.querySelectorAll('svg path[marker-end]') ?? [])].at(-1);
   const ends = path?.getAttribute('d').match(/M\s*([\d.]+)[ ,]([\d.]+)\s*L\s*([\d.]+)[ ,]([\d.]+)/);
@@ -1062,6 +1062,50 @@ async function boardTraversal(locale) {
   }
 }
 
+/** Arrows drawn by the read-only review board, which keeps its pieces out of reach of Tab. */
+function readOnlyArrows(label) {
+  const host = document.querySelector(`main [role="img"][aria-label="${label}"]`);
+  return host ? host.querySelectorAll('svg path[marker-end]').length : null;
+}
+
+/** The centre of a square, which must already be inside the viewport. */
+function squareCentre(sq) {
+  const r = document.querySelector(`[data-square="${sq}"]`)?.getBoundingClientRect();
+  if (!r || r.width === 0) return null;
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  return x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight ? { x, y } : null;
+}
+
+/**
+ * Right-button drag a2–a4 on the review board adds one arrow, and a left click clears it.
+ * The page draws its own arrows elsewhere, never a2–a4 (the starting position's a-pawn).
+ */
+async function reviewArrows(locale) {
+  const t = TEXT[locale];
+  const entry = newEntry(report.keyboard, { step: 12, part: 'review right-click arrows', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('review', 'light', locale, DESKTOP);
+  const before = await call(readOnlyArrows, t.board);
+  const from = await waitFor('square a2 in view', squareCentre, 'a2');
+  const to = await waitFor('square a4 in view', squareCentre, 'a4');
+  const empty = await waitFor('square h5 in view', squareCentre, 'h5');
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...from });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...from, button: 'right', buttons: 2, clickCount: 1 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...to, button: 'right', buttons: 2 });
+  await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...to, button: 'right', buttons: 0, clickCount: 1 });
+  await settle(120);
+  const drawn = await call(readOnlyArrows, t.board);
+  const arrow = await call(arrowSquares, t.board);
+  await mouseClick(empty.x, empty.y);
+  await settle(120);
+  const cleared = await call(readOnlyArrows, t.board);
+  entry.data = { before, drawn, arrow, cleared };
+  check(entry, 'read-only board present', 'a number of arrows', before, typeof before === 'number');
+  check(entry, 'right-button drag a2–a4 adds one arrow', before + 1, drawn, drawn === before + 1);
+  check(entry, 'the new arrow runs a2–a4', 'a2→a4', arrow, arrow?.from === 'a2' && arrow?.to === 'a4');
+  check(entry, 'a left click clears it', before, cleared, cleared === before);
+}
+
 // ------------------------------------------------------------------ Step 10: live region
 
 async function liveTactics(locale) {
@@ -1195,6 +1239,7 @@ async function main() {
         ['analysis keyboard', () => keyboardAnalysis(locale)],
         ['play keyboard and live', () => keyboardPlay(locale, liveEntry)],
         ['board traversal', () => boardTraversal(locale)],
+        ['review arrows', () => reviewArrows(locale)],
         ['tactics live', () => liveTactics(locale)],
         ['analysis live', () => liveAnalysis(locale)],
       ]) {
