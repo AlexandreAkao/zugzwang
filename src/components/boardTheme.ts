@@ -36,6 +36,9 @@ export const SQUARE_STYLES: {
 /** Literals: the bar stands for the piece colours, not for the theme. */
 export const EVAL_BAR = { white: '#f1ede6', black: '#2b2e33' } as const;
 
+/** Literals: the evaluation graph is drawn in the bar colours; the cursor and the guide keep 3:1 on both. */
+export const EVAL_GRAPH = { cursor: '#c8702a', guide: '#8a857d' } as const;
+
 /** Coordinates take the colour of the opposite square. */
 export function notationStyles(): Pick<ChessboardOptions, 'lightSquareNotationStyle' | 'darkSquareNotationStyle'> {
   return {

@@ -279,7 +279,14 @@ function GameReview({ game }: { game: StoredGame }) {
             </div>
           </div>
           <div className="mt-3">
-            <EvalGraph values={values} selected={ply} onSelect={setPly} markers={markers} phaseStart={review?.phaseStart} />
+            <EvalGraph
+              values={values}
+              selected={ply}
+              valueText={plyInfo ? `${plyInfo.moveNumber}${plyInfo.color === 'white' ? '.' : '...'} ${plyInfo.san}` : t.navStart}
+              onSelect={setPly}
+              markers={markers}
+              phaseStart={review?.phaseStart}
+            />
             <p className="mt-1 text-xs text-zinc-500">{t.graphHelp}</p>
           </div>
         </div>
