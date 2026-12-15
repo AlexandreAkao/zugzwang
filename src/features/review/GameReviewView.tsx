@@ -426,7 +426,7 @@ function PlayerRow({ color, name, rating, clock, isTurn }: {
       {elo && /^\d+$/.test(elo) && <span className="shrink-0 text-xs tabular-nums text-fg-muted">({elo})</span>}
       {clock !== undefined && (
         <span className={cn(
-          'ml-auto flex h-8 min-w-23 shrink-0 items-center justify-between gap-2 rounded-control border px-2.5 font-mono text-base font-semibold tabular-nums',
+          'ml-auto flex h-8 min-w-23 shrink-0 items-center justify-between gap-2 rounded-control border px-2.5 text-base font-semibold tabular-nums',
           isTurn ? 'border-accent/40 bg-accent-soft text-accent-text' : 'border-line bg-surface text-fg-muted',
         )}>
           <ClockIcon aria-hidden="true" className="size-4" />
