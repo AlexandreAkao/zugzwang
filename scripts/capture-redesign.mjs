@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Seeded browser round of the redesign: screenshots of every board-page and games-area scene and
- * the automated layout, keyboard and live-region checks, in a headless Chrome driven over the
+ * Seeded browser round of the redesign: screenshots of every board-page, games-area and openings-area
+ * scene and the automated layout, keyboard and live-region checks, in a headless Chrome driven over the
  * DevTools Protocol.
  *
  *   ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed
@@ -13,7 +13,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, location, MutationObserver, Node, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,9 +30,16 @@ const SIZES = [
 ];
 const MOBILE = [390, 844];
 const DESKTOP = [1440, 900];
-const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills']);
-/** Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section). */
-const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills']);
+const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train']);
+/**
+ * Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section).
+ * Play's setup does so only from 1024px: on a phone Start follows the level, inside the section.
+ */
+const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills', 'train']);
+const ACTIONS_FROM = { setup: 1024 };
+/** The opening the openings scenes use, and its Advance variation (3.e5) for the trainer. */
+const OPENING = 'caro-kann';
+const ADVANCE = 'e4 c6 d4 d5 e5';
 /** The games area's four tabs, in order. */
 const GAMES_ROUTES = ['/review', '/review/import', '/review/mistakes', '/review/train'];
 
@@ -78,6 +85,15 @@ const TEXT = {
     notBest: (san) => `${san} não é o melhor lance.`,
     drillBest: (san) => `Correto! ${san} é o melhor lance.`,
     drillActions: ['Dica', 'Ver solução', 'Pular'],
+    forward: 'Avançar',
+    studyTabs: ['Jogada', 'Lances'],
+    startTraining: 'Começar treino',
+    reviewLines: (n) => `Revisar ${n} linhas`,
+    opponentPlayed: (move) => `Oponente jogou ${move}.`,
+    playAsBlack: 'Jogue o lance do repertório com as Pretas.',
+    notRepertoire: (move) => `${move} não é o lance do repertório.`,
+    byOpening: 'Por abertura',
+    level: 'Nível',
   },
   en: {
     skip: 'Skip to content',
@@ -119,6 +135,15 @@ const TEXT = {
     notBest: (san) => `${san} isn’t the best move.`,
     drillBest: (san) => `Correct! ${san} is the best move.`,
     drillActions: ['Hint', 'Show solution', 'Skip'],
+    forward: 'Forward',
+    studyTabs: ['Move', 'Moves'],
+    startTraining: 'Start training',
+    reviewLines: (n) => `Review ${n} lines`,
+    opponentPlayed: (move) => `Opponent played ${move}.`,
+    playAsBlack: 'Play the repertoire move as Black.',
+    notRepertoire: (move) => `${move} isn't the repertoire move.`,
+    byOpening: 'By opening',
+    level: 'Level',
   },
 };
 
@@ -670,6 +695,18 @@ const liveNodesAdded = (state) => state.log.flatMap((l) => l.added);
 // ------------------------------------------------------------------ scenes
 
 const tacticsLiveHas = (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text);
+const ariaButton = (label) => [...document.querySelectorAll('main button')].find((b) => b.getAttribute('aria-label') === label && b.getClientRects().length > 0);
+/** The trainer's live region holds `text` and the board takes moves. */
+const trainTurn = (text, label) =>
+  Boolean(document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent.includes(text) && document.querySelector(`main [role="group"][aria-label="${label}"]`));
+
+/** Picks the opponent's variation in the training setup, the way a change of the select does. */
+function selectVariation(key) {
+  const select = document.querySelector('main select');
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, key);
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  return select.value === key;
+}
 
 const SCENES = {
   today: {
@@ -679,6 +716,36 @@ const SCENES = {
   openings: {
     path: () => '/openings',
     ready: () => waitFor('openings catalogue', () => document.querySelectorAll('main a[href^="/openings/"]').length > 3),
+  },
+  opening: {
+    path: () => `/openings/${OPENING}`,
+    ready: () => waitFor('opening sections', () => document.querySelector('main h1') && document.querySelectorAll('main h2').length >= 3),
+  },
+  study: {
+    path: () => `/openings/${OPENING}/study`,
+    ready: async (t) => {
+      await waitFor('interactive study board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board);
+      // Two steps ahead: 1. e4 c6.
+      for (let i = 0; i < 2; i++) await clickAt('Forward', ariaButton, [t.forward]);
+      await waitFor('study on 1...c6', () => document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent.includes('1...c6'));
+    },
+  },
+  trainSetup: {
+    path: () => `/openings/${OPENING}/train`,
+    ready: (t) => waitFor('Start training', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.startTraining),
+  },
+  train: {
+    path: () => `/openings/${OPENING}/train`,
+    ready: async (t) => {
+      await SCENES.trainSetup.ready(t);
+      await call(selectVariation, ADVANCE);
+      await clickAt('Start training', byText, ['button', t.startTraining, 'main']);
+      await waitFor("the user's turn after 1.e4", trainTurn, t.opponentPlayed('1.e4'), t.board);
+    },
+  },
+  queue: {
+    path: () => '/openings/review',
+    ready: (t) => waitFor('review two lines', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.reviewLines(2)),
   },
   tactics: {
     path: () => '/tactics',
@@ -774,7 +841,7 @@ function checkLayout(entry, m, scene, [width]) {
       check(entry, 'desktop grid', true, ws.desktop, ws.desktop);
       check(entry, 'panel 24px from the board column', 24, ws.gap, Math.abs(ws.gap - 24) <= 0.5);
     }
-    if (WITH_ACTIONS.has(scene)) check(entry, 'actions present', 'actions row', Boolean(ws.actions), Boolean(ws.actions));
+    if (WITH_ACTIONS.has(scene) && width >= (ACTIONS_FROM[scene] ?? 0)) check(entry, 'actions present', 'actions row', Boolean(ws.actions), Boolean(ws.actions));
     if (ws.actions) {
       check(entry, 'actions outside the scrolling body', 'not in a scroller or tab panel', ws.actions, !ws.actions.inScroller && !ws.actions.inTabpanel);
     }
@@ -809,6 +876,7 @@ async function captureMatrix() {
     }
     await captureWrong(theme);
     await captureDrillWrong(theme);
+    await captureTrainWrong(theme);
   }
 }
 
@@ -1218,6 +1286,275 @@ async function liveGames(locale) {
   state = await liveState();
   checkSingleLive(drills, state);
   drills.data.text = state.text;
+}
+
+// ------------------------------------------------------------------ openings area: phase 3B checks
+
+/** Every arrow on the board as `from→to`, read from the squares under its two ends. */
+function allArrows(label) {
+  const host = document.querySelector(`main [aria-label="${label}"]`);
+  const squareAt = (px, py) =>
+    [...host.querySelectorAll('[data-square]')].find((s) => {
+      const r = s.getBoundingClientRect();
+      return px >= r.left && px <= r.right && py >= r.top && py <= r.bottom;
+    })?.dataset.square;
+  return [...(host?.querySelectorAll('svg path[marker-end]') ?? [])].map((path) => {
+    const ends = path.getAttribute('d').match(/M\s*([\d.]+)[ ,]([\d.]+)\s*L\s*([\d.]+)[ ,]([\d.]+)/);
+    if (!ends) return '?';
+    const owner = path.ownerSVGElement;
+    const svg = owner.getBoundingClientRect();
+    const vb = owner.viewBox.baseVal;
+    const sx = vb && vb.width ? svg.width / vb.width : 1;
+    const sy = vb && vb.height ? svg.height / vb.height : 1;
+    const [x1, y1, x2, y2] = ends.slice(1).map(Number);
+    return `${squareAt(svg.left + x1 * sx, svg.top + y1 * sy)}→${squareAt(svg.left + x2 * sx, svg.top + y2 * sy)}`;
+  });
+}
+
+/** Pieces with a running transform transition, the trace an animated return would leave. */
+function movingPieces() {
+  return [...document.querySelectorAll('main [data-square] [data-piece]')]
+    .map((p) => p.closest('[style*="transform"], [style*="transition"]') ?? p)
+    .filter((el) => {
+      const cs = getComputedStyle(el);
+      const durations = cs.transitionDuration.split(',').map((d) => parseFloat(d));
+      return cs.transform !== 'none' && durations.some((d) => d > 0);
+    }).length;
+}
+
+/**
+ * The trainer at 390×844 on the Advance, after 1. e4: e7–e5 is rejected, read as not the repertoire
+ * move, marked e7–e5 with the board back on 1. e4 and nothing pointing at c6; c7–c6 then goes
+ * through without another button. With reduced motion the board must be back at the verdict.
+ */
+async function trainWrongFlow(entry, theme, file, reduced) {
+  const t = TEXT['pt-BR'];
+  await openScene('train', theme, 'pt-BR', MOBILE);
+  entry.data.scrollYAfterStart = await call(() => scrollY);
+  const start = await call(boardPosition);
+  await clickSquare('e7', { scroll: false });
+  await clickSquare('e5', { scroll: false });
+  const verdict = t.notRepertoire('1...e5');
+  await waitFor('e5 rejected', (text) => document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent.includes(text), verdict);
+  const atVerdict = { position: await call(boardPosition), moving: await call(movingPieces) };
+  if (file) await screenshot(file);
+  const geo = await call(mobileGeometry, DRILL_VERDICT, t.board);
+  entry.data.trainWrong = geo;
+  checkMobileFit(entry, geo);
+  const state = await liveState();
+  entry.data.liveText = state.text;
+  check(entry, 'live region reads 1...e5 is not the repertoire move', `${verdict} …`, state.text, Boolean(state.text?.startsWith(verdict)));
+  const arrows = await call(allArrows, t.board);
+  entry.data.arrows = arrows;
+  check(entry, 'one arrow, e7–e5', ['e7→e5'], arrows, arrows.length === 1 && arrows[0] === 'e7→e5');
+  if (reduced) {
+    entry.data.atVerdict = atVerdict;
+    check(entry, 'board back on 1. e4 at the verdict, nothing moving', 'same position, 0 moving', { same: atVerdict.position === start, moving: atVerdict.moving }, atVerdict.position === start && atVerdict.moving === 0);
+  }
+  await settle(250);
+  const back = await call(boardPosition);
+  check(entry, 'the board is back on 1. e4', 'same position', back === start ? 'same' : back, back === start);
+  const text = await call(() => document.querySelector('main').innerText);
+  const c6 = [...arrows.filter((a) => a.includes('c6') || a.includes('c7')), ...(text.match(/.{0,20}c6.{0,20}/g) ?? [])];
+  check(entry, 'no arrow and no text with c6', [], c6, c6.length === 0);
+  await clickSquare('c7', { scroll: false });
+  await clickSquare('c6', { scroll: false });
+  const accepted = await waitFor('c7–c6 accepted and 2.d4', trainTurn, t.opponentPlayed('2.d4'), t.board).catch((e) => String(e.message));
+  check(entry, 'c7–c6 accepted without another button', t.opponentPlayed('2.d4'), accepted === true ? t.opponentPlayed('2.d4') : accepted, accepted === true);
+}
+
+async function captureTrainWrong(theme) {
+  const file = `${theme}-train-wrong-390.png`;
+  const entry = newEntry(report.captures, { step: 'phase', scene: 'train-wrong', theme, locale: 'pt-BR', size: MOBILE.join('x'), file });
+  try {
+    await trainWrongFlow(entry, theme, file, false);
+    entry.data.file = join(outDir, file);
+  } catch (error) {
+    check(entry, 'scene captured', file, String(error.message ?? error), false);
+  }
+  const reduced = newEntry(report.captures, { step: 'phase', scene: 'train-wrong (reduced motion)', theme, locale: 'pt-BR', size: MOBILE.join('x') });
+  try {
+    await reducedMotion(true);
+    await trainWrongFlow(reduced, theme, null, true);
+  } catch (error) {
+    check(reduced, 'reduced-motion run', 'completes', String(error.message ?? error), false);
+  } finally {
+    await reducedMotion(false);
+  }
+  console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length + reduced.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/** Board, verdict, the controls row under it (study) and the panel's actions (trainer), against the window. */
+function workspaceFrame(boardLabel) {
+  const live = document.querySelector('main [aria-live="polite"][aria-atomic="true"]');
+  const feedback = live?.nextElementSibling;
+  const controls = feedback?.nextElementSibling ?? null;
+  const panel = live?.parentElement.nextElementSibling;
+  const last = panel?.lastElementChild;
+  const actions = last && !last.matches('[role="tabpanel"]') && last.querySelector('button, a') && !last.querySelector('[role="tab"]') ? last : null;
+  const board = document.querySelector(`main [aria-label="${boardLabel}"]`);
+  const box = (el) => {
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: +r.top.toFixed(1), bottom: +r.bottom.toFixed(1), left: +r.left.toFixed(1), right: +r.right.toFixed(1), height: +r.height.toFixed(1), inside: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight + 0.5 && r.right <= innerWidth + 0.5 };
+  };
+  const tallest = controls ? Math.max(...[...controls.children].map((c) => c.getBoundingClientRect().height)) : null;
+  return {
+    scrollY,
+    innerHeight,
+    pageScroll: document.scrollingElement.scrollHeight - innerHeight,
+    board: box(board),
+    feedback: box(feedback),
+    controls: box(controls),
+    controlsItems: controls?.children.length ?? 0,
+    controlsOneLine: controls ? controls.getBoundingClientRect().height <= tallest + 1 : null,
+    actions: box(actions),
+  };
+}
+
+/** Study and trainer at 1024×768 and 1440×900: board, verdict and controls inside the window. */
+async function openingsFit() {
+  const t = TEXT['pt-BR'];
+  for (const size of [[1024, 768], DESKTOP]) {
+    const study = newEntry(report.captures, { step: 'phase', scene: 'study fit', theme: 'light', locale: 'pt-BR', size: size.join('x') });
+    await openScene('study', 'light', 'pt-BR', size);
+    await call(() => window.scrollTo(0, 0));
+    await settle(100);
+    const s = await call(workspaceFrame, t.board);
+    study.data = s;
+    check(study, 'board, verdict and controls inside the window', 'inside at scrollY 0', s, s.scrollY === 0 && s.board?.inside && s.feedback?.inside && s.controls?.inside);
+    // Four steps and Show arrows; the analyze link lives in the Jogada section.
+    check(study, 'five controls on one line', '5, one line', { items: s.controlsItems, oneLine: s.controlsOneLine, height: s.controls?.height }, s.controlsItems === 5 && s.controlsOneLine);
+
+    for (const wrong of [false, true]) {
+      const train = newEntry(report.captures, { step: 'phase', scene: wrong ? 'train fit after a wrong move' : 'train fit', theme: 'light', locale: 'pt-BR', size: size.join('x') });
+      await openScene('train', 'light', 'pt-BR', size);
+      await call(() => window.scrollTo(0, 0));
+      await settle(100);
+      if (wrong) {
+        await clickSquare('e7', { scroll: false });
+        await clickSquare('e5', { scroll: false });
+        await waitFor('e5 rejected', (text) => document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent.includes(text), t.notRepertoire('1...e5'));
+        // The engine comparison may lengthen the verdict; give it a moment.
+        await settle(1500);
+      }
+      const f = await call(workspaceFrame, t.board);
+      train.data = f;
+      check(train, 'board, verdict and actions inside the window', 'inside at scrollY 0', f, f.scrollY === 0 && f.board?.inside && f.feedback?.inside && f.actions?.inside);
+    }
+  }
+}
+
+/**
+ * Study: ArrowRight on the Jogada tab opens Lances and keeps the move; on the body it steps one.
+ * Play: a focused piece plays e2–e4 by clicks, and on the bot's turn the focus is the named board.
+ */
+async function keyboardOpenings(locale) {
+  const t = TEXT[locale];
+  const study = newEntry(report.keyboard, { step: 'phase', part: 'study keys', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('study', 'light', locale, DESKTOP);
+  const liveText = () => document.querySelector('main [aria-live="polite"][aria-atomic="true"]')?.textContent ?? '';
+  const live0 = await call(liveText);
+  const position0 = await call(boardPosition);
+  await call((label) => [...document.querySelectorAll('main [role="tab"]')].find((x) => x.textContent.trim() === label).focus(), t.studyTabs[0]);
+  const onTab = await press('ArrowRight');
+  await settle(200);
+  const selected = await call(() => document.querySelector('main [role="tab"][aria-selected="true"]')?.textContent.trim() ?? null);
+  const live1 = await call(liveText);
+  const position1 = await call(boardPosition);
+  check(study, `ArrowRight on the ${t.studyTabs[0]} tab opens ${t.studyTabs[1]}`, t.studyTabs[1], { focus: onTab.name, selected }, onTab.role === 'tab' && onTab.name === t.studyTabs[1] && selected === t.studyTabs[1]);
+  check(study, 'the move stays', 'same position and live text', { samePosition: position1 === position0, live: live1 }, position1 === position0 && live1 === live0);
+  await call(() => document.activeElement?.blur());
+  const onBody = await press('ArrowRight');
+  await settle(250);
+  const live2 = await call(liveText);
+  const position2 = await call(boardPosition);
+  study.data = { live0, onTab: focusStop(onTab), onBody: focusStop(onBody), live2 };
+  check(study, 'ArrowRight on the body steps one move (to 2.d4)', '2.d4', live2, position2 !== position0 && live2.startsWith('2.d4'));
+
+  const play = newEntry(report.keyboard, { step: 'phase', part: 'play board focus', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('play', 'light', locale, DESKTOP);
+  // Records the focus the moment the board locks (its host turns into an image).
+  await call((label) => {
+    const host = document.querySelector(`main [aria-label="${label}"]`);
+    window.__zzLock = null;
+    const observer = new MutationObserver(() => {
+      if (window.__zzLock || host.getAttribute('role') !== 'img') return;
+      const el = document.activeElement;
+      window.__zzLock = { activeIsBoard: el === host, tag: el?.tagName.toLowerCase() ?? null, role: el?.getAttribute('role') ?? null, label: el?.getAttribute('aria-label') ?? null };
+      observer.disconnect();
+    });
+    observer.observe(host, { attributes: true, attributeFilter: ['role'] });
+  }, t.board);
+  const piece = await call(() => {
+    const el = document.querySelector('main [data-square="e2"] [role="button"], main [data-square="e2"] [tabindex="0"]');
+    el?.focus();
+    return el ? document.activeElement === el : false;
+  });
+  check(play, 'the e2 pawn takes focus', true, piece, piece === true);
+  await clickSquare('e2', { scroll: false });
+  await clickSquare('e4', { scroll: false });
+  const onLock = await waitFor('board locked', () => window.__zzLock).catch((e) => String(e.message));
+  const botTurn = await call(() => JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null')?.moves.length === 1);
+  const now = await focusInfo();
+  play.data = { onLock, botTurnAtRead: botTurn, now: focusStop(now) };
+  check(play, "on the bot's turn the focus is the named board", `image "${t.board}"`, onLock, onLock?.activeIsBoard === true && onLock.role === 'img' && onLock.label === t.board);
+  if (botTurn) check(play, 'still the named board when read', `image "${t.board}"`, { role: now.role, name: now.name }, now.role === 'image' && now.name === t.board);
+}
+
+/** One live node in the study and the trainer; the trainer reads the opponent's move and the turn. */
+async function liveOpenings(locale) {
+  const t = TEXT[locale];
+  const study = newEntry(report.live, { step: 'phase', part: 'study', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('study', 'light', locale, DESKTOP);
+  let state = await liveState();
+  checkSingleLive(study, state);
+  study.data.text = state.text;
+
+  const train = newEntry(report.live, { step: 'phase', part: 'train', locale, theme: 'light', size: DESKTOP.join('x') });
+  await openScene('train', 'light', locale, DESKTOP);
+  state = await liveState();
+  checkSingleLive(train, state);
+  train.data.text = state.text;
+  const expected = `${t.opponentPlayed('1.e4')} ${t.playAsBlack}`;
+  check(train, "reads the opponent's move and the turn", expected, state.text, state.text === expected);
+}
+
+/** At 390×844: Insights' Por abertura without a table, Play's Start after the level, the catalogue's labels whole. */
+async function phonesOpenings() {
+  const t = TEXT['pt-BR'];
+  const insights = newEntry(report.captures, { step: 'phase', scene: 'insights by opening', theme: 'light', locale: 'pt-BR', size: MOBILE.join('x') });
+  await openScene('insights', 'light', 'pt-BR', MOBILE);
+  const card = await call((title) => {
+    const h = [...document.querySelectorAll('main h2')].find((x) => x.textContent.trim() === title);
+    const section = h?.closest('section');
+    return section ? { tables: section.querySelectorAll('table').length, items: section.querySelectorAll('li').length } : null;
+  }, t.byOpening);
+  insights.data = card;
+  check(insights, `${t.byOpening} without a table, as a list`, '0 tables, items', card, card && card.tables === 0 && card.items > 0);
+
+  const setup = newEntry(report.captures, { step: 'phase', scene: 'play setup order', theme: 'light', locale: 'pt-BR', size: MOBILE.join('x') });
+  await openScene('setup', 'light', 'pt-BR', MOBILE);
+  const order = await call((level, start) => {
+    const group = document.querySelector(`main [role="radiogroup"][aria-label="${level}"]`);
+    const button = [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === start && b.getClientRects().length > 0);
+    if (!group || !button) return { group: Boolean(group), button: Boolean(button) };
+    return {
+      after: Boolean(group.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING),
+      groupBottom: Math.round(group.getBoundingClientRect().bottom),
+      buttonTop: Math.round(button.getBoundingClientRect().top),
+    };
+  }, t.level, t.start);
+  setup.data = order;
+  check(setup, `${t.start} after the level`, 'after, below', order, order.after && order.buttonTop >= order.groupBottom);
+
+  for (const locale of ['pt-BR', 'en']) {
+    const catalogue = newEntry(report.captures, { step: 'phase', scene: 'openings catalogue', theme: 'light', locale, size: MOBILE.join('x') });
+    await openScene('openings', 'light', locale, MOBILE);
+    const m = await call(measurePage, { workspace: false, boardLabel: TEXT[locale].board });
+    catalogue.data = { cutLabels: m.cutLabels };
+    check(catalogue, 'labels whole', [], m.cutLabels, m.cutLabels.length === 0);
+  }
 }
 
 // ------------------------------------------------------------------ Step 9: keyboard and names
@@ -1682,6 +2019,8 @@ async function main() {
       ['review phone', reviewPhone],
       ['review fit', reviewFit],
       ['games tabs', gamesTabs],
+      ['openings fit', openingsFit],
+      ['openings phones', phonesOpenings],
     ]) {
       try {
         await run();
@@ -1704,6 +2043,8 @@ async function main() {
         ['analysis live', () => liveAnalysis(locale)],
         ['games keyboard', () => keyboardGames(locale)],
         ['games live', () => liveGames(locale)],
+        ['openings keyboard', () => keyboardOpenings(locale)],
+        ['openings live', () => liveOpenings(locale)],
       ]) {
         try {
           await run();
@@ -1735,6 +2076,7 @@ async function main() {
     ...Object.keys(SCENES).flatMap((scene) => SIZES.map(([w]) => `${theme}-${scene}-${w}.png`)),
     `${theme}-wrong-390.png`,
     `${theme}-drill-wrong-390.png`,
+    `${theme}-train-wrong-390.png`,
   ]);
   // Only images written by this run count: an old PNG left in the directory is stale, not present.
   const startedAt = Date.parse(report.startedAt);

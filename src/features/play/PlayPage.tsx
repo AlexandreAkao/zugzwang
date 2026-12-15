@@ -9,7 +9,6 @@ import {
   Radio,
   requestConfirm,
   SegmentedControl,
-  Spinner,
   type FeedbackBoxProps,
   type SegmentedOption,
 } from '../../components/ui.tsx';
@@ -21,6 +20,7 @@ import { saveGame } from '../../lib/games.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { paths } from '../../lib/paths.ts';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage.ts';
+import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import {
   buildPgn,
   outcomeOf,
@@ -69,6 +69,8 @@ export default function PlayPage() {
         onStart={(g) => {
           setFinished(null);
           setGame(g);
+          // On a phone Start follows the levels: open the match at the top, with the board in view.
+          window.scrollTo(0, 0);
         }}
       />
     );
@@ -91,6 +93,7 @@ export default function PlayPage() {
 function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
   const locale = useLocale();
   const m = useMessages(playMessages);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
   const [prefs, setPrefs] = useState<Prefs>(() => loadJSON<Prefs>(PREFS_KEY, { color: 'white', levelId: 3 }));
 
   function start() {
@@ -98,6 +101,12 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
     const playerColor: PlayerColor = prefs.color === 'random' ? (Math.random() < 0.5 ? 'white' : 'black') : prefs.color;
     onStart({ playerColor, levelId: prefs.levelId, moves: [], startedAt: new Date().toISOString() });
   }
+
+  const startButton = (
+    <Button variant="primary" onClick={start}>
+      {m.start}
+    </Button>
+  );
 
   const colorOptions: SegmentedOption<ColorChoice>[] = [
     { value: 'white', label: m.colors.white },
@@ -145,6 +154,8 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
           })}
         </div>
       </div>
+      {/* On a phone, Start follows the choices it confirms; on desktop it sits in the panel footer. */}
+      {!desktop && <div>{startButton}</div>}
     </div>
   );
 
@@ -154,11 +165,7 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
       <BoardWorkspace
         board={<Board fen={START_FEN} orientation={prefs.color === 'black' ? 'black' : 'white'} />}
         announcement=""
-        actions={
-          <Button variant="primary" onClick={start}>
-            {m.start}
-          </Button>
-        }
+        actions={desktop ? startButton : undefined}
         panelLabel={m.title}
         sections={[{ key: 'setup', label: m.newGame, content: setup }]}
         active="setup"
@@ -357,13 +364,17 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
   } else {
     announcement = last ? `${moveText(last.san)} ${turnText}` : turnText;
     // While the engine has failed, the alert in the Game section speaks for the bot's turn.
+    // The turn is said here only, once: the title before the first move, the line under the last move after it.
     const turn = engineError ? null : turnText;
-    const title = last ? moveText(displaySan(last.san)) : turn;
-    if (title) {
+    if (last) {
       feedback = (
-        <FeedbackBox tone="neutral" title={title} className="tabular-nums">
-          {last && turn && <p>{turn}</p>}
+        <FeedbackBox tone="neutral" title={moveText(displaySan(last.san))} className="tabular-nums">
+          {turn && <p data-testid="turn-status">{turn}</p>}
         </FeedbackBox>
+      );
+    } else if (turn) {
+      feedback = (
+        <FeedbackBox tone="neutral" title={<span data-testid="turn-status">{turn}</span>} className="tabular-nums" />
       );
     }
   }
@@ -382,22 +393,16 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     tip
   ) : (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-8 items-center gap-2 text-sm" data-testid="turn-status">
-        {engineError ? (
-          <Button size="sm" onClick={() => setEngineFailure('retry')}>
-            {m.retry}
-          </Button>
-        ) : botTurn ? (
-          <>
-            {/* The live line already speaks for the wait; the spinner is only seen. */}
-            <Spinner size="sm" decorative className="shrink-0" />
-            <span className="text-fg-muted">{m.thinking}</span>
-          </>
-        ) : (
-          <span className="font-medium text-accent-text">{turnText}</span>
-        )}
-      </div>
-      {engineError && <FeedbackBox tone="danger" role="alert" title={engineError.message || m.engineError} />}
+      {engineError && (
+        <>
+          <div>
+            <Button size="sm" onClick={() => setEngineFailure('retry')}>
+              {m.retry}
+            </Button>
+          </div>
+          <FeedbackBox tone="danger" role="alert" title={engineError.message || m.engineError} />
+        </>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={takeback} disabled={!undo} title={m.takebackHint}>
           {m.takeback}

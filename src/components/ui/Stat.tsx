@@ -45,7 +45,7 @@ export function Stat({
       <span className={cn('block text-2xl font-semibold tabular-nums', VALUE_TONE[tone])}>
         {value}
       </span>
-      {hint != null && <span className="mt-1 block text-xs text-fg-muted">{hint}</span>}
+      {hint != null && <div className="mt-1 block text-xs text-fg-muted">{hint}</div>}
     </div>
   );
 }

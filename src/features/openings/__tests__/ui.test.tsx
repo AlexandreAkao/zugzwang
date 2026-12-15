@@ -52,7 +52,7 @@ describe('openings UI in English', () => {
     expect(screen.getByRole('heading', { name: 'Openings and Defenses' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Openings with White' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Defenses with Black' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'White' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'White' })).toBeInTheDocument();
     expectNoPortuguese();
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search openings' }), { target: { value: 'Caro-Kann Advance' } });
@@ -83,22 +83,23 @@ describe('openings UI in English', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
     expect(screen.getByText('The Caro-Kann: prepares ...d5 with support from the c-pawn.')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
-    expect(screen.getByRole('button', { name: 'c6' })).toHaveClass('text-zinc-500');
+    expect(screen.getByRole('button', { name: 'c6' })).toHaveClass('text-fg-muted');
     expectNoPortuguese();
   });
 
-  it('trains a specific opponent variation and rejects a wrong move with "Out of book"', async () => {
+  it('trains a specific opponent variation and sends a wrong move back', async () => {
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     setLocale('en');
     renderAt(`/openings/caro-kann/train?variation=${encodeURIComponent('e4 c6 d4 d5 e5')}`);
     expect(screen.getByText('How will White play?')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: "Opponent's variation" })).toHaveValue('e4 c6 d4 d5 e5');
     expect(screen.getByText('2 lines selected')).toBeInTheDocument();
+    expect(screen.getByText(/If you miss, the board goes back and you try again; Hint and Show solution help when you ask\./)).toBeInTheDocument();
     expectNoPortuguese();
 
-    fireEvent.click(screen.getByRole('button', { name: '🎯 Start training' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
     expect(play).not.toHaveBeenCalled();
-    expect(await screen.findByText('Your turn', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(play).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Play the repertoire move as Black.')).toBeInTheDocument();
 
@@ -108,9 +109,25 @@ describe('openings UI in English', () => {
     });
     expect(accepted).toBe(false);
     expect(play).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('❌ Out of book')).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('1...e5 is not the repertoire move. The correct move is 1...c6 (green arrow).');
-    expect(await screen.findByText('Stockfish (depth 12, from your point of view):')).toBeInTheDocument();
+    expect(screen.getByText("1...e5 isn't the repertoire move.")).toBeInTheDocument();
+    expect(
+      await screen.findByText('Stockfish, from your point of view: your move -0.25, the repertoire move -0.25. Try another move.'),
+    ).toBeInTheDocument();
+    expectNoPortuguese();
+  });
+
+  it('shows the empty review queue and a missing opening in English', () => {
+    setLocale('en');
+    const queue = renderAt('/openings/review');
+    expect(screen.getByRole('heading', { level: 1, name: 'Due for review today' })).toBeInTheDocument();
+    expect(screen.getByText('No lines due today.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pick an opening to train' })).toHaveAttribute('href', '/openings');
+    expectNoPortuguese();
+    queue.unmount();
+
+    renderAt('/openings/xyz/train');
+    expect(screen.getByRole('heading', { level: 1, name: 'Opening not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all openings' })).toHaveAttribute('href', '/openings');
     expectNoPortuguese();
   });
 

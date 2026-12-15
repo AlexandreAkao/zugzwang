@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
-import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
+import { DESKTOP_QUERY, TABLET_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import { formatDate, percent, playerName } from './format.ts';
 import type { TrendPoint } from './insights.ts';
 import { INSIGHTS } from './messages.ts';
@@ -25,9 +25,6 @@ const CANVAS = {
   tablet: { width: 720, height: 220, left: 48, right: 12, vertical: 16, dot: 6 },
   desktop: { width: 1000, height: 200, left: 48, right: 16, vertical: 16, dot: 6 },
 } as const;
-
-/** Tailwind's `sm`, where the middle canvas starts. */
-const TABLET_QUERY = '(min-width: 40rem)';
 
 /** Moving average over the last 5 games. */
 function movingAverage(points: TrendPoint[]): number[] {

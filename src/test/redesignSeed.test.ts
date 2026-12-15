@@ -10,6 +10,11 @@ import { DEFAULT_SETTINGS } from '../features/review/types.ts';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from '../features/review/__tests__/testUtils.ts';
 import { PUZZLES } from '../features/tactics/puzzles.ts';
 import { emptyStats, filterPuzzles, loadStats, pickPuzzle, saveStats, type PuzzleFilters } from '../features/tactics/trainer.ts';
+import { getOpening, OPENINGS } from '../features/openings/data/index.ts';
+import { getLines } from '../features/openings/model/lines.ts';
+import { dueLines } from '../features/openings/model/stats.ts';
+import { addDays, type ProgressMap } from '../features/openings/model/srs.ts';
+import { loadProgress, PROGRESS_KEY, todayISO } from '../features/openings/progressStore.ts';
 
 const FILTERS: PuzzleFilters = { theme: 'skewer', difficulty: 'easy' };
 const TARGET_PUZZLE = '007tv';
@@ -18,7 +23,7 @@ const SEEDED_AT = '2026-12-01T12:00:00.000Z';
 /**
  * Writes the data the redesign captures need through the real domain modules (three saved games,
  * classified reviews of Alice × Bob and Bob × Carol, tactics filters and stats that leave only 007tv
- * to pick) and returns the `zugzwang:` localStorage pairs, ready to restore in a browser.
+ * to pick, three Caro-Kann lines in progress with two due today) and returns the `zugzwang:` localStorage pairs, ready to restore in a browser.
  */
 async function seedRedesign(): Promise<Record<string, string>> {
   const game = saveGame({ pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', result: '1-0', playerColor: 'black', source: 'pgn', playedAt: '2024.03.05' })!;
@@ -51,6 +56,18 @@ async function seedRedesign(): Promise<Record<string, string>> {
     reviews: [],
   });
 
+  // Caro-Kann progress, relative to the day the seed is written: Classical and Two Knights in box 1,
+  // due since yesterday, and the Advance's Short System in box 2, due in three days.
+  const today = todayISO();
+  const caroKann = getLines(getOpening('caro-kann')!);
+  const byName = (en: string) => caroKann.find((l) => l.name.en.endsWith(en))!.id;
+  const progress: ProgressMap = {
+    [byName('Classical (3.Nc3)')]: { box: 1, due: addDays(today, -1), lastReviewed: addDays(today, -2), reps: 1, lapses: 0 },
+    [byName('Two Knights (2.Nc3)')]: { box: 1, due: addDays(today, -1), lastReviewed: addDays(today, -2), reps: 2, lapses: 1 },
+    [byName('Short System (4.Nf3)')]: { box: 2, due: addDays(today, 3), lastReviewed: today, reps: 2, lapses: 0 },
+  };
+  saveJSON(PROGRESS_KEY, progress);
+
   const pairs: Record<string, string> = {};
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i)!;
@@ -74,6 +91,10 @@ it('loads a classified game and deterministically picks 007tv', async () => {
   expect(pickPuzzle(PUZZLES, filters, loadStats())?.id).toBe('007tv');
   const recent = new Set(loadStats().recent.map((r) => r.id));
   expect(filterPuzzles(PUZZLES, filters, loadStats().rating).filter((p) => !recent.has(p.id)).map((p) => p.id)).toEqual(['007tv']);
+  expect(seed['zugzwang:openings:progress']).toBeDefined();
+  expect(dueLines(OPENINGS, loadProgress(), todayISO())).toHaveLength(2);
+  expect(Object.keys(loadProgress())).toHaveLength(3);
+  expect(getLines(getOpening('caro-kann')!).filter((l) => loadProgress()[l.id])).toHaveLength(3);
 
   const out = process.env.ZZ_CAPTURE_SEED;
   if (out) writeFileSync(out, `${JSON.stringify(seed, null, 2)}\n`);

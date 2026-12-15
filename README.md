@@ -71,7 +71,7 @@ pnpm lint      # ESLint
 
 ### Browser check
 
-`scripts/capture-redesign.mjs` drives a headless Chrome (set `CHROME_BIN` if it is not in the usual place) through the production build. It saves screenshots of the board pages and the games area (list, import, insights, drills and a game review) in both themes and four widths, and checks layout, keyboard and the live region. Three steps, in two terminals:
+`scripts/capture-redesign.mjs` drives a headless Chrome (set `CHROME_BIN` if it is not in the usual place) through the production build. It saves screenshots of the board pages, the games area (list, import, insights, drills and a game review) and the openings area (catalogue, an opening, study, training setup, trainer and review queue) in both themes and four widths, plus the wrong-move flows of tactics, drills and the trainer on a phone, and checks layout, keyboard and the live region. The seed also puts three Caro-Kann lines in progress, two of them due on the day it is written, so seed and capture on the same day. Three steps, in two terminals:
 
 ```bash
 mkdir -p /tmp/zz-shots && ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed  # seed data
