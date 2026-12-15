@@ -14,9 +14,10 @@ const LIST_BASE = 'max-w-full overflow-x-auto p-1';
 const TAB_VARIANTS: Record<TabVariant, { list: string; tab: string; active: string; inactive: string }> = {
   // The baseline and the active bar are painted inside the list's padding box, where the scroll
   // container does not clip them: a 1px line at its bottom edge, and a 2px bar that reaches down
-  // through the 4px padding to cover it.
+  // through the 4px padding to cover it. `tabs-underline` (index.css) paints the baseline and the
+  // shadows that hint a list scrolls on.
   underline: {
-    list: 'flex gap-1 bg-[linear-gradient(to_top,var(--color-line)_1px,transparent_1px)]',
+    list: 'flex gap-1 tabs-underline',
     tab: 'relative after:absolute after:inset-x-0 after:-bottom-1 after:h-0.5 after:transition-colors after:duration-150',
     active: 'text-fg after:bg-accent',
     inactive: 'text-fg-muted after:bg-transparent hover:text-fg',

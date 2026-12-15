@@ -37,6 +37,16 @@ describe('Card', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'X' })).toBeInTheDocument();
   });
+  it('PageHeader can name the document apart from the heading', () => {
+    render(<PageHeader title="Partidas" documentTitle="Importar partidas" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Partidas' })).toBeInTheDocument();
+    expect(document.title).toBe('Importar partidas · Zugzwang');
+  });
+  it('PageHeader keeps inline actions beside the title', () => {
+    const { container } = render(<PageHeader title="Partidas" inlineActions actions={<button type="button">Importar</button>} />);
+    expect(container.firstElementChild).toHaveClass('flex-row');
+    expect(container.firstElementChild).not.toHaveClass('flex-col');
+  });
   it('PageHeader rejects backTo without backLabel at compile time', () => {
     // Never called: this only has to type-check. Without a label the link has no accessible name.
     const neverRendered = () => (

@@ -1,6 +1,6 @@
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../lib/cn.ts';
-import { useMediaQuery } from '../lib/useMediaQuery.ts';
+import { DESKTOP_QUERY, useMediaQuery } from '../lib/useMediaQuery.ts';
 import { Card, TabPanel, Tabs } from './ui/index.ts';
 
 export interface WorkspaceSection<K extends string> {
@@ -27,10 +27,6 @@ export interface BoardWorkspaceProps<K extends string> {
   active: K;
   onChange: (key: K) => void;
 }
-
-// The shell switches to the desktop rail at Tailwind's `lg` (64rem), so the workspace does too: in
-// rem, both follow the browser's default font size and never disagree.
-const DESKTOP_QUERY = '(min-width: 64rem)';
 
 // The board's side: 640px at most, and short enough to fit the viewport under the page chrome.
 const BOARD_SIDE = 'min(640px, 100vh - 220px)';

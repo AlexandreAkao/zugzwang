@@ -1,7 +1,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Button, IconButton } from '../index.ts';
-import { CloseIcon, DeleteIcon } from '../icons.ts';
+import { Button, IconButton, LinkButton } from '../index.ts';
+import { CloseIcon, DeleteIcon, ImportIcon } from '../icons.ts';
 
 afterEach(cleanup);
 
@@ -26,6 +27,13 @@ describe('Button', () => {
   it('uses danger ink on both button states', () => {
     render(<Button variant="danger">Excluir</Button>);
     expect(screen.getByRole('button')).toHaveClass('text-danger-text', 'hover:text-danger-fg');
+  });
+  it('LinkButton looks like the button of the same variant', () => {
+    render(<MemoryRouter><LinkButton to="/review" variant="primary" size="sm" icon={ImportIcon}>Importar</LinkButton></MemoryRouter>);
+    const link = screen.getByRole('link', { name: 'Importar' });
+    expect(link).toHaveAttribute('href', '/review');
+    expect(link).toHaveClass('bg-accent', 'h-8', 'px-3');
+    expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
   it('IconButton exposes its aria-label as name and title', () => {
     render(<IconButton icon={CloseIcon} aria-label="Fechar" />);
