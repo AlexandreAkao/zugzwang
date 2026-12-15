@@ -154,7 +154,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
                       onClick={() => { setWrongSan(null); setCursor(i + 1); }}
                       className={cn(
                         'rounded px-1.5 py-0.5',
-                        i + 1 === cursor ? 'bg-accent-500/25 text-fg' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800',
+                        i + 1 === cursor ? 'bg-accent-500/25 text-fg' : i < cursor ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-500 hover:bg-zinc-800',
                       )}
                     >
                       {i === 0 || moverAt(opening, i) === 'white' ? dLabel(opening, i, san) : dSan(san)}

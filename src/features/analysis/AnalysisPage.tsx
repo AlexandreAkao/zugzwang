@@ -456,7 +456,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
               onChange={(e) => setInput(e.target.value)}
               placeholder={m.placeholder}
               rows={3}
-              className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 placeholder:text-zinc-600 focus:border-accent-500 focus:outline-none"
+              className="w-full resize-y rounded-lg border border-zinc-800 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 placeholder:text-zinc-500 focus:border-accent-500 focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant="primary" onClick={loadInput} disabled={!input.trim()}>
@@ -472,7 +472,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             {message && (
               <p className={cn('mt-2 text-xs', message.tone === 'error' ? 'text-red-400' : 'text-accent-400')}>{message.text(m)}</p>
             )}
-            <p className="mt-2 break-all font-mono text-[11px] text-zinc-600">{fen}</p>
+            <p className="mt-2 break-all font-mono text-[11px] text-zinc-500">{fen}</p>
           </Card>
         </div>
       </div>

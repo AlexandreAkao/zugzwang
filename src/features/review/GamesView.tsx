@@ -133,7 +133,7 @@ function GameRow({ game, entry, onChange }: { game: StoredGame; entry: ReviewInd
     <tr className="border-t border-zinc-800/80 hover:bg-zinc-900/40">
       <td className="whitespace-nowrap px-3 py-2 text-zinc-400">
         {formatDate(game.playedAt ?? game.importedAt, locale)}
-        <div className="text-xs text-zinc-600">{SOURCE_LABEL[game.source]}</div>
+        <div className="text-xs text-zinc-500">{SOURCE_LABEL[game.source]}</div>
       </td>
       <td className="px-3 py-2">
         <span className={cn(game.playerColor === 'white' && 'font-semibold text-accent-300')}>{playerName(game.white, locale)}</span>
