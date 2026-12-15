@@ -113,7 +113,8 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
             </section>
             <section className={PART}>
               <h2 className={SECTION_TITLE}>{m.traps}</h2>
-              <ul className="divide-y divide-line">
+              {/* Each trap's own 8px top padding would double the gap under the heading. */}
+              <ul className="-mt-2 divide-y divide-line">
                 {opening.traps.map((trap) => (
                   <li key={trap.name['pt-BR']}>
                     <TrapItem trap={trap} opening={opening} />
