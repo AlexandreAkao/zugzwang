@@ -97,7 +97,7 @@ describe('openings UI in English', () => {
     expect(screen.getByText(/If you miss, the board goes back and you try again; Hint and Show solution help when you ask\./)).toBeInTheDocument();
     expectNoPortuguese();
 
-    fireEvent.click(screen.getByRole('button', { name: /Start training/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start training' }));
     expect(play).not.toHaveBeenCalled();
     expect(await screen.findByText('Opponent played 1.e4.', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(play).toHaveBeenCalledTimes(1);
@@ -113,6 +113,21 @@ describe('openings UI in English', () => {
     expect(
       await screen.findByText('Stockfish: your move -0.25, the repertoire move -0.25. Try another move.'),
     ).toBeInTheDocument();
+    expectNoPortuguese();
+  });
+
+  it('shows the empty review queue and a missing opening in English', () => {
+    setLocale('en');
+    const queue = renderAt('/openings/review');
+    expect(screen.getByRole('heading', { level: 1, name: 'Due for review today' })).toBeInTheDocument();
+    expect(screen.getByText('No lines due today.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Pick an opening to train' })).toHaveAttribute('href', '/openings');
+    expectNoPortuguese();
+    queue.unmount();
+
+    renderAt('/openings/xyz/train');
+    expect(screen.getByRole('heading', { level: 1, name: 'Opening not found' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See all openings' })).toHaveAttribute('href', '/openings');
     expectNoPortuguese();
   });
 

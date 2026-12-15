@@ -125,7 +125,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
     return false;
   }
 
-  // ← and → step through the line, only where no control owns the key; a key with nothing to do
+  // ArrowLeft and ArrowRight step through the line, only where no control owns the key; a key with nothing to do
   // is left alone. Registered on every render, so the handlers always see the current position.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

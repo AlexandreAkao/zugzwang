@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Button, Card } from '../../../components/ui.tsx';
+import { Button, Card, Checkbox, PageHeader, Radio, Select, TacticsIcon } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
 import { QUERY, paths } from '../../../lib/paths.ts';
@@ -10,10 +10,9 @@ import { flattenVariations, getLines, getVariationTree, type VariationNode } fro
 import { pickNextLine, resolveSelection, type TrainingSelection } from '../model/training.ts';
 import type { Opening, OpeningLine } from '../model/types.ts';
 import { loadProgress, loadSelection, saveSelection, todayISO } from '../progressStore.ts';
-import { BackLink, SideBadge } from './common.tsx';
+import { SideBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 import TrainerSession from './TrainerSession.tsx';
-import { useDocumentTitle } from '../../../components/useDocumentTitle.ts';
 import { dMoves, dText, dVariationLabel } from './notation.ts';
 
 type Mode = TrainingSelection['mode'];
@@ -52,7 +51,6 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
   const locale = useLocale();
   const { common, train: m } = useMessages(openingsMessages);
   const name = tx(opening.name, locale);
-  useDocumentTitle(m.title(name));
 
   const selection: TrainingSelection =
     mode === 'random' ? { mode } : mode === 'variation' ? { mode, key: variationKey } : { mode, lineIds: [...checked] };
@@ -65,15 +63,19 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
     if (first) setSession({ first, pool });
   }
 
-  return (
-    <div>
-      <BackLink to={paths.opening(opening.id)}>{name}</BackLink>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{m.title(name)}</h1>
-        <SideBadge side={opening.side} />
-      </div>
+  const header = (
+    <PageHeader
+      title={m.title(name)}
+      backTo={paths.opening(opening.id)}
+      backLabel={name}
+      subtitle={<SideBadge side={opening.side} />}
+    />
+  );
 
-      {session ? (
+  if (session) {
+    return (
+      <div>
+        {header}
         <TrainerSession
           initialLine={session.first}
           pickNext={(previous) =>
@@ -82,102 +84,120 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
           exitLabel={m.changeSelection}
           onExit={() => setSession(null)}
         />
-      ) : (
-        <Card title={m.howWillPlay(opening.side)}>
-          <p className="mb-4 text-sm text-zinc-400">{m.intro(opening.side)}</p>
+      </div>
+    );
+  }
 
-          <div className="space-y-3" role="radiogroup" aria-label={m.modeLabel}>
-            <ModeOption
-              value="variation"
-              current={mode}
-              onSelect={setMode}
-              title={m.specificTitle}
-              description={m.specificDescription(opening.side)}
+  return (
+    <div>
+      {header}
+      <Card title={m.howWillPlay(opening.side)}>
+        <p className="mb-4 text-fg-muted">{m.intro(opening.side)}</p>
+
+        <div className="flex flex-col gap-2" role="radiogroup" aria-label={m.modeLabel}>
+          <ModeTile
+            value="variation"
+            current={mode}
+            onSelect={setMode}
+            title={m.specificTitle}
+            description={m.specificDescription(opening.side)}
+          >
+            <Select
+              label={m.variationLabel}
+              value={variationKey}
+              onChange={(e) => {
+                setVariationKey(e.target.value);
+                setMode('variation');
+              }}
             >
-              <select
-                value={variationKey}
-                onChange={(e) => {
-                  setVariationKey(e.target.value);
-                  setMode('variation');
-                }}
-                aria-label={m.variationLabel}
-                className="mt-2 h-10 w-full rounded-lg border border-zinc-700 bg-zinc-900 px-2 text-sm text-zinc-100"
-              >
-                {flat.map(({ node, depth }) => (
-                  <option key={node.key} value={node.key}>
-                    {'   '.repeat(depth)}
-                    {dVariationLabel(opening, node)} — {dText(node.name, locale)} ({common.lines(node.lineIds.length)})
-                  </option>
-                ))}
-              </select>
-            </ModeOption>
-
-            <ModeOption
-              value="custom"
-              current={mode}
-              onSelect={setMode}
-              title={m.customTitle}
-              description={m.customDescription}
-            >
-              <div className="mt-2 flex gap-3 text-xs">
-                <button type="button" className="text-accent-400 hover:underline" onClick={() => { setChecked(new Set(allLines.map((l) => l.id))); setMode('custom'); }}>
-                  {m.selectAll}
-                </button>
-                <button type="button" className="text-zinc-400 hover:underline" onClick={() => { setChecked(new Set()); setMode('custom'); }}>
-                  {m.clear}
-                </button>
-              </div>
-              <CheckTree
-                opening={opening}
-                nodes={variations}
-                checked={checked}
-                onToggle={(ids, on) => {
-                  setMode('custom');
-                  setChecked((prev) => {
-                    const next = new Set(prev);
-                    for (const id of ids) {
-                      if (on) next.add(id);
-                      else next.delete(id);
-                    }
-                    return next;
-                  });
-                }}
-              />
-            </ModeOption>
-
-            <ModeOption
-              value="random"
-              current={mode}
-              onSelect={setMode}
-              title={m.randomTitle}
-              description={m.randomDescription(opening.side)}
-            />
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-zinc-800 pt-4">
-            <Button variant="primary" onClick={start} disabled={pool.length === 0}>
-              {m.start}
-            </Button>
-            <span className="text-sm text-zinc-400">
-              {pool.length === 0 ? m.selectOne : m.selected(pool.length)}
-            </span>
-          </div>
-          {pool.length > 0 && pool.length <= 4 && (
-            <ul className="mt-3 space-y-1 text-xs text-zinc-500">
-              {pool.map((l) => (
-                <li key={l.id}>
-                  <span className="text-zinc-300">{dText(l.name, locale)}</span> — <span className="font-mono">{dMoves(opening, l.sans)}</span>
-                </li>
+              {flat.map(({ node, depth }) => (
+                <option key={node.key} value={node.key}>
+                  {'\u00a0\u00a0\u00a0'.repeat(depth)}
+                  {dVariationLabel(opening, node)} — {dText(node.name, locale)} ({common.lines(node.lineIds.length)})
+                </option>
               ))}
-            </ul>
-          )}
-        </Card>
-      )}
+            </Select>
+          </ModeTile>
+
+          <ModeTile
+            value="custom"
+            current={mode}
+            onSelect={setMode}
+            title={m.customTitle}
+            description={m.customDescription}
+          >
+            <div className="mb-2 flex gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setChecked(new Set(allLines.map((l) => l.id)));
+                  setMode('custom');
+                }}
+              >
+                {m.selectAll}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setChecked(new Set());
+                  setMode('custom');
+                }}
+              >
+                {m.clear}
+              </Button>
+            </div>
+            <CheckTree
+              opening={opening}
+              nodes={variations}
+              checked={checked}
+              onToggle={(ids, on) => {
+                setMode('custom');
+                setChecked((prev) => {
+                  const next = new Set(prev);
+                  for (const id of ids) {
+                    if (on) next.add(id);
+                    else next.delete(id);
+                  }
+                  return next;
+                });
+              }}
+            />
+          </ModeTile>
+
+          <ModeTile
+            value="random"
+            current={mode}
+            onSelect={setMode}
+            title={m.randomTitle}
+            description={m.randomDescription(opening.side)}
+          />
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <Button variant="primary" icon={TacticsIcon} onClick={start} disabled={pool.length === 0}>
+            {m.start}
+          </Button>
+          <span className="text-fg-muted tabular-nums">{pool.length === 0 ? m.selectOne : m.selected(pool.length)}</span>
+        </div>
+        {pool.length > 0 && pool.length <= 4 && (
+          <ul className="mt-3 flex flex-col gap-1 text-sm">
+            {pool.map((l) => (
+              <li key={l.id}>
+                <span className="text-fg">{dText(l.name, locale)}</span>
+                <span className="block text-fg-muted tabular-nums">{dMoves(opening, l.sans)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
 }
 
-function ModeOption({
+/** A mode as a tile, like Play's levels: the whole tile takes a pointer click, the radio is the only keyboard stop. */
+function ModeTile({
   value,
   current,
   onSelect,
@@ -190,19 +210,27 @@ function ModeOption({
   onSelect: (m: Mode) => void;
   title: string;
   description: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   const active = value === current;
+  const select = () => onSelect(value);
   return (
-    <div className={cn('rounded-lg border p-3', active ? 'border-accent-500/60 bg-accent-500/5' : 'border-zinc-800 bg-zinc-950/40')}>
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="radio" name="opponent-mode" className="mt-1" checked={active} onChange={() => onSelect(value)} />
-        <span>
-          <span className="block font-medium text-zinc-100">{title}</span>
-          <span className="block text-sm text-zinc-400">{description}</span>
-        </span>
-      </label>
-      {children && <div className="pl-7">{children}</div>}
+    <div
+      onClick={select}
+      className={cn(
+        'cursor-pointer rounded-control border px-3 py-2 transition-colors duration-150 motion-reduce:transition-none',
+        active ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
+      )}
+    >
+      <Radio
+        name="opponent-mode"
+        value={value}
+        checked={active}
+        onChange={select}
+        label={<span className="font-medium">{title}</span>}
+        description={description}
+      />
+      {children && <div className="mt-2 pl-6">{children}</div>}
     </div>
   );
 }
@@ -220,28 +248,26 @@ function CheckTree({
 }) {
   const locale = useLocale();
   return (
-    <ul className="mt-1 space-y-1">
+    <ul className="flex flex-col gap-1">
       {nodes.map((node) => {
         const count = node.lineIds.filter((id) => checked.has(id)).length;
         const all = count === node.lineIds.length && count > 0;
         const some = count > 0 && !all;
         return (
           <li key={node.key}>
-            <label className="flex cursor-pointer items-center gap-2 py-0.5 text-sm">
-              <input
-                type="checkbox"
-                checked={all}
-                ref={(el) => {
-                  if (el) el.indeterminate = some;
-                }}
-                onChange={() => onToggle(node.lineIds, !all)}
-                aria-label={`${dVariationLabel(opening, node)} ${dText(node.name, locale)}`}
-              />
-              <span className="font-mono text-xs text-zinc-500">{dVariationLabel(opening, node)}</span>
-              <span className="text-zinc-200">{dText(node.name, locale)}</span>
-            </label>
+            <Checkbox
+              checked={all}
+              indeterminate={some}
+              onChange={() => onToggle(node.lineIds, !all)}
+              label={
+                <>
+                  <span className="text-fg-muted tabular-nums">{dVariationLabel(opening, node)}</span>{' '}
+                  <span className="text-fg">{dText(node.name, locale)}</span>
+                </>
+              }
+            />
             {node.children.length > 0 && (
-              <div className="ml-5 border-l border-zinc-800 pl-2">
+              <div className="mt-1 ml-2 border-l border-line pl-4">
                 <CheckTree opening={opening} nodes={node.children} checked={checked} onToggle={onToggle} />
               </div>
             )}

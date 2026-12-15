@@ -1,12 +1,9 @@
-import { Link } from 'react-router-dom';
 import { paths } from '../../../lib/paths.ts';
 import { AnalyzeIcon, Badge, LinkButton, type BadgeTone } from '../../../components/ui.tsx';
-import { useLocale, useMessages, type LocalizedText } from '../../../i18n/index.ts';
-import { cn } from '../../../lib/cn.ts';
+import { useLocale, useMessages } from '../../../i18n/index.ts';
 import { openingsMessages } from '../messages.ts';
 import { sideLabel, statusLabel, type LineStatus } from '../model/format.ts';
 import type { Side } from '../model/types.ts';
-import { dText } from './notation.ts';
 
 /** Classes of the catalogue search field (the same field as the games area's `INPUT_CLASS`). */
 export const SEARCH_CLASS =
@@ -44,37 +41,5 @@ export function AnalyzeLink({ fen, className }: { fen: string; className?: strin
     <LinkButton to={paths.analysis({ fen })} variant="link" size="sm" icon={AnalyzeIcon} className={className}>
       {m.analyze}
     </LinkButton>
-  );
-}
-
-export function BackLink({ to, children }: { to: string; children: React.ReactNode }) {
-  return (
-    <Link to={to} className="mb-3 inline-flex items-center gap-1 text-sm text-zinc-400 hover:text-zinc-200">
-      ← {children}
-    </Link>
-  );
-}
-
-export function CommentBox({
-  title,
-  text,
-  tone = 'neutral',
-}: {
-  title: string;
-  text: LocalizedText | string;
-  tone?: 'neutral' | 'good' | 'bad' | 'info';
-}) {
-  const locale = useLocale();
-  const tones = {
-    neutral: 'border-zinc-800 bg-zinc-900/60',
-    good: 'border-accent-500/40 bg-accent-500/10',
-    bad: 'border-red-500/40 bg-red-500/10',
-    info: 'border-sky-500/40 bg-sky-500/10',
-  } as const;
-  return (
-    <div className={cn('rounded-lg border p-3 text-sm', tones[tone])}>
-      <p className="mb-1 text-xs font-semibold text-zinc-400">{title}</p>
-      <p className="leading-relaxed text-zinc-200">{dText(text, locale)}</p>
-    </div>
   );
 }
