@@ -260,6 +260,8 @@ function Players({ game }: { game: StoredGame }) {
   );
 }
 
+const STATUS_PART = "whitespace-nowrap before:inline-block before:w-3 before:text-center before:content-['·']";
+
 function ReviewStatus({ game, entry }: GameItemProps) {
   const t = useMessages(GAMES);
   const locale = useLocale();
@@ -268,10 +270,14 @@ function ReviewStatus({ game, entry }: GameItemProps) {
   const blunders = game.playerColor ? entry.counts[game.playerColor].blunder : 0;
   return (
     // A wrapping flex row, so a narrow table cell breaks between the parts and never inside one.
-    <span className="inline-flex flex-wrap gap-x-1 text-success-text">
-      <span>{t.reviewed}</span>
-      {accuracy !== null && <span className="whitespace-nowrap tabular-nums text-fg">· {percent(accuracy, 1, locale)}</span>}
-      {blunders > 0 && <span className="whitespace-nowrap tabular-nums text-danger-text">· {t.blunders(blunders)}</span>}
+    // Every part opens with a "·"; the row is pulled left by one separator and clipped, so the part
+    // that starts a line, the first one included, shows none.
+    <span className="block overflow-hidden text-success-text">
+      <span className="-ml-3 flex flex-wrap">
+        <span className={STATUS_PART}>{t.reviewed}</span>
+        {accuracy !== null && <span className={cn(STATUS_PART, 'tabular-nums text-fg')}>{percent(accuracy, 1, locale)}</span>}
+        {blunders > 0 && <span className={cn(STATUS_PART, 'tabular-nums text-danger-text')}>{t.blunders(blunders)}</span>}
+      </span>
     </span>
   );
 }

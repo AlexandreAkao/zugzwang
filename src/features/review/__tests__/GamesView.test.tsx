@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConfirmHost } from '../../../components/ui/index.ts';
 import { dismissToast, getToast } from '../../../components/ui/toast.ts';
 import { getGame, listGames, saveGame } from '../../../lib/games.ts';
+import { saveJSON } from '../../../lib/storage.ts';
+import { KEYS } from '../store.ts';
 import type { Color } from '../types.ts';
 import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
@@ -97,6 +99,20 @@ describe('GamesView', () => {
     expect(screen.queryByText('Nenhuma partida neste filtro.')).toBeNull();
     expect(screen.getByText('Magnus')).toBeInTheDocument();
     expect(screen.getByText('Hikaru')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['cards', false],
+    ['table', true],
+  ])('lists the review status in the %s with no separator in its text', (_layout, desktop) => {
+    setMediaQuery(DESKTOP_QUERY, desktop);
+    const game = save('Magnus', '1. e4 e5');
+    saveJSON(KEYS.index, { [game.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    // The separators are drawn by CSS between parts on one line, so a wrapped part never starts with one.
+    const parts = [...screen.getByText('Revisada').parentElement!.children].map((part) => part.textContent);
+    expect(parts).toEqual(['Revisada', '85,3%', '2 blunders']);
   });
 
   it('sets the colour from the list', () => {
