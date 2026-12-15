@@ -215,7 +215,8 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title={t.byOpening}>
+        {/* min-w-0: a grid item would otherwise grow to the table's width instead of letting it scroll. */}
+        <Card title={t.byOpening} className="min-w-0">
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="text-left text-fg-muted">
