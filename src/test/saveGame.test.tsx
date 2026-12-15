@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ConfirmHost } from '../components/ui/index.ts';
@@ -6,6 +6,7 @@ import * as engine from '../engine/index.ts';
 import AnalysisPage from '../features/analysis/AnalysisPage.tsx';
 import PlayPage from '../features/play/PlayPage.tsx';
 import { fakeEngine } from '../features/review/__tests__/testUtils.ts';
+import { setLocale } from '../i18n/index.ts';
 import { paths } from '../lib/paths.ts';
 import { saveJSON } from '../lib/storage.ts';
 import { QuotaStorage } from './quotaStorage.ts';
@@ -35,6 +36,9 @@ it('stays on the analysis board when the line cannot be saved for review', async
   const review = await screen.findByRole('button', { name: 'Revisar partida completa' });
   fireEvent.click(review);
   expect(review).toBeInTheDocument();
+  expect(screen.getByText(/Não foi possível salvar a partida para revisão/)).toBeInTheDocument();
+  act(() => setLocale('en'));
+  expect(screen.getByText(/Could not save the game for review/)).toBeInTheDocument();
 });
 
 it('keeps the finished game available for analysis without offering a broken review', async () => {
