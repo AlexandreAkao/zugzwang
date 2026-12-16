@@ -14,7 +14,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, location, MutationObserver, Node, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -869,6 +869,218 @@ async function checkTheme(entry, theme) {
   check(entry, 'theme choice persisted', JSON.stringify(theme), after.stored, after.stored === JSON.stringify(theme));
 }
 
+// ------------------------------------------------------------------ contrast (decision 11)
+
+/**
+ * WCAG AA contrast of every visible text and `currentColor` icon outside the board. A text is an
+ * element with a non-empty text node of its own; an icon is an `svg` painted with `currentColor`.
+ * The board is the element named `board` (its accessible name: the live app has no
+ * `data-testid="board"`, only the unit tests' stand-in does).
+ * Skipped: disabled controls (`:disabled`, inside `[aria-disabled="true"]` or `[inert]`), the page
+ * behind an open modal dialog (inert while it is open), boxes of 1px or less (`sr-only`),
+ * `visibility: hidden` and an effective opacity of 0.
+ * The ink is the computed colour (`fill` for SVG text) with its alpha times the opacity of the
+ * element and its ancestors. The background composes each translucent `background-color` from the
+ * element up to the first opaque one, an open dialog's own, or the `html` background over white;
+ * a positioned element also gets the earlier absolutely positioned siblings under its centre.
+ * A `background-image` on the way makes the case `unknown`: it counts and does not fail.
+ * Required: 4.5 below 24px (below 18.66px at weight 700 or more), 3 above that and for icons.
+ * `sample` (a selector) also returns the measure of the matching elements, pass or fail.
+ */
+function measureContrast({ board, sample } = {}) {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const toGamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+  const clamp = (c) => Math.min(1, Math.max(0, c));
+  const num = (s, scale = 1) => (s === 'none' ? 0 : s.endsWith('%') ? (parseFloat(s) / 100) * scale : parseFloat(s));
+  const fromOklab = (L, a, b) => {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ].map((c) => toGamma(clamp(c)) * 255);
+  };
+  /** A computed colour as [r, g, b, alpha], channels 0–255 and alpha 0–1; a canvas reads what the regex does not. */
+  const parse = (value) => {
+    const m = value.match(/^(rgba?|color|oklab|oklch)\((.*)\)$/);
+    if (m) {
+      const [head, slash] = m[2].replace(/,/g, ' ').split('/');
+      const p = head.trim().split(/\s+/);
+      if (m[1].startsWith('rgb')) return [num(p[0], 255), num(p[1], 255), num(p[2], 255), num(slash?.trim() ?? p[3] ?? '1')];
+      const alpha = num(slash?.trim() ?? '1');
+      if (m[1] === 'color' && p[0] === 'srgb') return [...p.slice(1, 4).map((c) => clamp(num(c)) * 255), alpha];
+      if (m[1] === 'oklab') return [...fromOklab(num(p[0]), num(p[1], 0.4), num(p[2], 0.4)), alpha];
+      if (m[1] === 'oklch') {
+        const [c, h] = [num(p[1], 0.4), (num(p[2]) * Math.PI) / 180];
+        return [...fromOklab(num(p[0]), c * Math.cos(h), c * Math.sin(h)), alpha];
+      }
+    }
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a], back) => [r, g, b].map((c, i) => c * a + back[i] * (1 - a));
+  const luminance = (rgb) => rgb.map((c) => toLinear(c / 255)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (x, y) => {
+    const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const hex = (rgb) => `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
+  const ink = ([r, g, b, a]) => (a >= 1 ? hex([r, g, b]) : `${hex([r, g, b])} at ${Math.round(a * 100)}%`);
+
+  const htmlBg = parse(getComputedStyle(document.documentElement).backgroundColor);
+  const rootBack = over(htmlBg, [255, 255, 255]);
+  const zIndex = (cs) => (cs.zIndex === 'auto' ? 0 : Number(cs.zIndex));
+  /**
+   * What paints under a positioned `node` at (x, y) from its own parent: the earlier absolutely
+   * positioned siblings over that point, nearest first (the eval bar's fill under its label).
+   */
+  const fillsUnder = (node, cs, x, y) => {
+    if (cs.position === 'static') return [];
+    const fills = [];
+    for (let s = node.previousElementSibling; s; s = s.previousElementSibling) {
+      const scs = getComputedStyle(s);
+      if (!['absolute', 'fixed'].includes(scs.position) || zIndex(scs) > zIndex(cs)) continue;
+      const r = s.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) fills.push(scs);
+    }
+    return fills;
+  };
+  /** The opaque colour behind the point (x, y) of `el`, or null when a background image is on the way. */
+  const background = (el, x, y) => {
+    const layers = [];
+    walk: for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.display === 'contents') continue;
+      for (const layer of [cs, ...fillsUnder(node, cs, x, y)]) {
+        if (layer.backgroundImage !== 'none') return null;
+        const c = parse(layer.backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] >= 1) break walk;
+      }
+      if (node.matches('dialog[open]')) break;
+    }
+    let back = layers.at(-1)?.[3] >= 1 ? layers.pop().slice(0, 3) : rootBack;
+    while (layers.length) back = over(layers.pop(), back);
+    return back;
+  };
+  const clipping = (cs) => cs.overflow !== 'visible' || cs.clipPath !== 'none' || cs.clip !== 'auto';
+  /** Effective opacity, or 0 when the element or an ancestor sits in a clipped box of 1px or less. */
+  const opacityOf = (el) => {
+    let opacity = 1;
+    for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      opacity *= parseFloat(cs.opacity);
+      if (cs.display === 'contents') continue;
+      const r = node.getBoundingClientRect();
+      if ((r.width <= 1 || r.height <= 1) && clipping(cs)) return 0;
+    }
+    return opacity;
+  };
+  const path = (el) => {
+    const parts = [];
+    for (let n = el; n && n !== document.body && parts.length < 5; n = n.parentElement) {
+      const cls = (n.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 3);
+      parts.unshift(n.localName + (n.id ? `#${n.id}` : n.dataset?.testid ? `[data-testid="${n.dataset.testid}"]` : cls.length ? `.${cls.join('.')}` : ''));
+    }
+    return parts.join(' > ');
+  };
+  const iconName = (svg) => {
+    const named = svg.closest('[aria-label], [title]');
+    const label = named?.getAttribute('aria-label') ?? named?.getAttribute('title') ?? svg.closest('button, a, li, p')?.textContent;
+    return `icon: ${(label ?? '').trim().replace(/\s+/g, ' ').slice(0, 50)}`;
+  };
+  const PAINT = '[fill="currentColor" i], [stroke="currentColor" i]';
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'title', 'desc', 'option', 'optgroup']);
+
+  const boards = board ? [...document.querySelectorAll(`[aria-label="${board}"]`)] : [];
+  const scope = document.querySelector('dialog:modal') ?? document.body;
+  const result = { checked: 0, texts: 0, icons: 0, unknown: 0, failures: [], samples: [] };
+  for (const el of scope.querySelectorAll('*')) {
+    if (SKIP.has(el.localName) || boards.some((b) => b.contains(el))) continue;
+    const icon = el.localName === 'svg' && !el.parentElement.closest('svg') && (el.matches(PAINT) || Boolean(el.querySelector(PAINT)));
+    const own = icon ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && /\S/.test(n.textContent));
+    if (!icon && own.length === 0) continue;
+    if (el.closest(':disabled, [aria-disabled="true"], [inert]')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility !== 'visible') continue;
+    let box = el.getBoundingClientRect();
+    if (!icon) {
+      const range = document.createRange();
+      const rects = own.flatMap((n) => {
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      });
+      if (rects.length === 0) continue;
+      const [left, top] = [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top))];
+      box = { left, top, width: Math.max(...rects.map((r) => r.right)) - left, height: Math.max(...rects.map((r) => r.bottom)) - top };
+    }
+    if (box.width <= 1 || box.height <= 1) continue;
+    const opacity = opacityOf(el);
+    if (opacity === 0) continue;
+    result.checked++;
+    result[icon ? 'icons' : 'texts']++;
+    const color = parse(el instanceof SVGElement && !icon ? cs.fill : cs.color);
+    const back = background(el, box.left + box.width / 2, box.top + box.height / 2);
+    const text = icon ? iconName(el) : own.map((n) => n.textContent).join(' ').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!back) {
+      result.unknown++;
+      continue;
+    }
+    const size = parseFloat(cs.fontSize);
+    const large = size >= 24 || (size >= 18.66 && parseFloat(cs.fontWeight) >= 700);
+    const required = icon || large ? 3 : 4.5;
+    const fg = [...color.slice(0, 3), color[3] * opacity];
+    const value = ratio(over(fg, back), back);
+    const measure = { text, path: path(el), ratio: Math.floor(value * 100) / 100, required, fg: ink(fg), bg: hex(back) };
+    if (value < required) result.failures.push(measure);
+    if (sample && el.matches(sample)) result.samples.push(measure);
+  }
+  return result;
+}
+
+/**
+ * One `contrast` check per capture: the counts go to `entry.data.contrast`, the failures to the check.
+ * The measures of the elements matching `sample` (a selector), pass or fail, go to `entry.data.contrast.samples`.
+ */
+async function checkContrast(entry, sample) {
+  const c = await call(measureContrast, { board: TEXT[entry.context.locale ?? 'pt-BR'].board, sample });
+  entry.data.contrast = { checked: c.checked, texts: c.texts, icons: c.icons, unknown: c.unknown, ...(sample && { samples: c.samples }) };
+  return check(entry, 'contrast', 'every text >= 4.5 (large >= 3), every icon >= 3', c.failures, c.failures.length === 0);
+}
+
+/**
+ * Before the first scene: a grey text on a half-white layer over black (composed background
+ * rgb(128, 128, 128), 1.13:1 by hand) and black on white (21:1) must measure within 0.05.
+ * A miss aborts the round.
+ */
+async function calibrateContrast() {
+  const entry = newEntry(report.captures, { step: 'phase', scene: 'contrast calibration' });
+  await Promise.all([cdp.once('Page.loadEventFired'), cdp.send('Page.navigate', { url: 'about:blank' })]);
+  await call(() => {
+    const add = (html) => {
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      el.dataset.zzCalibration = '';
+      document.body.append(el);
+    };
+    add('<div style="background:#000;padding:8px"><div style="background:rgba(255,255,255,0.5);padding:8px"><span data-zz-sample="grey" style="color:rgb(119,119,119);font-size:16px">grey</span></div></div>');
+    add('<div style="background:#fff;padding:8px"><span data-zz-sample="black" style="color:#000;font-size:16px">black</span></div>');
+  });
+  const { samples } = await call(measureContrast, { sample: '[data-zz-sample]' });
+  await call(() => document.querySelectorAll('[data-zz-calibration]').forEach((el) => el.remove()));
+  const expected = { grey: 1.13, black: 21 };
+  const observed = Object.fromEntries(samples.map((s) => [s.text, s.ratio]));
+  entry.data.samples = samples;
+  const pass = Object.entries(expected).every(([k, v]) => observed[k] !== undefined && Math.abs(observed[k] - v) <= 0.05);
+  if (!check(entry, 'contrast calibration', expected, observed, pass)) throw new Error(`contrast calibration failed: ${JSON.stringify(observed)}`);
+}
+
 function checkLayout(entry, m, scene, [width]) {
   entry.data.measures = m;
   check(entry, 'no horizontal overflow', `scrollWidth <= ${m.overflowX.clientWidth}`, m.overflowX.scrollWidth, m.overflowX.scrollWidth <= m.overflowX.clientWidth);
@@ -1051,6 +1263,7 @@ async function captureMatrix() {
           checkLayout(entry, m, scene, size);
           checkOutline(entry, scene, await call(measureOutline));
           await checkPage(entry, scene, size);
+          await checkContrast(entry);
           await checkTheme(entry, theme);
         } catch (error) {
           check(entry, 'scene captured', file, String(error.message ?? error), false);
@@ -1123,6 +1336,7 @@ async function wrongFlow(entry, theme, file) {
   check(entry, 'first verdict line above the bottom tabs', `<= ${geo.bottomNavTop}`, geo.verdictFirstLineBottom, geo.verdictFirstLineBottom !== null && geo.bottomNavTop !== null && geo.verdictFirstLineBottom <= geo.bottomNavTop);
   const arrow = await call(arrowSquares);
   check(entry, 'arrow marks a2–a3', 'a2→a3', arrow, arrow?.from === 'a2' && arrow?.to === 'a3');
+  await checkContrast(entry);
   await clickSquare('f3', { scroll: false });
   await clickSquare('f7', { scroll: false });
   const accepted = await waitFor('f3–f7 accepted and Kd8', tacticsLiveHas, 'Kd8').catch((e) => String(e.message));
@@ -1231,6 +1445,7 @@ async function drillWrongFlow(entry, theme, file) {
   check(entry, 'arrow marks a7–a6', 'a7→a6', arrow, arrow?.from === 'a7' && arrow?.to === 'a6');
   const back = await call(boardPosition);
   check(entry, 'the board is back on the puzzle', 'starting position', back === start ? 'same' : back, back === start);
+  await checkContrast(entry);
   await clickSquare('g7', { scroll: false });
   await clickSquare('g6', { scroll: false });
   const accepted = await waitFor('g7–g6 accepted', (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text), t.drillBest('g6')).catch((e) => String(e.message));
@@ -1541,6 +1756,7 @@ async function trainWrongFlow(entry, theme, file, reduced) {
   const text = await call(() => document.querySelector('main').innerText);
   const c6 = [...arrows.filter((a) => a.includes('c6') || a.includes('c7')), ...(text.match(/.{0,20}c6.{0,20}/g) ?? [])];
   check(entry, 'no arrow and no text with c6', [], c6, c6.length === 0);
+  await checkContrast(entry);
   await clickSquare('c7', { scroll: false });
   await clickSquare('c6', { scroll: false });
   const accepted = await waitFor('c7–c6 accepted and 2.d4', trainTurn, t.opponentPlayed('2.d4'), t.board).catch((e) => String(e.message));
@@ -1738,6 +1954,93 @@ async function phonesOpenings() {
     const m = await call(measurePage, { workspace: false, boardLabel: TEXT[locale].board });
     catalogue.data = { cutLabels: m.cutLabels };
     check(catalogue, 'labels whole', [], m.cutLabels, m.cutLabels.length === 0);
+  }
+}
+
+// ------------------------------------------------------------------ contrast on overlays and the review list
+
+/** A visible button whose accessible name (aria-label, else its text) is `name`, under `root`. */
+const namedButton = (root, name) =>
+  [...document.querySelectorAll(`${root} button`)].find((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === name && b.getClientRects().length > 0);
+
+/**
+ * A game and its stored analysis for the review list's classes, which the seed's games lack:
+ * 1. a3 a6 2. Ra2 Ra7, with the engine's choice always e2–e4 or e7–e5. Out of the book, a move that
+ * loses under 2 win% is excellent (1...a6 loses none, 2. Ra2 loses 1.8) and 2...Ra7, which loses
+ * 7.3, is an inaccuracy. Restored on top of the seed for that check only.
+ */
+const CLASSES_GAME = (() => {
+  const id = 'c0a57000-0000-4000-8000-000000000005';
+  const pgn = '1. a3 a6 2. Ra2 Ra7 *';
+  const chess = new Chess();
+  const fens = [chess.fen(), ...['a3', 'a6', 'Ra2', 'Ra7'].map((san) => (chess.move(san), chess.fen()))];
+  const cps = [0, 0, 0, -20, 60];
+  const positions = fens.map((fen, i) => {
+    const score = { type: 'cp', value: cps[i] };
+    const bestMove = i % 2 === 0 ? 'e2e4' : 'e7e5';
+    return { fen, depth: 14, bestMove, lines: [{ multipv: 1, depth: 14, score, pv: [bestMove] }], score };
+  });
+  // `hashPgn` of src/features/review/analyze.ts: a stored analysis only loads with its game's hash.
+  let h = 5381;
+  for (let i = 0; i < pgn.length; i++) h = ((h << 5) + h + pgn.charCodeAt(i)) | 0;
+  const pgnHash = (h >>> 0).toString(36);
+  return {
+    id,
+    game: { pgn, white: 'Alice', black: 'Carol', result: '*', playerColor: 'white', source: 'pgn', playedAt: null, id, importedAt: '2026-12-01T12:00:00.000Z' },
+    analysis: { version: 1, gameId: id, pgnHash, analyzedAt: '2026-12-01T12:00:00.000Z', settings: { depth: 14, movetimeMs: null, multiPv: 2 }, positions },
+  };
+})();
+
+/** The selected move of the review list, if it is visible and carries the class `cls`. */
+const selectedMove = (cls) => {
+  const b = document.querySelector('main [data-ply][aria-current="step"]');
+  return Boolean(b && b.getClientRects().length > 0 && b.querySelector(`[data-class="${cls}"]`));
+};
+
+/**
+ * Contrast where the matrix does not look, in both themes: the data dialog at 1440px, the phone's
+ * More sheet at 390px, and the Game review's Moves list at 1440px with an excellent and then an
+ * inaccuracy move selected (its glyph on the accent tint).
+ */
+async function contrastOverlays() {
+  const t = TEXT['pt-BR'];
+  for (const theme of THEMES) {
+    const dialog = newEntry(report.captures, { step: 'phase', scene: 'contrast: data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+    await openScene('today', theme, 'pt-BR', DESKTOP);
+    await clickAt(t.data, namedButton, ['aside', t.data]);
+    await waitFor('data dialog', () => document.querySelector('dialog[open]'));
+    await settle();
+    await checkContrast(dialog);
+
+    const sheet = newEntry(report.captures, { step: 'phase', scene: 'contrast: More sheet', theme, locale: 'pt-BR', size: MOBILE.join('x') });
+    await openScene('today', theme, 'pt-BR', MOBILE);
+    await clickAt(t.more, namedButton, ['header', t.more]);
+    await waitFor('More sheet open', () => document.querySelector('dialog[open]'));
+    await settle();
+    await checkContrast(sheet);
+
+    for (const cls of ['excellent', 'inaccuracy']) {
+      const entry = newEntry(report.captures, { step: 'phase', scene: `contrast: review list, ${cls} selected`, theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+      await viewport(DESKTOP);
+      await restore(theme, 'pt-BR');
+      await call((extra) => {
+        const games = JSON.parse(localStorage.getItem('zugzwang:games'));
+        localStorage.setItem('zugzwang:games', JSON.stringify([...games, extra.game]));
+        localStorage.setItem(`zugzwang:review:analysis:${extra.id}`, JSON.stringify(extra.analysis));
+      }, CLASSES_GAME);
+      await navigate(`/review/game/${CLASSES_GAME.id}`);
+      await fontsReady();
+      await waitFor('review board', (label) => document.querySelector(`main [role="img"][aria-label="${label}"]`), t.board);
+      await settle();
+      await clickAt(t.reviewTabs[1], byText, ['[role="tab"]', t.reviewTabs[1], 'main']);
+      const ply = await waitFor(`a ${cls} move`, (c) => document.querySelector(`main [data-ply]:has([data-class="${c}"])`)?.dataset.ply, cls);
+      await clickAt(`move ${ply}`, (n) => document.querySelector(`main [data-ply="${n}"]`), [ply]);
+      await settle(250);
+      entry.data.ply = Number(ply);
+      const selected = await call(selectedMove, cls);
+      check(entry, `the ${cls} move selected in the list`, true, selected, selected);
+      await checkContrast(entry, 'main [data-ply][aria-current="step"] *');
+    }
   }
 }
 
@@ -2270,6 +2573,7 @@ async function main() {
     });
     await reducedMotion(false);
 
+    await calibrateContrast();
     await captureMatrix();
     for (const [label, run] of [
       ['today phone (en)', todayPhoneEn],
@@ -2280,6 +2584,7 @@ async function main() {
       ['openings fit', openingsFit],
       ['line result', lineResult],
       ['openings phones', phonesOpenings],
+      ['contrast overlays', contrastOverlays],
     ]) {
       try {
         await run();
