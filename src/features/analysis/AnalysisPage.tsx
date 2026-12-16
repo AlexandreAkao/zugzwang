@@ -25,7 +25,7 @@ import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEn
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
-import { saveGame } from '../../lib/games.ts';
+import { getGame, saveGame } from '../../lib/games.ts';
 import { keepInView } from '../../lib/keepInView.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { ownsKeys } from '../../lib/ownsKeys.ts';
@@ -35,13 +35,16 @@ import { ClassGlyph } from '../review/ClassGlyph.tsx';
 import { asSentence } from '../review/format.ts';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
-import { loadProfile } from '../review/store.ts';
+import { loadAnalysis, loadProfile, loadReview } from '../review/store.ts';
+import type { OpeningBook } from '../review/book.ts';
+import type { GameReview } from '../review/types.ts';
 import { GAME } from '../review/messages.ts';
 import { ClassLegend } from '../review/ui.tsx';
 import { useBook } from '../review/useBook.ts';
 import {
   BATCH_SETTINGS,
   MIN_CLASSIFY_DEPTH,
+  classesFromReview,
   classifyLine,
   positionsToAnalyze,
   rememberEval,
@@ -76,9 +79,25 @@ function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean 
   return parsed ? { line: parsed, error: false } : { line: newLine(), error: true };
 }
 
+/**
+ * The stored review of a game, or null. The opening book changes its classes (Book moves) and
+ * `loadReview` builds with the book loaded at the time, so callers pass `_book` to rebuild once it
+ * has loaded.
+ */
+function storedReview(gameId: string | null, _book: OpeningBook | null): GameReview | null {
+  const game = gameId ? getGame(gameId) : undefined;
+  return game ? loadReview(game) : null;
+}
+
+/** The stored review evaluations of a game, as the analysis cache. */
+function reviewEvals(gameId: string | null): EvalCache {
+  const stored = gameId ? loadAnalysis(gameId) : null;
+  return stored ? stored.positions.reduce(rememberEval, {}) : {};
+}
+
 export default function AnalysisPage() {
   const [params] = useSearchParams();
-  const key = `${params.get(QUERY.fen) ?? ''}|${params.get(QUERY.pgn) ?? ''}`;
+  const key = `${params.get(QUERY.fen) ?? ''}|${params.get(QUERY.pgn) ?? ''}|${params.get(QUERY.game) ?? ''}`;
   // Remount when the URL position changes so state re-initializes from it.
   return <AnalysisBoard key={key} params={params} />;
 }
@@ -90,8 +109,12 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const g = useMessages(GAME);
   const navigate = useNavigate();
   const book = useBook();
-  /** Engine results per position, for move classification (live analysis + batch). */
-  const [evals, setEvals] = useState<EvalCache>({});
+  /**
+   * Engine results per position, for move classification (live analysis + batch). A game opened
+   * from its review starts with the review's raw evaluations: the batch skips them, and the first
+   * move played off the game is judged from the same evaluation as the review's.
+   */
+  const [evals, setEvals] = useState<EvalCache>(() => reviewEvals(params.get(QUERY.game)));
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
   const batchRun = useRef<{ ctrl: AbortController; engine: ChessEngine } | null>(null);
   const [init] = useState(() => initialLine(params));
@@ -199,10 +222,19 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       });
   }, [current, showArrows]);
 
+  // A game opened from its review shows the review's classes for the moves it shares with it.
+  const gameId = params.get(QUERY.game);
+  const reviewed = useMemo(() => storedReview(gameId, book), [gameId, book]);
+
   const lastPly = line.index > 0 ? line.plies[line.index - 1] : null;
   const { startFen, plies, headers } = line;
-  const classes = useMemo(() => classifyLine({ startFen, plies, index: plies.length, headers }, evals, book), [startFen, plies, headers, evals, book]);
+  const fixed = useMemo(() => (reviewed ? classesFromReview(reviewed.moves, { startFen, plies }) : []), [reviewed, startFen, plies]);
+  const classes = useMemo(
+    () => classifyLine({ startFen, plies, index: plies.length, headers }, evals, book, undefined, fixed),
+    [startFen, plies, headers, evals, book, fixed],
+  );
   const lastClass = line.index > 0 ? classes[line.index - 1] : null;
+  const lastFromReview = line.index > 0 && line.index <= fixed.length;
   const badge =
     lastPly && lastClass
       ? {
@@ -228,7 +260,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   /** "Classificar lances": quick batch analysis of every position of the line with a dedicated engine. */
   function classifyAll() {
     stopBatch();
-    const targets = positionsToAnalyze(line, evals);
+    const targets = positionsToAnalyze(line, evals, undefined, fixed.length);
     if (targets.length === 0) {
       setBatchNote({ text: (t) => t.classifyDone, tone: 'ok' });
       return;
@@ -372,6 +404,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           <span>{l.classSentence[cls](displaySan(lastPly.san))}</span>
         </p>
         <p className="text-xs text-fg-muted">{l.classHelp[cls]}</p>
+        {lastFromReview && <p className="text-xs text-fg-muted">{m.fromReview}</p>}
       </div>
     );
   } else if (lastPly) {
@@ -485,6 +518,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             ))}
         </div>
       )}
+      {fixed.length > 0 && <p className="text-xs text-fg-muted">{m.reviewNote}</p>}
       <MoveList line={line} classes={classes} shown={section === 'moves'} onSelect={(i) => setLine((l) => goTo(l, i))} />
       {line.plies.length > 0 && (
         <details className="text-sm">

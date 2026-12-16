@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -5,13 +7,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, ToastHost } from '../../components/ui/index.ts';
 import { setLocale, type Locale } from '../../i18n/index.ts';
 import { START_FEN } from '../../lib/chess.ts';
+import { saveGame } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { setMediaQuery } from '../../test/matchMedia.ts';
 import { LABELS } from '../review/labels.ts';
 import { GAME } from '../review/messages.ts';
 import type { OpeningBook } from '../review/book.ts';
-import type { MoveClass } from '../review/types.ts';
+import { hashPgn } from '../review/analyze.ts';
+import { loadReview, saveReview } from '../review/store.ts';
+import type { MoveClass, PositionEval } from '../review/types.ts';
 import AnalysisPage from './AnalysisPage.tsx';
-import { currentFen, parseInput } from './line.ts';
+import { currentFen, goTo, parseInput, playMove } from './line.ts';
 import { analysisMessages } from './messages.ts';
 
 const analyze = vi.hoisted(() => vi.fn());
@@ -384,5 +390,73 @@ describe('replacing the whole line', () => {
     await act(async () => finish());
     expect(screen.queryByRole('progressbar', { name: m.classify })).toBeNull();
     expect(screen.queryByText(m.classifyDone)).toBeNull();
+  });
+});
+
+describe.each<Locale>(['pt-BR', 'en'])('a game opened from its review (%s)', (locale) => {
+  const m = analysisMessages[locale];
+  const fixture = (name: string) => readFileSync(join(process.cwd(), 'src/features/review/__tests__/fixtures', name), 'utf8');
+
+  function reviewedGame() {
+    const pgn = fixture('rated-game.pgn');
+    const game = saveGame({ pgn, white: 'White', black: 'Black', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: null })!;
+    const positions = JSON.parse(fixture('rated-game-d18.json')) as PositionEval[];
+    saveReview(game, { version: 1, gameId: game.id, pgnHash: hashPgn(game.pgn), analyzedAt: '2026-12-16T00:00:00Z', settings: { depth: 18, movetimeMs: null, multiPv: 2 }, positions });
+    return { game, review: loadReview(game)! };
+  }
+
+  const shownClass = (ply: number) => document.querySelector(`[data-ply="${ply}"] [data-class]`)?.getAttribute('data-class') ?? null;
+
+  it("shows the review's class on every move of the game, before any live analysis", () => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP, true);
+    const { game, review } = reviewedGame();
+    renderAt(paths.analysis({ pgn: game.pgn, game: game.id }));
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    expect(screen.getByText(m.reviewNote)).toBeInTheDocument();
+    for (const move of review.moves) expect(shownClass(move.ply)).toBe(move.classification === 'good' ? null : move.classification);
+    // 21.Rxa6 is the review's Brilliant, and the cursor's move says where its class comes from.
+    expect(shownClass(41)).toBe('brilliant');
+    expect(screen.getByText(m.fromReview)).toBeInTheDocument();
+  });
+
+  it('without the game id the same PGN waits for the engine', () => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP, true);
+    const { game } = reviewedGame();
+    renderAt(paths.analysis({ pgn: game.pgn }));
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    expect(screen.queryByText(m.reviewNote)).toBeNull();
+    expect(shownClass(41)).toBeNull();
+  });
+
+  it("a move played off the game is the analysis's own, and the batch starts there", () => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP, true);
+    const { game, review } = reviewedGame();
+    analyzePositions.mockReturnValue(new Promise(() => {}));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(); // the move sound
+    renderAt(paths.analysis({ pgn: game.pgn, game: game.id }));
+    // Back to after 20...b5, and play the engine's 21.Bb3 instead of the game's 21.Rxa6.
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    fireEvent.click(document.querySelector('[data-ply="40"]')!);
+    fireEvent.click(screen.getByRole('tab', { name: m.engine }));
+    const before = review.moves[40].fenBefore;
+    act(() => {
+      analyze.mock.calls.at(-1)![1].onUpdate({ fen: before, depth: 10, bestMove: 'a4b3', lines: [{ multipv: 1, depth: 10, score: { type: 'cp', value: 300 }, pv: ['a4b3'] }] });
+    });
+    fireEvent.click(screen.getAllByTitle(m.playFirstMove)[0]);
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+
+    expect(document.querySelector('[data-ply="41"]')).toHaveTextContent(/b3/);
+    expect(shownClass(41)).toBeNull(); // no engine result after 21.Bb3 yet
+    expect(screen.getByText(m.reviewNote)).toBeInTheDocument();
+    expect(screen.queryByText(m.fromReview)).toBeNull();
+    // Every position up to 20...b5 has the review's evaluation: the batch only needs the new one.
+    fireEvent.click(screen.getByRole('button', { name: m.classify }));
+    expect(analyzePositions).toHaveBeenCalledTimes(1);
+    const offGame = playMove(goTo(parseInput(game.pgn)!, 40), 'a4b3')!;
+    expect(analyzePositions.mock.calls[0][0]).toEqual([currentFen(offGame)]);
+    play.mockRestore();
   });
 });

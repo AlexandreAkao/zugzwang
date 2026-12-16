@@ -1,10 +1,10 @@
 import type { AnalysisResult, PositionHistory } from '../../engine/types';
 import { terminalOf, terminalPosition, terminalsAlong } from '../review/analyze';
 import { startsInBook, type OpeningBook } from '../review/book';
-import { fenTurn } from '../review/classify';
+import { fenTurn, sameMove } from '../review/classify';
 import { gameCurve, type GameCurve } from '../review/ratingCurve';
 import { classifyPly, classifyWithoutEngine } from '../review/moveClass';
-import type { MoveClass, PositionEval, ReviewSettings, TerminalKind } from '../review/types';
+import type { MoveClass, MoveReview, PositionEval, ReviewSettings, TerminalKind } from '../review/types';
 import type { MoveLine, Ply } from './line';
 
 /**
@@ -13,6 +13,10 @@ import type { MoveLine, Ply } from './line';
  * labelled with the review's own classifier (`classifyPly`) once both the
  * position before and after it have been searched to `MIN_CLASSIFY_DEPTH`.
  * Book and Forced moves need no engine at all.
+ *
+ * A game opened from its review shows the review's own classes for the moves
+ * it shares with the review (`classesFromReview`), so both screens agree; only
+ * moves played on the board after that are classified here.
  */
 
 /** Minimum search depth of both positions before a move is judged by the engine. */
@@ -105,14 +109,35 @@ function signature(p: PositionEval): string {
 }
 
 /**
+ * The review's classes for the moves `line` shares with it: the longest prefix
+ * of the reviewed moves that the line plays from the same start position. The
+ * loss is the one the review shows next to the class (the mover's curve).
+ */
+export function classesFromReview(
+  moves: readonly Pick<MoveReview, 'uci' | 'fenBefore' | 'classification' | 'ratedWinLoss'>[],
+  line: Pick<MoveLine, 'startFen' | 'plies'>,
+): LineMoveClass[] {
+  if (moves.length === 0 || evalKey(moves[0].fenBefore) !== evalKey(line.startFen)) return [];
+  const out: LineMoveClass[] = [];
+  for (let i = 0; i < Math.min(moves.length, line.plies.length); i++) {
+    if (!sameMove(moves[i].uci, line.plies[i].uci)) break;
+    out.push({ classification: moves[i].classification, winLoss: moves[i].ratedWinLoss });
+  }
+  return out;
+}
+
+/**
  * Class of every move of `line` (null = not enough engine data yet). Book is a
  * contiguous prefix from the first move (or from a book start position).
+ * `fixed` gives the classes of the first moves (the review's, see
+ * `classesFromReview`); the moves after them follow on from those classes.
  */
 export function classifyLine(
   line: MoveLine,
   cache: EvalCache,
   book: OpeningBook | null,
   curve: GameCurve = gameCurve(line.headers ?? {}),
+  fixed: readonly LineMoveClass[] = [],
 ): (LineMoveClass | null)[] {
   const out: (LineMoveClass | null)[] = [];
   let chain = startsInBook(line.startFen, book);
@@ -120,6 +145,12 @@ export function classifyLine(
   const terminals = lineTerminals(line);
   for (let i = 0; i < line.plies.length; i++) {
     const ply = line.plies[i];
+    if (i < fixed.length) {
+      chain = fixed[i].classification === 'book';
+      prevClass = fixed[i].classification;
+      out.push(fixed[i]);
+      continue;
+    }
     const fenBefore = i === 0 ? line.startFen : line.plies[i - 1].fen;
     const inBook = chain && !!book?.has(ply.fen);
     const before = evalAt(fenBefore, cache, terminals[i]);
@@ -153,13 +184,17 @@ export interface BatchTarget {
   history?: PositionHistory;
 }
 
-/** Positions of `line` the batch still has to analyze (deduplicated, terminal and already-deep ones skipped). */
-export function positionsToAnalyze(line: MoveLine, cache: EvalCache, depth = BATCH_SETTINGS.depth): BatchTarget[] {
+/**
+ * Positions of `line` the batch still has to analyze (deduplicated, terminal and
+ * already-deep ones skipped). `from` skips the first moves, whose classes are
+ * already known: the batch then starts at the position before move `from + 1`.
+ */
+export function positionsToAnalyze(line: MoveLine, cache: EvalCache, depth = BATCH_SETTINGS.depth, from = 0): BatchTarget[] {
   const seen = new Set<string>();
   const out: BatchTarget[] = [];
   const terminals = lineTerminals(line);
   const fens = [line.startFen, ...line.plies.map((p) => p.fen)];
-  for (let i = 0; i < fens.length; i++) {
+  for (let i = from; i < fens.length; i++) {
     const fen = fens[i];
     const key = evalKey(fen);
     if (seen.has(key)) continue;

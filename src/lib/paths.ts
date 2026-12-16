@@ -19,6 +19,8 @@ export const QUERY = {
   /** Analysis board position or game. */
   fen: 'fen',
   pgn: 'pgn',
+  /** Stored game id of an analysis-board game, so it shows that game's review classes. */
+  game: 'game',
   /** Personal drill filters. */
   motif: 'motif',
   phase: 'phase',
@@ -44,7 +46,8 @@ export const paths = {
 
   play: () => '/play',
 
-  analysis: (opts: { fen?: string | null; pgn?: string | null } = {}) => withQuery('/analysis', { [QUERY.fen]: opts.fen, [QUERY.pgn]: opts.pgn }),
+  analysis: (opts: { fen?: string | null; pgn?: string | null; game?: string | null } = {}) =>
+    withQuery('/analysis', { [QUERY.fen]: opts.fen, [QUERY.pgn]: opts.pgn, [QUERY.game]: opts.game }),
 
   review: () => '/review',
   reviewImport: () => '/review/import',
