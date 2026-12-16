@@ -285,7 +285,7 @@ describe('openings trainer', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Session complete' })).toHaveFocus();
   });
 
-  it('the line result actions sit in a two-column grid', async () => {
+  it('the line result actions sit in a grid of equal columns, two where they fit and one below', async () => {
     renderShortSession();
     play({ from: 'e2', to: 'e4' });
     const next = await screen.findByRole('button', { name: 'Next line' }, { timeout: 3000 });
@@ -296,7 +296,8 @@ describe('openings trainer', () => {
       screen.getByRole('button', { name: 'Exit' }),
     ];
     const grid = next.parentElement!;
-    expect(grid).toHaveClass('grid', 'w-full', 'grid-cols-2', 'gap-2');
+    // Each column is at least 10rem and at least half the row, so there are never more than two.
+    expect(grid).toHaveClass('grid', 'w-full', 'gap-2', 'grid-cols-[repeat(auto-fit,minmax(max(10rem,calc(50%_-_0.5rem)),1fr))]');
     for (const action of actions) {
       expect(action.parentElement).toBe(grid);
       expect(action).toHaveClass('w-full');

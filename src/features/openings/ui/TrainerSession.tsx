@@ -273,9 +273,10 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
   );
   const announcement = spokenText ? `${sentence(spokenTitle)} ${sentence(spokenText)}` : spokenTitle;
 
-  // Four actions of equal width in a 2×2 grid, so the row never breaks at random.
+  // Four actions of equal width: a 2×2 grid where two 10rem columns fit, one column below. Each column
+  // is also at least half the row, so a wide phone row never spreads them over three or four columns.
   const actions = run.result ? (
-    <div className="grid w-full grid-cols-2 gap-2">
+    <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(max(10rem,calc(50%_-_0.5rem)),1fr))] gap-2">
       <Button size="sm" variant="primary" onClick={goNext} className="w-full">
         {m.nextLine}
       </Button>

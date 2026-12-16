@@ -37,7 +37,8 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >
-      {loading ? <Spinner size="sm" /> : Icon && <Icon size={16} aria-hidden="true" />}
+      {/* The label never wraps (BUTTON_BASE), so the icon must not be what gives way. */}
+      {loading ? <Spinner size="sm" className="shrink-0" /> : Icon && <Icon size={16} aria-hidden="true" className="shrink-0" />}
       {children}
     </button>
   );

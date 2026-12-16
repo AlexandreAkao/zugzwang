@@ -29,7 +29,7 @@ export function LinkButton({ to, variant = 'secondary', size = 'md', icon: Icon,
         className,
       )}
     >
-      {Icon && <Icon size={16} aria-hidden="true" />}
+      {Icon && <Icon size={16} aria-hidden="true" className="shrink-0" />}
       {children}
     </Link>
   );

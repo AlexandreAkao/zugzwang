@@ -17,6 +17,16 @@ describe('Button', () => {
     expect(svg).toHaveAttribute('aria-hidden', 'true');
     expect(svg).toHaveAttribute('width', '16');
   });
+  it('never lets the icon shrink, in Button or LinkButton, when the label takes the room', () => {
+    render(
+      <MemoryRouter>
+        <Button icon={DeleteIcon}>Apagar</Button>
+        <LinkButton to="/review" icon={ImportIcon}>Importar</LinkButton>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('button', { name: 'Apagar' }).querySelector('svg')).toHaveClass('shrink-0');
+    expect(screen.getByRole('link', { name: 'Importar' }).querySelector('svg')).toHaveClass('shrink-0');
+  });
   it('loading disables the button and shows a spinner', () => {
     render(<Button loading>Salvar</Button>);
     const btn = screen.getByRole('button', { name: /Salvar/ });
