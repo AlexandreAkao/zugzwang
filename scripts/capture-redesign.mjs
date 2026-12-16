@@ -14,7 +14,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, location, MutationObserver, Node, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, CSSTransition, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -437,15 +437,18 @@ const KEYS = {
   ArrowLeft: [37, 'ArrowLeft'],
   Home: [36, 'Home'],
   End: [35, 'End'],
+  ArrowUp: [38, 'ArrowUp'],
+  // The fourth value is the event's `key` when it differs from the name used here.
+  Space: [32, 'Space', ' ', ' '],
 };
 
 /** Presses and releases a key (with Shift held around it when asked) and returns the focus. */
 async function press(key, { shift = false } = {}) {
-  const [vk, code, text] = KEYS[key];
+  const [vk, code, text, value = key] = KEYS[key];
   const modifiers = shift ? 8 : 0;
   if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers });
-  await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, text, unmodifiedText: text, windowsVirtualKeyCode: vk, modifiers });
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: value, code, text, unmodifiedText: text, windowsVirtualKeyCode: vk, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code, windowsVirtualKeyCode: vk, modifiers });
   if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 0 });
   await settle(80);
   return { key: shift ? `Shift+${key}` : key, ...(await focusInfo()) };
@@ -2187,13 +2190,29 @@ async function keyboardPlay(locale, liveEntry) {
   const t = TEXT[locale];
   const entry = newEntry(report.keyboard, { step: 9, part: 'play dialog', locale, theme: 'light', size: DESKTOP.join('x') });
   await openScene('play', 'light', locale, DESKTOP);
-  await clickSquare('e2');
-  await clickSquare('e4');
+  // 1. e4 by keyboard: the e2 pawn's tab stop (dnd-kit's draggable), Space to pick it up, ArrowUp
+  // until the drag has covered two squares (dnd-kit moves it 25px a press), Space to drop it.
+  const start = await call(() => {
+    const sq = document.querySelector('main [data-square="e2"]');
+    const piece = sq?.querySelector('[tabindex="0"]');
+    if (!piece) return null;
+    piece.focus();
+    return { size: sq.getBoundingClientRect().height, focused: document.activeElement === piece };
+  });
+  if (!start?.focused) throw new Error(`the e2 pawn has no tab stop: ${JSON.stringify(start)}`);
+  const arrows = Math.round((2 * start.size) / 25);
+  await press('Space');
+  for (let i = 0; i < arrows; i++) await press('ArrowUp');
+  const dropped = await press('Space');
   const game = await waitFor('bot reply', () => {
     const g = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
     return g && g.moves.length >= 2 && g;
   });
   await settle(500);
+  const afterReply = await focusInfo();
+  entry.data.keyboardMove = { squareSize: Math.round(start.size), arrows, played: game.moves[0], afterDrop: focusStop(dropped), afterReply: focusStop(afterReply) };
+  check(entry, 'the keyboard move plays e2-e4', 'e2e4', game.moves[0], game.moves[0] === 'e2e4');
+  check(entry, 'focus after the bot reply is not on body', 'not body', afterReply.tag, afterReply.tag && afterReply.tag !== 'body');
 
   // Step 10: the live line against the real reply.
   const chess = new Chess();
@@ -2221,7 +2240,7 @@ async function keyboardPlay(locale, liveEntry) {
   const escape = await press('Escape');
   await settle(200);
   const restored = await call(() => ({ trigger: document.activeElement?.dataset.zzTrigger === '1', open: Boolean(document.querySelector('dialog[open]')) }));
-  entry.data = { initial, loop, escape, restored };
+  Object.assign(entry.data, { initial, loop, escape, restored });
   check(entry, 'dialog focuses Cancel first', t.cancel, initial.name, initial.name === t.cancel && initial.inDialog);
   check(entry, 'Tab and Shift+Tab stay in the dialog', 'all in dialog', loop.map((s) => `${s.key}:${s.name}:${s.inDialog}`), loop.every((s) => s.inDialog));
   check(entry, 'Escape closes and returns focus to the trigger', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
@@ -2336,6 +2355,254 @@ async function boardTraversal(locale) {
     entry.data.ax = { images: images.length, exposed: exposed.map((n) => `${n.role?.value}:${n.name?.value}`) };
     check(entry, `board is an image named ${t.board}`, 1, images.length, images.length === 1);
     check(entry, 'no interactive descendant exposed', [], entry.data.ax.exposed, exposed.length === 0);
+  }
+}
+
+// ------------------------------------------------------------------ Tab sweep (phase 5, Task 6)
+
+/** Tab presses a sweep may take before it calls the focus trapped. */
+const SWEEP_LIMIT = 120;
+
+/**
+ * The four checks of the focused element, measured in the page right after a Tab.
+ * - `ring`: `:focus-visible` with an outline that is not `none`, at least 2px wide, offset at
+ *   least 2px and in `--zz-accent` (resolved by a probe in the same theme); `main#main-content`
+ *   is exempt.
+ * - `visible`: the centre is inside the viewport, and `elementFromPoint` there is the element or a
+ *   descendant; `coveredBy` names the fixed or sticky box of whatever is on top instead.
+ * - `clip`: the box grown by `outline-offset + outline-width` fits every ancestor that clips it
+ *   (`overflow` other than `visible` on that axis, up the containing-block chain: an absolute
+ *   element skips static ancestors, a fixed one has none), against the ancestor's padding box.
+ * - `board`: no ancestor with `role="img"`, which is how a read-only board's host is exposed
+ *   (`Board` renders `role="img"` when it cannot move, `role="group"` when it can).
+ * Measured elsewhere: a visually hidden input on the `label` that wraps it, and an SVG link without
+ * an outline on its accent-stroked shape. Ruling R: inside an interactive board an inset accent
+ * ring (2px or more, offset 0 or less) passes the ring check, and grows the box by nothing.
+ * `key` identifies the element across the sweep.
+ */
+function measureStop() {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { body: true };
+  // A visually hidden input (1px, `sr-only`) shows its focus on the label that wraps it.
+  const own = el.getBoundingClientRect();
+  const box = (own.width <= 1 && own.height <= 1 && el.closest('label')) || el;
+  // `transition-colors` also eases the outline colour in: measure where it ends.
+  for (const node of [box, ...box.querySelectorAll('*')]) for (const a of node.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  const describe = (n) => {
+    if (!n) return null;
+    const cls = typeof n.className === 'string' ? n.className.trim().split(/\s+/).slice(0, 4).join('.') : '';
+    return `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${cls ? `.${cls}` : ''}`;
+  };
+  const cs = getComputedStyle(box);
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--zz-accent)';
+  document.body.append(probe);
+  const accent = getComputedStyle(probe).color;
+  probe.remove();
+  let width = cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth) || 0;
+  let offset = parseFloat(cs.outlineOffset) || 0;
+  const focusVisible = el.matches(':focus-visible');
+  const exempt = el.matches('main#main-content');
+  const interactiveBoard = Boolean(el.closest('[role="group"]')?.querySelector('[data-square]'));
+  const outside = width >= 2 && offset >= 2 && cs.outlineColor === accent;
+  // Ruling R: a piece or square of an interactive board may take an inset ring instead.
+  const inset = interactiveBoard && width >= 2 && offset <= 0 && cs.outlineColor === accent;
+  // An SVG link without an outline (the trend chart's points) draws its ring as a shape of its own:
+  // an accent stroke at least 2px wide, fully opaque while focused. Its bounding box is that shape's
+  // geometry, so only half the stroke reaches past it.
+  let svgRing = null;
+  if (box instanceof SVGElement && width === 0) {
+    const shape = [...box.querySelectorAll('*')].find((n) => {
+      const ncs = getComputedStyle(n);
+      return ncs.stroke === accent && parseFloat(ncs.strokeWidth) >= 2 && Number(ncs.opacity) === 1;
+    });
+    if (shape) {
+      svgRing = describe(shape);
+      width = parseFloat(getComputedStyle(shape).strokeWidth) / 2;
+      offset = 0;
+    }
+  }
+  const ring = {
+    pass: exempt || (focusVisible && (outside || inset || Boolean(svgRing))),
+    inset: !outside && inset,
+    svgRing,
+    label: box === el ? null : describe(box),
+    focusVisible,
+    outline: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} offset ${cs.outlineOffset}`,
+    accent,
+  };
+
+  const r = box.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const inView = r.width > 0 && r.height > 0 && cx >= 0 && cy >= 0 && cx <= innerWidth && cy <= innerHeight;
+  const hit = inView ? document.elementFromPoint(cx, cy) : null;
+  const onTop = Boolean(hit && (hit === box || box.contains(hit)));
+  let cover = hit;
+  while (cover && !['fixed', 'sticky'].includes(getComputedStyle(cover).position)) cover = cover.parentElement;
+  const visible = { pass: inView && onTop, centre: [Math.round(cx), Math.round(cy)], hit: onTop ? null : describe(hit), coveredBy: onTop ? null : describe(cover) };
+
+  const grow = Math.max(0, offset + width);
+  const ringBox = { left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow };
+  const clips = [];
+  let position = cs.position;
+  for (let a = box.parentElement; a && position !== 'fixed' && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+    const acs = getComputedStyle(a);
+    // An absolute element is clipped only from its containing block up.
+    if (position === 'absolute' && acs.position === 'static' && acs.transform === 'none') continue;
+    position = acs.position;
+    const x = acs.overflowX !== 'visible';
+    const y = acs.overflowY !== 'visible';
+    if ((!x && !y) || acs.display === 'inline' || acs.display === 'contents') continue;
+    const ar = a.getBoundingClientRect();
+    const left = ar.left + a.clientLeft;
+    const top = ar.top + a.clientTop;
+    const cut = (x && (ringBox.left < left - 0.5 || ringBox.right > left + a.clientWidth + 0.5)) || (y && (ringBox.top < top - 0.5 || ringBox.bottom > top + a.clientHeight + 0.5));
+    if (cut) clips.push({ by: describe(a), overflow: `${acs.overflowX} ${acs.overflowY}`, box: [ringBox.left, ringBox.top, ringBox.right, ringBox.bottom].map(Math.round), clip: [left, top, left + a.clientWidth, top + a.clientHeight].map(Math.round) });
+  }
+  const readOnly = el.closest('[role="img"]');
+  return {
+    key: window.__zzLiveId(el),
+    text: (el.getAttribute('aria-label') ?? el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60),
+    rect: [r.left, r.top, r.width, r.height].map(Math.round),
+    inDialog: Boolean(el.closest('dialog[open]')),
+    interactiveBoard,
+    ring,
+    visible,
+    clip: { pass: clips.length === 0, clips },
+    board: { pass: !readOnly, readOnly: readOnly ? `${describe(readOnly)} "${readOnly.getAttribute('aria-label')}"` : null },
+  };
+}
+
+/**
+ * Tabs (or Shift+Tabs) from where the focus is until it comes back to the first stop, or
+ * SWEEP_LIMIT presses. Past the last control Chrome sends the focus out of the page
+ * (`activeElement` is `body`) before wrapping: one such step right before the first stop again is
+ * the wrap, not a stop. A `body` step anywhere else is `lost`.
+ */
+async function sweepStops({ shift = false } = {}) {
+  const stops = [];
+  const lost = [];
+  let first = null;
+  let body = false;
+  let wrap = null;
+  for (let i = 0; i < SWEEP_LIMIT; i++) {
+    const f = await press('Tab', { shift });
+    const m = await call(measureStop);
+    if (m.body) {
+      if (body) lost.push({ press: i + 1, after: stops.at(-1)?.name ?? null });
+      body = true;
+      continue;
+    }
+    if (first !== null && m.key === first) {
+      wrap = body ? 'body' : 'direct';
+      break;
+    }
+    if (body && first !== null) lost.push({ press: i, after: stops.at(-1)?.name ?? null });
+    body = false;
+    if (first === null) first = m.key;
+    stops.push({ ...focusStop(f), ...m });
+  }
+  return { stops, lost, wrap };
+}
+
+/** The per-stop checks of a sweep, each listing the stops that fail it. */
+function checkStops(entry, stops) {
+  const label = (s) => `${s.role ?? s.tag}: ${s.name || s.text}`;
+  const failing = (key) => stops.filter((s) => !s[key].pass).map((s) => ({ stop: label(s), ...s[key] }));
+  const ring = failing('ring');
+  const visible = failing('visible');
+  const clip = failing('clip');
+  const board = failing('board');
+  check(entry, 'ring: accent outline, 2px wide, 2px out, focus-visible', [], ring, ring.length === 0);
+  check(entry, 'visible: centre in the viewport and not covered', [], visible, visible.length === 0);
+  check(entry, 'not clipped by an ancestor', [], clip, clip.length === 0);
+  check(entry, 'no stop inside a read-only board', [], board, board.length === 0);
+}
+
+/**
+ * One scene's keyboard sweep from the start of the document: the first Tab must reach the skip
+ * link, every stop must pass the four checks of `measureStop`, and Tab must come back to the skip
+ * link within SWEEP_LIMIT presses.
+ */
+async function tabSweep(scene, theme, size) {
+  const locale = 'pt-BR';
+  const entry = newEntry(report.keyboard, { step: 'tab sweep', part: `tab sweep: ${scene}`, scene, theme, locale, size: size.join('x') });
+  await openScene(scene, theme, locale, size);
+  // The document start: body focused (and then not focusable again), so the next Tab goes to the first control.
+  await call(() => {
+    window.scrollTo(0, 0);
+    document.activeElement?.blur();
+    document.body.tabIndex = -1;
+    document.body.focus({ preventScroll: true });
+    document.body.removeAttribute('tabindex');
+  });
+  const { stops, lost, wrap } = await sweepStops();
+  entry.data = { stops: stops.length, wrap, lost, focus: stops };
+  check(entry, 'first Tab reaches the skip link', TEXT[locale].skip, stops[0]?.name, stops[0]?.name === TEXT[locale].skip);
+  check(entry, `Tab comes back to the first stop within ${SWEEP_LIMIT}`, 'wrapped', wrap ?? `${stops.length} stops, no wrap`, wrap !== null);
+  check(entry, 'focus never falls to body mid-sweep', [], lost, lost.length === 0);
+  checkStops(entry, stops);
+  console.log(`tab sweep ${theme} ${scene} ${size.join('x')}: ${stops.length} stops, ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/**
+ * The data dialog opened from the rail at 1440×900: a full cycle of Tab and one of Shift+Tab stay
+ * inside `dialog[open]` and wrap with no `body` step, each stop passes the four checks, the
+ * backward cycle meets the same stops, and Escape closes it with the focus back on the rail button.
+ */
+async function dialogSweep(theme) {
+  const t = TEXT['pt-BR'];
+  const entry = newEntry(report.keyboard, { step: 'tab sweep', part: 'tab sweep: data dialog', scene: 'data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+  await openScene('today', theme, 'pt-BR', DESKTOP);
+  await call((name) => {
+    const b = [...document.querySelectorAll('aside button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent.trim()) === name);
+    b.dataset.zzTrigger = '1';
+    b.focus();
+  }, t.data);
+  await press('Enter');
+  await waitFor('data dialog', () => document.querySelector('dialog[open]'));
+  await settle(200);
+  const forward = await sweepStops();
+  const backward = await sweepStops({ shift: true });
+  const escape = await press('Escape');
+  await settle(200);
+  const restored = await call(() => ({ trigger: document.activeElement?.dataset.zzTrigger === '1', open: Boolean(document.querySelector('dialog[open]')) }));
+  entry.data = { stops: forward.stops.length, wrap: forward.wrap, backwardWrap: backward.wrap, focus: forward.stops, backward: backward.stops.map(focusStop), escape: focusStop(escape), restored };
+  const outside = [...forward.stops, ...backward.stops].filter((s) => !s.inDialog).map((s) => s.name || s.text);
+  check(entry, 'Tab and Shift+Tab cycle inside the dialog', 'both wrap directly, every stop in the dialog', { forward: forward.wrap, backward: backward.wrap, lost: [...forward.lost, ...backward.lost], outside }, forward.wrap === 'direct' && backward.wrap === 'direct' && outside.length === 0 && forward.lost.length + backward.lost.length === 0);
+  // The forward sweep ends back on its first stop, so Shift+Tab from there meets the others from the last.
+  const reversed = forward.stops.map((s) => s.name || s.text).reverse();
+  const back = backward.stops.map((s) => s.name || s.text);
+  check(entry, 'Shift+Tab meets the same stops in reverse', reversed, back, JSON.stringify(backward.stops.map((s) => s.key)) === JSON.stringify(forward.stops.map((s) => s.key).reverse()));
+  check(entry, 'Escape closes it and returns focus to the rail button', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
+  checkStops(entry, forward.stops);
+  console.log(`tab sweep ${theme} data dialog: ${forward.stops.length} stops, ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/** Every scene at 1440×900 in both themes and at 390×844 in the light theme, then the data dialog. */
+async function tabSweeps() {
+  const runs = [
+    ...THEMES.map((theme) => [theme, DESKTOP]),
+    ['light', MOBILE],
+  ];
+  for (const [theme, size] of runs) {
+    for (const scene of Object.keys(SCENES)) {
+      try {
+        await tabSweep(scene, theme, size);
+      } catch (error) {
+        const entry = newEntry(report.keyboard, { step: 'tab sweep', part: `tab sweep: ${scene}`, scene, theme, locale: 'pt-BR', size: size.join('x') });
+        check(entry, 'tab sweep completes', 'no error', String(error.message ?? error), false);
+      }
+    }
+  }
+  for (const theme of THEMES) {
+    try {
+      await dialogSweep(theme);
+    } catch (error) {
+      const entry = newEntry(report.keyboard, { step: 'tab sweep', part: 'tab sweep: data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+      check(entry, 'data dialog sweep completes', 'no error', String(error.message ?? error), false);
+    }
   }
 }
 
@@ -2605,6 +2872,7 @@ async function main() {
       ['line result', lineResult],
       ['openings phones', phonesOpenings],
       ['contrast overlays', contrastOverlays],
+      ['tab sweeps', tabSweeps],
     ]) {
       try {
         await run();
