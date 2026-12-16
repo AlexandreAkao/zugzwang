@@ -1,0 +1,10 @@
+[Site "Chess.com"]
+[White "White"]
+[Black "Black"]
+[Result "0-1"]
+[TimeControl "180"]
+[WhiteElo "676"]
+[BlackElo "707"]
+[Termination "Black won by resignation"]
+
+1. e4 e6 2. d4 c6 3. Nf3 d5 4. Nc3 dxe4 5. Nxe4 g6 6. Bg5 Qa5+ 7. c3 Qb6 8. Nf6+ Nxf6 9. Bxf6 Rg8 10. Bc4 Qxb2 11. O-O Qxc3 12. Bb3 Nd7 13. Bg5 a5 14. Rc1 Qb4 15. Bf4 b6 16. Ne5 Nxe5 17. Bxe5 Ba6 18. Re1 Qe7 19. Rxc6 Qd8 20. Ba4 b5 21. Rxa6 Rxa6 22. Bxb5+ Ke7 23. Bxa6 f5 24. Qa4 Kf7 25. Qxa5 Qxa5 0-1

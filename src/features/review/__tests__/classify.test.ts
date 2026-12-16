@@ -9,9 +9,11 @@ import {
   judgeMove,
   moveAccuracy,
   positionWinFor,
+  ratedWhiteWin,
   sameMove,
   winPercentFromCp,
 } from '../classify';
+import { K0 } from '../ratingCurve.ts';
 
 const W = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'; // white to move
 const B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'; // black to move
@@ -231,5 +233,53 @@ describe('asValueAt', () => {
     expect(asValueAt({ fen: B, score: mate(2) }, W, 'white').score).toEqual(mate(3)); // my own mate: one move longer
     expect(asValueAt({ fen: W, score: mate(-2) }, B, 'white').score).toEqual(mate(-2)); // opponent mates: same count
     expect(asValueAt({ fen: B, score: cp(0), terminal: 'draw' as const }, W, 'white').score).toEqual(cp(0));
+  });
+});
+
+describe('judging on the mover rating curve', () => {
+  const MATED_WHITE = 'rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3'; // white to move, mated
+  const own = (j: ReturnType<typeof judgeMove>) => ({
+    winBefore: j.winBefore,
+    winAfter: j.winAfter,
+    winLoss: j.winLoss,
+    classification: j.classification,
+  });
+
+  it("the default slope keeps today's numbers", () => {
+    const pairs: [Score, Score][] = [
+      [cp(0), cp(-120)],
+      [cp(300), cp(250)],
+      [mate(3), cp(100)],
+    ];
+    for (const [a, b] of pairs) {
+      const j = judgeMove(pos(a, W), pos(b, B), 'white');
+      expect(j.rated).toEqual(own(j));
+      expect(judgeMove(pos(a, W), pos(b, B), 'white', undefined, undefined, K0).rated).toEqual(own(j));
+    }
+  });
+
+  it('a flatter slope lowers the rated class only', () => {
+    const base = judgeMove(pos(cp(0), W), pos(cp(-120), B), 'white');
+    const j = judgeMove(pos(cp(0), W), pos(cp(-120), B), 'white', undefined, undefined, 0.5 * K0);
+    expect(j.classification).toBe('mistake');
+    expect(j.rated.classification).toBe('inaccuracy');
+    expect(j.rated.winLoss).toBeCloseTo(5.5, 1);
+    expect(j.accuracy).toBe(base.accuracy);
+  });
+
+  it('the rated class keeps mate transitions', () => {
+    const j = judgeMove(pos(cp(0), W), pos(mate(-2), B), 'white', undefined, undefined, 0.5 * K0);
+    expect(j.rated.classification).toBe('blunder');
+  });
+
+  it('checkmate is 100/0 on the rated curve', () => {
+    const k = 0.5 * K0;
+    const mating = { score: cp(0), terminal: 'checkmate' as const, fen: MATED_WHITE.replace(' w ', ' b ') };
+    const j = judgeMove(pos(cp(500), W), mating, 'white', undefined, undefined, k);
+    expect(j.rated.winAfter).toBe(100);
+    expect(j.rated.classification).toBe('best');
+    expect(ratedWhiteWin({ score: cp(0), terminal: 'checkmate', fen: MATED_WHITE }, k)).toBe(0);
+    const same = judgeMove(pos(cp(500), W), mating, 'white', undefined, undefined, K0);
+    expect(same.rated.winAfter).toBe(same.winAfter);
   });
 });

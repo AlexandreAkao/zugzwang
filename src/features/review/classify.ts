@@ -1,4 +1,5 @@
 import type { Score } from '../../engine/types';
+import { K0 } from './ratingCurve.ts';
 import type { Color, MoveClass, PositionEval } from './types';
 
 /**
@@ -10,6 +11,8 @@ import type { Color, MoveClass, PositionEval } from './types';
  *   `Cp.CEILING`), so win% is always finite and mate positions sit at ~97.5%.
  * - Classification thresholds on win% loss: ≥5 imprecisão, ≥10 erro, ≥15 blunder
  *   (lichess uses 0.1/0.2/0.3 on its -1..1 "winning chances" scale = 5/10/15 win%).
+ *   The objective curve uses lichess's slope `K0`; the rating-aware classes use the
+ *   same bands on the mover's own curve from `ratingCurve.ts` (spec §7.9).
  * - Mate transitions follow lichess `MateAdvice`: allowing a forced mate or losing
  *   one's own forced mate is judged by the centipawn eval on the other side.
  */
@@ -31,10 +34,10 @@ function clamp(x: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, x));
 }
 
-/** Win% (0..100) from a centipawn value, lichess formula. */
-export function winPercentFromCp(cp: number): number {
+/** Win% (0..100) from a centipawn value, lichess formula; `k` is the curve slope. */
+export function winPercentFromCp(cp: number, k: number = K0): number {
   const c = clamp(cp, -CP_CEILING, CP_CEILING);
-  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+  return 50 + 50 * (2 / (1 + Math.exp(-k * c)) - 1);
 }
 
 /** Centipawns from White's POV for a stored position (mate and checkmate capped). */
@@ -90,12 +93,37 @@ export function mateFor(pos: Pick<PositionEval, 'score' | 'terminal' | 'fen'>, c
   return v;
 }
 
+/**
+ * Win% for `color` on a curve of slope `k`. At `K0` this is exactly the objective
+ * number; otherwise checkmate is 0/100 and a terminal draw 50 (plan decision 5).
+ */
+export function ratedWinFor(pos: Pick<PositionEval, 'score' | 'terminal' | 'fen'>, color: Color, k: number): number {
+  if (k === K0) return positionWinFor(pos, color);
+  if (pos.terminal === 'checkmate') return fenTurn(pos.fen) === color ? 0 : 100;
+  if (pos.terminal === 'draw') return 50;
+  return winPercentFromCp(cpFor(pos, color), k);
+}
+
+/** White's win% on a curve of slope `k`. */
+export function ratedWhiteWin(pos: Pick<PositionEval, 'score' | 'terminal' | 'fen'>, k: number): number {
+  return ratedWinFor(pos, 'white', k);
+}
+
+export interface RatedJudgement {
+  winBefore: number;
+  winAfter: number;
+  winLoss: number;
+  classification: MoveClass;
+}
+
 export interface MoveJudgement {
   winBefore: number;
   winAfter: number;
   winLoss: number;
   accuracy: number;
   classification: MoveClass;
+  /** The same judgement on the mover's rating curve (equals the fields above at `K0`). */
+  rated: RatedJudgement;
   missedMate: number | null;
   allowedMate: number | null;
 }
@@ -150,6 +178,7 @@ export function judgeMove(
   mover: Color,
   playedUci?: string,
   bestUci?: string | null,
+  k: number = K0,
 ): MoveJudgement {
   const winBefore = positionWinFor(before, mover);
   const winAfter = positionWinFor(after, mover);
@@ -161,7 +190,12 @@ export function judgeMove(
   const prevCp = cpFor(before, mover);
   const nextCp = cpFor(after, mover);
 
+  const ratedBefore = ratedWinFor(before, mover, k);
+  const ratedAfter = ratedWinFor(after, mover, k);
+  const ratedLoss = Math.max(0, ratedBefore - ratedAfter);
+
   let classification = classFromLoss(winLoss);
+  let ratedClass = classFromLoss(ratedLoss);
   let missedMate: number | null = null;
   let allowedMate: number | null = null;
 
@@ -171,6 +205,7 @@ export function judgeMove(
     allowedMate = Math.max(1, Math.round(Math.abs(nextMate)));
     const judged: MoveClass = prevCp < -999 ? 'inaccuracy' : prevCp < -700 ? 'mistake' : 'blunder';
     classification = worse(classification, judged);
+    ratedClass = worse(ratedClass, judged);
   }
 
   // Lost one's own forced mate (lichess "MateLost").
@@ -179,15 +214,20 @@ export function judgeMove(
     const judged: MoveClass =
       nextMate !== null && nextMate < 0 ? 'blunder' : nextCp > 999 ? 'inaccuracy' : nextCp > 700 ? 'mistake' : 'blunder';
     classification = worse(classification, judged);
+    ratedClass = worse(ratedClass, judged);
   }
 
   // Delivering mate, or matching the engine's first choice, is the best move.
   const deliveredMate = after.terminal === 'checkmate' && nextMate === 0;
   if (deliveredMate || (playedUci && bestUci && sameMove(playedUci, bestUci))) {
-    if (missedMate === null && allowedMate === null) classification = 'best';
+    if (missedMate === null && allowedMate === null) {
+      classification = 'best';
+      ratedClass = 'best';
+    }
   }
 
-  return { winBefore, winAfter, winLoss, accuracy, classification, missedMate, allowedMate };
+  const rated: RatedJudgement = { winBefore: ratedBefore, winAfter: ratedAfter, winLoss: ratedLoss, classification: ratedClass };
+  return { winBefore, winAfter, winLoss, accuracy, classification, rated, missedMate, allowedMate };
 }
 
 /** UCI equality tolerant to castling written as king-takes-rook ("e1h1"). */
