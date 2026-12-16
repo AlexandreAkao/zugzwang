@@ -99,8 +99,9 @@ export interface LineMoveClass {
 
 const plyMemo = new Map<string, LineMoveClass>();
 
+/** Memo key of a position's engine result: depth, and every line's score and whole PV (the tactical Brilliant reads past the first move). */
 function signature(p: PositionEval): string {
-  return `${p.depth}:${p.lines.map((l) => `${l.score.type}${l.score.value}${l.pv[0] ?? ''}`).join(',')}`;
+  return `${p.depth}:${p.lines.map((l) => `${l.score.type}${l.score.value}:${l.pv.join(' ')}`).join(',')}`;
 }
 
 /**

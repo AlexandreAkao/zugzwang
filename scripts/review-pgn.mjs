@@ -62,6 +62,8 @@ function parseArgs(argv) {
 const ERR = ['inaccuracy', 'mistake', 'miss', 'blunder'];
 const label = (m) => `${m.moveNumber}${m.color === 'white' ? '.' : '...'}${m.san}`;
 const fmtK = (k, k0) => `${(k / k0).toFixed(3)}·K0`;
+/** Accuracy of one side; null when that side made no move (e.g. `1. e4 *`). */
+const fmtAcc = (acc) => (acc === null || acc === undefined ? '—' : acc.toFixed(1));
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -141,9 +143,9 @@ async function main() {
     console.log('');
     const short = (c) => ERR.map((k) => `${k}:${c[k] ?? 0}`).join(' ');
     for (const side of ['white', 'black']) {
-      console.log(`${side.padEnd(6)} ${review.accuracy[side].toFixed(1).padStart(5)}  ${short(review.counts[side])}`);
+      console.log(`${side.padEnd(6)} ${fmtAcc(review.accuracy[side]).padStart(5)}  ${short(review.counts[side])}`);
     }
-    console.log(`precisão ${review.accuracy.white.toFixed(1)} / ${review.accuracy.black.toFixed(1)}`);
+    console.log(`precisão ${fmtAcc(review.accuracy.white)} / ${fmtAcc(review.accuracy.black)}`);
     const flagged = review.moves.filter((m) => m.classification === 'brilliant' || ERR.includes(m.classification));
     console.log('lances marcados: ' + flagged.map((m) => `${label(m)}=${m.classification}`).join(' '));
   } finally {

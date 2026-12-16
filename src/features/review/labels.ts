@@ -125,7 +125,7 @@ export const LABELS = defineMessages<LabelSet>({
       forced: 'O único lance legal.',
     },
     classNote:
-      'Quando a partida traz o rating dos jogadores, a chance de vitória é a de jogadores daquele nível. Um lance que entrega material é no mínimo Imprecisão.',
+      'Quando a partida traz o rating dos jogadores, a chance de vitória é a de jogadores daquele nível. Um lance que entrega material é no mínimo Imprecisão. Um lance que permite mate forçado, ou que deixa escapar o próprio mate, é julgado pela regra do mate (Imprecisão, Erro, Perdeu ou Blunder), seja qual for a perda mostrada.',
     phase: { opening: 'Abertura', middlegame: 'Meio-jogo', endgame: 'Final' },
     phaseIn: { opening: 'na abertura', middlegame: 'no meio-jogo', endgame: 'no final' },
     motif: {
@@ -200,7 +200,7 @@ export const LABELS = defineMessages<LabelSet>({
       forced: 'The only legal move.',
     },
     classNote:
-      "When the game has the players' ratings, winning chances are those of players at that level. A move that gives away material is at least an Inaccuracy.",
+      "When the game has the players' ratings, winning chances are those of players at that level. A move that gives away material is at least an Inaccuracy. A move that allows a forced mate, or lets one's own forced mate slip, is judged by the mate rule (Inaccuracy, Mistake, Miss or Blunder), whatever loss is shown.",
     phase: { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
     phaseIn: { opening: 'in the opening', middlegame: 'in the middlegame', endgame: 'in the endgame' },
     motif: {

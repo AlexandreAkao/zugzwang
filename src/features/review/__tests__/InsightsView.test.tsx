@@ -115,6 +115,18 @@ describe('InsightsView', () => {
     expect(text).toContain('−17%');
   });
 
+  it('never rounds the loss in the worst positions up across the band of its class', () => {
+    const game = seedMistakes(1);
+    const seeded = loadIndex();
+    const [first] = seeded[game.id].mistakes;
+    // A Mistake 0.05 short of the Blunder band must not read as 15.
+    saveJSON(KEYS.index, { [game.id]: { ...seeded[game.id], mistakes: [{ ...first, winLoss: 21.7, ratedWinLoss: 14.95 }] } });
+    renderView();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('−14%');
+    expect(text).not.toContain('−15%');
+  });
+
   /** Adds a won, mistake-free Italian game to the review index `seedMistakes` saved: a second opening. */
   function seedItalian() {
     const game = saveGame({

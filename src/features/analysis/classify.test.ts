@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Score } from '../../engine/types';
 import { loadBook } from '../review/book';
+import { classifyPly } from '../review/moveClass';
 import { parseGame } from '../review/pgn';
 import type { PositionEval } from '../review/types';
 import { K0, OBJECTIVE_CURVE, type GameCurve } from '../review/ratingCurve';
@@ -147,6 +150,33 @@ describe("classification on the players' rating curve", () => {
     const full = classifyLine(line, cache, null, curveOf(K0, K0)).map((c) => c?.classification);
     expect(full[1]).toBe('blunder');
     expect(full[2]).toBe('miss');
+  });
+});
+
+describe('the per-move memo', () => {
+  const fixture = (name: string) => readFileSync(join(process.cwd(), 'src/features/review/__tests__/fixtures', name), 'utf8');
+  const cacheOf = (positions: PositionEval[]) => positions.reduce<EvalCache>((cache, p) => rememberEval(cache, p), {});
+
+  it('classifies again when the engine line changes past its first move, at the same depth and score', () => {
+    const line = parseInput(fixture('rated-game.pgn'))!;
+    const positions = JSON.parse(fixture('rated-game-d18.json')) as PositionEval[];
+    const RXA6 = 40; // 21.Rxa6, a sacrifice won back by 22.Bxb5+ in the engine line
+    expect(line.plies[RXA6].san).toBe('Rxa6');
+    const first = classifyLine(line, cacheOf(positions), null, OBJECTIVE_CURVE);
+    expect(first[RXA6]?.classification).toBe('brilliant');
+
+    // Same depth, score and first reply, but the bishop retreats instead of taking on b5: no tactic.
+    const changed = positions.map((p, i) => (i === RXA6 + 1 ? { ...p, lines: [{ ...p.lines[0], pv: ['a8a6', 'a4b3'] }, ...p.lines.slice(1)] } : p));
+    const fresh = classifyPly({
+      before: changed[RXA6],
+      after: changed[RXA6 + 1],
+      uci: line.plies[RXA6].uci,
+      mover: 'white',
+      inBook: false,
+      prevOpponentClass: first[RXA6 - 1]?.classification ?? null,
+    });
+    expect(fresh.classification).toBe('best');
+    expect(classifyLine(line, cacheOf(changed), null, OBJECTIVE_CURVE)[RXA6]?.classification).toBe(fresh.classification);
   });
 });
 

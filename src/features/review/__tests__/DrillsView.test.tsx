@@ -365,4 +365,18 @@ describe('the solved puzzle', () => {
     expect(screen.getByText('−6% de chance de vitória')).toBeInTheDocument();
     expect(screen.queryByText('−12% de chance de vitória')).toBeNull();
   });
+
+  it('never rounds the loss up across the band of its class', () => {
+    setLocale('pt-BR');
+    const game = seedMistakes(1);
+    // A Mistake 0.05 short of the Blunder band must not read as 15.
+    const index = loadJSON<Record<string, { mistakes: { ratedWinLoss?: number }[] }>>(KEYS.index, {});
+    index[game.id].mistakes[0].ratedWinLoss = 14.95;
+    saveJSON(KEYS.index, index);
+    renderDrills();
+
+    expect(play('e2', 'e4')).toBe(true);
+    expect(screen.getByText('−14% de chance de vitória')).toBeInTheDocument();
+    expect(screen.queryByText('−15% de chance de vitória')).toBeNull();
+  });
 });

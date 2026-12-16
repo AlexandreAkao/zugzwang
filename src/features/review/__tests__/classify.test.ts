@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Score } from '../../../engine/types';
 import {
   asValueAt,
+  displayLoss,
   effectiveBefore,
   reconcileGame,
   formatScore,
@@ -10,10 +11,12 @@ import {
   moveAccuracy,
   positionWinFor,
   ratedWhiteWin,
+  ratedWinFor,
   sameMove,
   winPercentFromCp,
 } from '../classify';
-import { K0 } from '../ratingCurve.ts';
+import { parseGame } from '../pgn';
+import { gameCurve, K0 } from '../ratingCurve.ts';
 
 const W = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'; // white to move
 const B = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1'; // black to move
@@ -155,6 +158,13 @@ describe('accuracy', () => {
 });
 
 describe('helpers', () => {
+  it('displayLoss truncates at the shown precision so a loss never crosses its band', () => {
+    expect(displayLoss(14.9527, 1)).toBe(14.9);
+    expect(displayLoss(14.9527, 0)).toBe(14);
+    expect(displayLoss(15, 0)).toBe(15);
+    expect(displayLoss(4.9999999999, 0)).toBe(5); // same tolerance as the class bands
+    expect(displayLoss(-0.3, 1)).toBe(0);
+  });
   it('sameMove understands king-takes-rook castling', () => {
     expect(sameMove('e1h1', 'e1g1')).toBe(true);
     expect(sameMove('e8a8', 'e8c8')).toBe(true);
@@ -272,14 +282,55 @@ describe('judging on the mover rating curve', () => {
     expect(j.rated.classification).toBe('blunder');
   });
 
-  it('checkmate is 100/0 on the rated curve', () => {
+  it('checkmate is 100/0 on the rated curve, and delivering it is judged objectively', () => {
     const k = 0.5 * K0;
     const mating = { score: cp(0), terminal: 'checkmate' as const, fen: MATED_WHITE.replace(' w ', ' b ') };
     const j = judgeMove(pos(cp(500), W), mating, 'white', undefined, undefined, k);
-    expect(j.rated.winAfter).toBe(100);
+    expect(j.rated).toEqual(own(j));
     expect(j.rated.classification).toBe('best');
     expect(ratedWhiteWin({ score: cp(0), terminal: 'checkmate', fen: MATED_WHITE }, k)).toBe(0);
+    expect(ratedWhiteWin({ score: cp(0), terminal: 'checkmate', fen: MATED_WHITE.replace(' w ', ' b ') }, k)).toBe(100);
     const same = judgeMove(pos(cp(500), W), mating, 'white', undefined, undefined, K0);
     expect(same.rated.winAfter).toBe(same.winAfter);
+  });
+
+  it('allowing a forced mate is judged on the objective curve (1.f3 e5 2.g4, lichess bullet 800)', () => {
+    const game = parseGame('[Site "https://lichess.org/abcdefgh"]\n[WhiteElo "800"]\n[BlackElo "800"]\n[TimeControl "60+0"]\n\n1. f3 e5 2. g4 Qh4#');
+    const k = gameCurve(game.headers).white;
+    expect(k).toBeLessThan(0.5 * K0);
+    const g4 = game.plies[2];
+    expect(g4.san).toBe('g4');
+    const j = judgeMove(pos(cp(-150), g4.fenBefore), pos(mate(-1), g4.fenAfter), 'white', g4.uci, 'g1f3', k);
+    expect(j.allowedMate).toBe(1);
+    expect(j.classification).toBe('blunder');
+    expect(j.rated.classification).toBe('blunder');
+    expect(j.rated.winLoss).toBe(j.winLoss);
+    expect(j.rated.winLoss).toBeGreaterThanOrEqual(15);
+    expect(j.rated).toEqual(own(j));
+  });
+
+  it("reaching one's own forced mate is judged on the objective curve", () => {
+    const j = judgeMove(pos(cp(200), W), pos(mate(3), B), 'white', undefined, undefined, 0.5 * K0);
+    expect(j.rated).toEqual(own(j));
+    const lost = judgeMove(pos(mate(2), W), pos(cp(800), B), 'white', undefined, undefined, 0.5 * K0);
+    expect(lost.missedMate).toBe(2);
+    expect(lost.rated).toEqual(own(lost));
+  });
+
+  it('a forced mate keeps its objective win% on a rated curve', () => {
+    const k = 0.5 * K0;
+    for (const [s, fen] of [[mate(3), W], [mate(-2), B], [mate(-5), W], [mate(1), B]] as const) {
+      for (const color of ['white', 'black'] as const) {
+        expect(ratedWinFor(pos(s, fen), color, k)).toBe(positionWinFor(pos(s, fen), color));
+      }
+    }
+    expect(ratedWinFor(pos(mate(3), W), 'white', k)).toBeGreaterThan(97);
+  });
+
+  it('a move without a mate still uses the rated curve', () => {
+    const j = judgeMove(pos(cp(0), W), pos(cp(-120), B), 'white', undefined, undefined, 0.5 * K0);
+    expect(j.rated).not.toEqual(own(j));
+    expect(j.rated.winAfter).not.toBe(j.winAfter);
+    expect(j.rated.winLoss).toBeLessThan(j.winLoss);
   });
 });

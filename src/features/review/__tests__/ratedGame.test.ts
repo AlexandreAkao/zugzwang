@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { PositionEval } from '../types';
 import { buildGameReview, toIndexEntry } from '../analyze';
 import { buildPuzzles } from '../drills';
+import { ratedWhiteWin } from '../classify';
 import { K0, OBJECTIVE_CURVE, type GameCurve } from '../ratingCurve';
 import type { StoredGame } from '../../../lib/games';
 
@@ -69,6 +70,17 @@ describe('rated game fixture', () => {
     const half = review(HALF);
     expect(half.graphWins).not.toEqual(half.whiteWins);
     expect(half.graphWins.every((w) => w >= 0 && w <= 100)).toBe(true);
+  });
+
+  it("the graph uses the average curve, not one side's, when the sides' slopes differ", () => {
+    const curve: GameCurve = { white: 0.4 * K0, black: 0.8 * K0, average: 0.6 * K0, rated: true, site: 'chesscom', ratings: { white: 600, black: 900 } };
+    const r = review(curve);
+    // `evals` are the reconciled positions the graph is drawn from.
+    expect(r.graphWins).toEqual(r.evals.map((p) => ratedWhiteWin(p, curve.average)));
+    expect(r.graphWins).not.toEqual(r.evals.map((p) => ratedWhiteWin(p, curve.white)));
+    expect(r.graphWins).not.toEqual(r.evals.map((p) => ratedWhiteWin(p, curve.black)));
+    // Same thing through a review whose sides both use the average slope.
+    expect(r.graphWins).toEqual(review({ ...curve, white: curve.average, black: curve.average }).graphWins);
   });
 
   it('the default curve comes from the PGN headers', () => {

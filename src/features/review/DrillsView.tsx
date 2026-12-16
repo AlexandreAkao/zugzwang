@@ -26,7 +26,7 @@ import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { displaySan, pvToSan } from '../../lib/chess.ts';
 import { listGames } from '../../lib/games.ts';
 import { paths, QUERY } from '../../lib/paths.ts';
-import { formatScore } from './classify.ts';
+import { displayLoss, formatScore } from './classify.ts';
 import {
   BOX_INTERVAL_DAYS,
   NEW_PER_DAY,
@@ -424,7 +424,7 @@ function DrillWorkspace({
               <span className="tabular-nums">{displaySan(puzzle.playedSan)}</span>
             </span>
             <ClassBadge cls={puzzle.classification} />
-            <span className="tabular-nums text-fg-muted">{t.playedDetail(fixed(puzzle.ratedWinLoss, 0, locale))}</span>
+            <span className="tabular-nums text-fg-muted">{t.playedDetail(fixed(displayLoss(puzzle.ratedWinLoss, 0), 0, locale))}</span>
           </p>
           {puzzle.motifs.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

@@ -3,7 +3,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { isMistakeMove } from './analyze.ts';
-import { formatScore } from './classify.ts';
+import { displayLoss, formatScore } from './classify.ts';
 import { renderReasons } from './explain.ts';
 import { fig, figLine, fixed, moveLabel, percent, playedBest } from './format.ts';
 import { LABELS } from './labels.ts';
@@ -80,7 +80,7 @@ export function MoveDetails(props: {
         <dt className="text-fg-muted">{t.winChance}</dt>
         <dd className="text-right text-fg tabular-nums">
           {percent(move.ratedWinBefore, 0, locale)} → {percent(move.ratedWinAfter, 0, locale)}
-          {move.ratedWinLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(move.ratedWinLoss, 1, locale)})</span>}
+          {move.ratedWinLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(displayLoss(move.ratedWinLoss, 1), 1, locale)})</span>}
         </dd>
       </dl>
       {!best && move.bestLineSan.length > 0 && (

@@ -15,6 +15,10 @@ import type { Color, MoveClass, PositionEval } from './types';
  *   same bands on the mover's own curve from `ratingCurve.ts` (spec §7.9).
  * - Mate transitions follow lichess `MateAdvice`: allowing a forced mate or losing
  *   one's own forced mate is judged by the centipawn eval on the other side.
+ * - The rating curve was calibrated without mate scores (spec §7.2), so a move
+ *   with a forced mate on either side (delivering checkmate included) is judged on
+ *   the objective curve, rated numbers included, and a forced-mate position keeps
+ *   its objective win% on any curve (`ratedWinFor`).
  */
 
 export const CP_CEILING = 1000;
@@ -96,11 +100,15 @@ export function mateFor(pos: Pick<PositionEval, 'score' | 'terminal' | 'fen'>, c
 /**
  * Win% for `color` on a curve of slope `k`. At `K0` this is exactly the objective
  * number; otherwise checkmate is 0/100 and a terminal draw 50 (plan decision 5).
+ * A forced mate keeps its objective value (~97.5/2.5): the rating curve was
+ * calibrated without mate scores (spec §7.2), so it says nothing about them, and
+ * ±1000 cp on a flat curve would read as a fair chance against a forced mate.
  */
 export function ratedWinFor(pos: Pick<PositionEval, 'score' | 'terminal' | 'fen'>, color: Color, k: number): number {
   if (k === K0) return positionWinFor(pos, color);
   if (pos.terminal === 'checkmate') return fenTurn(pos.fen) === color ? 0 : 100;
   if (pos.terminal === 'draw') return 50;
+  if (pos.score.type === 'mate') return positionWinFor(pos, color);
   return winPercentFromCp(cpFor(pos, color), k);
 }
 
@@ -136,8 +144,21 @@ export function moveAccuracy(winBefore: number, winAfter: number): number {
   return clamp(raw + 1 /* uncertainty bonus, as lichess */, 0, 100);
 }
 
+/** Float noise must not push a loss of exactly 5.0 below its band. */
+const LOSS_TOLERANCE = 1e-9;
+
+/**
+ * A win% loss as shown next to its class, truncated toward zero at `decimals`
+ * (with the bands' tolerance), so rounding never carries it across a band:
+ * a Mistake at 14.95 shows as 14.9, not 15.0.
+ */
+export function displayLoss(loss: number, decimals: number): number {
+  const scale = 10 ** decimals;
+  return Math.floor((Math.max(0, loss) + LOSS_TOLERANCE) * scale) / scale;
+}
+
 function classFromLoss(rawLoss: number): MoveClass {
-  const loss = rawLoss + 1e-9; // float noise must not push 5.0 below the threshold
+  const loss = rawLoss + LOSS_TOLERANCE;
   if (loss >= THRESHOLDS.blunder) return 'blunder';
   if (loss >= THRESHOLDS.mistake) return 'mistake';
   if (loss >= THRESHOLDS.inaccuracy) return 'inaccuracy';
@@ -205,7 +226,6 @@ export function judgeMove(
     allowedMate = Math.max(1, Math.round(Math.abs(nextMate)));
     const judged: MoveClass = prevCp < -999 ? 'inaccuracy' : prevCp < -700 ? 'mistake' : 'blunder';
     classification = worse(classification, judged);
-    ratedClass = worse(ratedClass, judged);
   }
 
   // Lost one's own forced mate (lichess "MateLost").
@@ -214,7 +234,6 @@ export function judgeMove(
     const judged: MoveClass =
       nextMate !== null && nextMate < 0 ? 'blunder' : nextCp > 999 ? 'inaccuracy' : nextCp > 700 ? 'mistake' : 'blunder';
     classification = worse(classification, judged);
-    ratedClass = worse(ratedClass, judged);
   }
 
   // Delivering mate, or matching the engine's first choice, is the best move.
@@ -226,7 +245,12 @@ export function judgeMove(
     }
   }
 
-  const rated: RatedJudgement = { winBefore: ratedBefore, winAfter: ratedAfter, winLoss: ratedLoss, classification: ratedClass };
+  // A forced mate on either side of the move (delivering checkmate included) is
+  // judged on the objective curve: the rating curve has no data about mates.
+  const mateInvolved = prevMate !== null || nextMate !== null;
+  const rated: RatedJudgement = mateInvolved
+    ? { winBefore, winAfter, winLoss, classification }
+    : { winBefore: ratedBefore, winAfter: ratedAfter, winLoss: ratedLoss, classification: ratedClass };
   return { winBefore, winAfter, winLoss, accuracy, classification, rated, missedMate, allowedMate };
 }
 
