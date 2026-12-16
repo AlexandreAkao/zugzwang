@@ -22,10 +22,19 @@ function visit(path: string) {
   );
 }
 
-/** The page header: the element that holds the level-1 heading and the header actions. */
-function pageHeader() {
+/** The links of the page header: after the level-1 heading and before the tabs, in document order. */
+function headerLinks(): HTMLElement[] {
   const heading = screen.getByRole('heading', { level: 1 });
-  return within(heading.parentElement!.parentElement!);
+  const tabs = screen.getByRole('navigation', { name: /^(Partidas|Games)$/ });
+  const after = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  return screen.getAllByRole('link').filter((link) => after(heading, link) && after(link, tabs));
+}
+
+/** The one header link named `name`. */
+function headerLink(name: string): HTMLElement {
+  const links = headerLinks().filter((link) => link.textContent === name);
+  expect(links).toHaveLength(1);
+  return links[0];
 }
 
 it('keeps one header and the clicked tab focused', () => {
@@ -49,18 +58,18 @@ it('keeps one header and the clicked tab focused', () => {
 
 it('changes the header action with the tab', () => {
   visit('/review');
-  expect(pageHeader().getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+  expect(headerLink('Importar partidas')).toHaveAttribute('href', '/review/import');
   cleanup();
 
   for (const path of ['/review/import', '/review/train']) {
     visit(path);
-    expect(pageHeader().queryAllByRole('link')).toHaveLength(0);
+    expect(headerLinks()).toHaveLength(0);
     cleanup();
   }
 
   seedMistakes(1);
   visit('/review/mistakes');
-  expect(pageHeader().getByRole('link', { name: 'Treinar meus erros (1)' })).toHaveAttribute('href', '/review/train');
+  expect(headerLink('Treinar meus erros (1)')).toHaveAttribute('href', '/review/train');
 });
 
 it('follows the language without remounting the header', () => {
@@ -77,7 +86,7 @@ it('follows the language without remounting the header', () => {
     'Where I go wrong',
     'Train my mistakes',
   ]);
-  expect(pageHeader().getByRole('link', { name: 'Import games' })).toHaveAttribute('href', '/review/import');
+  expect(headerLink('Import games')).toHaveAttribute('href', '/review/import');
   expect(document.title).toBe('My games · Zugzwang');
 });
 

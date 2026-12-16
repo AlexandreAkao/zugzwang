@@ -9,6 +9,7 @@ import { flattenVariations, getLines, getVariationTree } from '../model/lines.ts
 import { PROGRESS_KEY, todayISO } from '../progressStore.ts';
 import OpeningsPage from '../OpeningsPage.tsx';
 import { dText } from '../ui/notation.ts';
+import { expectNoCardInCard } from '../../../test/cards.ts';
 
 // The trap viewer is read only; a stand-in keeps the test away from the drag library.
 vi.mock('../../../components/Board.tsx', () => ({
@@ -63,9 +64,7 @@ describe('opening detail', () => {
     expect(tree).not.toBe(about);
 
     // No bordered card inside a bordered card.
-    for (const card of container.querySelectorAll('.border.rounded-card')) {
-      expect(card.querySelector('.border.rounded-card')).toBeNull();
-    }
+    expectNoCardInCard(container);
   });
 
   it('opens a trap and its board on request', () => {

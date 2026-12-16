@@ -335,7 +335,8 @@ describe('PlayPage workspace', () => {
     expect(live()).toHaveTextContent(m.lost);
     expect(live()).toHaveTextContent('Desistência');
     expect(live()).not.toHaveTextContent('Qh4');
-    expect(screen.getByTestId('game-verdict').closest('.bg-danger-soft')).not.toBeNull();
+    // The verdict's title takes the loss tone.
+    expect(screen.getByTestId('game-verdict').closest('p')).toHaveClass('text-danger-text');
   });
 });
 

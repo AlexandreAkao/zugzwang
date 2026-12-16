@@ -3,6 +3,7 @@ import type { AnalysisResult, AnalyzeOptions, ChessEngine, PositionHistory, Scor
 import { saveGame, type StoredGame } from '../../../lib/games.ts';
 import { saveJSON } from '../../../lib/storage.ts';
 import { KEYS } from '../store.ts';
+import { emptyClassCounts, type MoveClass } from '../types.ts';
 
 export interface FakeEval {
   score: Score;
@@ -107,8 +108,11 @@ export function seedMistakes(count: number, varied = false): StoredGame {
     mistakes[2].motifs = ['material_loss'];
     Object.assign(mistakes[3], { phase: 'middlegame', motifs: ['missed_tactic'], classification: 'inaccuracy' });
   }
+  // The class counts match the seeded moves, as a real review's would.
+  const counts = { white: emptyClassCounts(), black: emptyClassCounts() };
+  for (const m of mistakes) counts.white[m.classification as MoveClass] += 1;
   saveJSON(KEYS.index, {
-    [game.id]: { mistakes, counts: {}, phaseMoves: { white: { opening: 2, middlegame: 1, endgame: 1 } }, accuracy: {} },
+    [game.id]: { mistakes, counts, phaseMoves: { white: { opening: 2, middlegame: 1, endgame: 1 } }, accuracy: {} },
   });
   return game;
 }

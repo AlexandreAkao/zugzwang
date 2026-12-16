@@ -14,6 +14,7 @@ import { CLASS_COLOR, LABELS } from '../labels.ts';
 import { KEYS, loadIndex } from '../store.ts';
 import { TrendChart } from '../TrendChart.tsx';
 import { MOVE_CLASSES } from '../types.ts';
+import { expectNoCardInCard } from '../../../test/cards.ts';
 import { seedMistakes } from './testUtils.ts';
 
 type BoardProps = { arrows?: { from: string; to: string; color: string }[]; interactive?: boolean };
@@ -52,6 +53,9 @@ afterEach(cleanup);
 describe('InsightsView', () => {
   it('draws the insights with the kit', () => {
     const game = seedMistakes(4, true);
+    const seeded = loadIndex();
+    // First an index entry without class counts, as older reviews saved them.
+    saveJSON(KEYS.index, { [game.id]: { ...seeded[game.id], counts: {} } });
     const view = renderView();
 
     // Serious errors per 100 moves: 2 mistakes in 2 opening moves, none in the middlegame's one.
@@ -79,17 +83,15 @@ describe('InsightsView', () => {
     });
     view.unmount();
 
-    const index = loadIndex();
-    saveJSON(KEYS.index, { [game.id]: { ...index[game.id], counts: { white: { mistake: 3, inaccuracy: 1 } } } });
+    // Then the counts seedMistakes saved: three mistakes and an inaccuracy.
+    saveJSON(KEYS.index, seeded);
     renderView();
 
     const weakness = screen.getByText('Seu principal ponto fraco').closest('section');
     expect(weakness).toHaveClass('border-l-danger');
     expect(weakness).toHaveTextContent('Erros na abertura');
     // No card with a border inside another.
-    for (const section of document.querySelectorAll('section.border')) {
-      expect(section.querySelector('.border.rounded-card')).toBeNull();
-    }
+    expectNoCardInCard(document.body);
     expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
   });
 

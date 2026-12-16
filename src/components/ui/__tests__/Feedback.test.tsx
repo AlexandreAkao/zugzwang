@@ -99,9 +99,10 @@ describe('Feedback', () => {
 
   it('EmptyState renders without an action or description wrapper', () => {
     const { container } = render(<EmptyState title="Vazio" />);
-    expect(screen.getByRole('heading', { level: 3, name: 'Vazio' })).toBeInTheDocument();
-    expect(container.querySelector('.flex-wrap')).toBeNull();
-    expect(container.querySelector('.text-fg-muted')).toBeNull();
+    const title = screen.getByRole('heading', { level: 3, name: 'Vazio' });
+    // The title is all there is: no description box and no action row.
+    expect(container.firstElementChild!.children).toHaveLength(1);
+    expect(container.firstElementChild).toContainElement(title);
   });
 
   it('titles the empty state at the requested level', () => {
@@ -128,8 +129,9 @@ describe('Feedback', () => {
 
   it('keeps a zero description and action', () => {
     const { container } = render(<EmptyState title="Vazio" description={0} action={0} />);
-    expect(container.querySelector('.text-fg-muted')).toHaveTextContent(/^0$/);
-    expect(container.querySelector('.flex-wrap')).toHaveTextContent(/^0$/);
+    // The title, the description box and the action row, each zero in its own box.
+    expect(container.firstElementChild!.children).toHaveLength(3);
+    expect(screen.getAllByText('0')).toHaveLength(2);
   });
 
   it('EmptyState hides true and empty-string slots', () => {

@@ -305,7 +305,7 @@ describe('workspace', () => {
     expect(props().interactive).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(JSON.parse(localStorage.getItem(FILTERS_KEY)!)).toEqual(trainer.DEFAULT_FILTERS);
-    expect(pick).toHaveBeenLastCalledWith(expect.anything(), trainer.DEFAULT_FILTERS, expect.anything(), undefined);
+    expect(pick.mock.lastCall?.[1]).toEqual(trainer.DEFAULT_FILTERS);
     expect(themeSelect().value).toBe('all');
   });
 
@@ -327,7 +327,7 @@ describe('workspace', () => {
   });
 
   it('marks a streak of three', () => {
-    const streakValue = () => within(screen.getByText('Sequência').parentElement!.parentElement!).getByText(/^\d+$/);
+    const streakValue = () => within(screen.getByRole('group', { name: 'Sequência' })).getByText(/^\d+$/);
     trainer.saveStats({ ...trainer.emptyStats(), streak: 2, bestStreak: 2 });
     const view = renderAt('/tactics');
     expect(streakValue()).toHaveTextContent('2');

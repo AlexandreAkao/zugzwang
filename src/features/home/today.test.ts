@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { saveGame } from '../../lib/games.ts';
-import { saveJSON, STORAGE_PREFIX } from '../../lib/storage.ts';
+import { STORAGE_PREFIX } from '../../lib/storage.ts';
 import { OPENINGS } from '../openings/data/index.ts';
 import { getLines } from '../openings/model/lines.ts';
 import { recordLineResult } from '../openings/progressStore.ts';
 import { seedMistakes } from '../review/__tests__/testUtils.ts';
 import { buildPuzzles, matchingDrills } from '../review/drills.ts';
 import { computeInsights } from '../review/insights.ts';
-import { KEYS, loadIndex } from '../review/store.ts';
-import { emptyClassCounts } from '../review/types.ts';
+import { loadIndex } from '../review/store.ts';
 import { emptyStats, saveStats } from '../tactics/trainer.ts';
 import { firstQueue, isFirstVisit, loadToday, queuePath, todayLabel, type TodayData } from './today.ts';
 
@@ -98,11 +97,6 @@ describe('today', () => {
     expect(loadToday().review).toMatchObject({ seriousPerGame: null, weakness: null, weaknessDrills: 0 });
 
     const game = seedMistakes(4, true);
-    // seedMistakes leaves the class counts empty; match them to its three mistakes and one inaccuracy.
-    const index = loadIndex();
-    index[game.id].counts = { white: { ...emptyClassCounts(), mistake: 3, inaccuracy: 1 }, black: emptyClassCounts() };
-    saveJSON(KEYS.index, index);
-
     const insights = computeInsights([game], loadIndex(), 0);
     const { mistake, miss, blunder } = insights.counts;
     const review = loadToday().review;

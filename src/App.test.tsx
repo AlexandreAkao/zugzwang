@@ -33,11 +33,10 @@ it('updates the tab title on language and route changes without stealing focus',
 it('turns an unknown address into a page-level empty state', async () => {
   visit('/nada-aqui');
   const heading = await screen.findByRole('heading', { level: 1, name: 'Página não encontrada' });
-  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-  const emptyState = heading.closest('.border-dashed') as HTMLElement;
-  expect(emptyState).not.toBeNull();
-  expect(within(emptyState).getByText('O endereço pode estar errado ou a página foi removida.')).toBeInTheDocument();
-  expect(within(emptyState).getByRole('link', { name: 'Voltar ao início' })).toHaveAttribute('href', '/');
+  expect(screen.getAllByRole('heading', { level: 1 })).toEqual([heading]);
+  const main = within(screen.getByRole('main'));
+  expect(main.getByText('O endereço pode estar errado ou a página foi removida.')).toBeInTheDocument();
+  expect(main.getByRole('link', { name: 'Voltar ao início' })).toHaveAttribute('href', '/');
   await waitFor(() => expect(document.title).toBe('Página não encontrada · Zugzwang'));
 });
 

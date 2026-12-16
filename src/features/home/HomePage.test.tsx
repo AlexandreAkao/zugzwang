@@ -10,10 +10,9 @@ import { getLines } from '../openings/model/lines.ts';
 import { PROGRESS_KEY, todayISO } from '../openings/progressStore.ts';
 import { seedMistakes } from '../review/__tests__/testUtils.ts';
 import { weaknessText } from '../review/insights.ts';
-import { KEYS, loadIndex } from '../review/store.ts';
 import * as reviewSummary from '../review/summary.ts';
-import { emptyClassCounts } from '../review/types.ts';
 import { emptyStats, INITIAL_RATING, saveStats, STATS_KEY } from '../tactics/trainer.ts';
+import { expectNoCardInCard } from '../../test/cards.ts';
 import HomePage from './HomePage.tsx';
 
 function renderHome() {
@@ -29,7 +28,7 @@ function cardOf(title: string): HTMLElement {
 }
 
 function statOf(label: string): HTMLElement {
-  return screen.getByText(label).closest<HTMLElement>('.rounded-card')!;
+  return screen.getByRole('group', { name: label });
 }
 
 /** Some opening progress, so the page is not a first visit. */
@@ -247,17 +246,11 @@ describe('HomePage', () => {
     expect(within(card).getByRole('link', { name: 'Jogar contra o Stockfish' })).toHaveAttribute('href', '/play');
     expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
     // No bordered box inside either card.
-    for (const title of ['Últimas partidas', 'Onde estou errando']) {
-      expect(cardOf(title).querySelector('.border-dashed, .rounded-card')).toBeNull();
-    }
+    for (const title of ['Últimas partidas', 'Onde estou errando']) expectNoCardInCard(cardOf(title));
   });
 
   it('shows the main weakness by phase', () => {
-    const game = seedMistakes(4, true);
-    // seedMistakes leaves the class counts empty; match them to its three mistakes and one inaccuracy.
-    const index = loadIndex();
-    index[game.id].counts = { white: { ...emptyClassCounts(), mistake: 3, inaccuracy: 1 }, black: emptyClassCounts() };
-    saveJSON(KEYS.index, index);
+    seedMistakes(4, true);
     const { weakness } = reviewSummary.getReviewSummary();
     expect(weakness).not.toBeNull();
     renderHome();
@@ -356,10 +349,7 @@ describe('HomePage', () => {
   });
 
   it('offers no drill for a weakness without puzzles', () => {
-    const game = seedMistakes(4, true);
-    const index = loadIndex();
-    index[game.id].counts = { white: { ...emptyClassCounts(), mistake: 3, inaccuracy: 1 }, black: emptyClassCounts() };
-    saveJSON(KEYS.index, index);
+    seedMistakes(4, true);
     const summary = reviewSummary.getReviewSummary();
     expect(summary.weakness).not.toBeNull();
     vi.spyOn(reviewSummary, 'getReviewSummary').mockReturnValue({ ...summary, weaknessDrills: 0 });

@@ -9,6 +9,14 @@ afterEach(cleanup);
 
 type Key = 'a' | 'b';
 
+/** The desktop panel card: the nearest element that holds both the tabs and `panel`. */
+function panelCard(panel: HTMLElement): HTMLElement {
+  const range = document.createRange();
+  range.setStartBefore(screen.getByRole('tablist'));
+  range.setEndAfter(panel);
+  return range.commonAncestorContainer as HTMLElement;
+}
+
 function sections(draft = '', onDraft: (text: string) => void = () => {}): WorkspaceSection<Key>[] {
   return [
     { key: 'a', label: 'A', content: <p>conteúdo A</p> },
@@ -100,8 +108,8 @@ describe('BoardWorkspace', () => {
     expect(boardColumn).toContainElement(screen.getByText('tabuleiro'));
     expect(boardColumn).toContainElement(below);
     expectInDocumentOrder([screen.getByText('controles'), below]);
-    const panel = screen.getByRole('tabpanel', { name: 'A' }).closest('.rounded-card');
-    expect(panel).not.toBeNull();
+    const panel = panelCard(screen.getByRole('tabpanel', { name: 'A' }));
+    expect(panel).toContainElement(screen.getByRole('tablist'));
     expect(panel).not.toContainElement(below);
     expect(liveNodes(container)).toHaveLength(1);
     expect(liveNodes(container)[0]).toBe(live);
@@ -237,7 +245,7 @@ describe('BoardWorkspace', () => {
     expect(grid.style.gridTemplateColumns).toBe(`min(${side}, 100% - 344px) minmax(320px, 440px)`);
     expect(grid.style.maxWidth).toBe(`calc(${side} + 464px)`);
     expect(grid.style.columnGap).toBe('24px');
-    const panel = screen.getByRole('tablist').closest<HTMLElement>('.rounded-card');
-    expect(panel?.style.maxHeight).toBe('clamp(320px, 100vh - 220px, 640px)');
+    const panel = panelCard(screen.getByRole('tabpanel'));
+    expect(panel.style.maxHeight).toBe('clamp(320px, 100vh - 220px, 640px)');
   });
 });

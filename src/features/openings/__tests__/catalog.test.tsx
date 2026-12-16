@@ -25,7 +25,7 @@ function renderCatalog() {
 
 /** The Stat tile whose uppercase label is `label`. */
 function statTile(label: string): HTMLElement {
-  return screen.getByText(label).parentElement!.parentElement!;
+  return screen.getByRole('group', { name: label });
 }
 
 describe('openings catalogue', () => {
