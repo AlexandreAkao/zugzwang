@@ -146,6 +146,24 @@ describe('InsightsView', () => {
     expect(within(section()).queryByRole('listitem')).toBeNull();
   });
 
+  it('explains serious errors in a visible note instead of a tooltip', () => {
+    seedMistakes(4, true);
+    seedItalian();
+    const note = 'Erros graves por partida: erros, chances perdidas e blunders somados, divididos pelo número de partidas.';
+    const section = () => screen.getByRole('heading', { level: 2, name: 'Por abertura' }).closest('section')!;
+    for (const desktop of [true, false]) {
+      setMediaQuery(DESKTOP_QUERY, desktop);
+      const view = renderView();
+      // Under the table on desktop, under the cards on a phone.
+      const shown = within(section()).getByText(note);
+      expect(shown).toHaveClass('mt-3', 'text-xs', 'text-fg-muted');
+      expect(shown.previousElementSibling?.matches(desktop ? 'div:has(> table)' : 'ul')).toBe(true);
+      // No column header or figure label leans on a tooltip, which a tap never opens.
+      expect(section().querySelectorAll('th[title], dt[title]')).toHaveLength(0);
+      view.unmount();
+    }
+  });
+
   /** The x where the axis labels end, i.e. the room they have left of it. */
   const axisLabelRoom = (svg: Element) => Math.min(...[...svg.querySelectorAll('text')].map((t) => Number(t.getAttribute('x'))));
 

@@ -11,6 +11,7 @@ import {
   FeedbackBox,
   HintIcon,
   LinkButton,
+  SectionTitle,
   SkipIcon,
   SolutionIcon,
   Spinner,
@@ -42,7 +43,6 @@ import { dLabel, dMoves, dText } from './notation.ts';
 
 const OPPONENT_DELAY_MS = 650;
 const ENGINE_DEPTH = 12;
-const SECTION_TITLE = 'text-[15px] font-semibold text-fg';
 
 type Section = 'training' | 'line';
 
@@ -332,7 +332,7 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
 
   const lineSection = (
     <div className="flex flex-col gap-3 text-sm">
-      {run.result && <h3 className={SECTION_TITLE}>{dText(line.name, locale)}</h3>}
+      {run.result && <SectionTitle as="h3">{dText(line.name, locale)}</SectionTitle>}
       <p className="tabular-nums text-fg">{played.length > 0 ? dMoves(opening, played) : m.startPosition}</p>
       {lastNode?.comment && (
         <FeedbackBox tone="neutral" title={<span className="tabular-nums">{m.about(dLabel(opening, state.ply - 1, lastNode.san))}</span>}>

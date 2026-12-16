@@ -15,6 +15,7 @@ import {
   PageHeader,
   PrevIcon,
   ProgressBar,
+  SectionTitle,
   TacticsIcon,
   requestConfirm,
 } from '../../../components/ui.tsx';
@@ -32,7 +33,6 @@ import { AnalyzeLink, SideBadge, StatusBadge } from './common.tsx';
 import NotFound from './NotFound.tsx';
 import { dMoves, dText, dVariationLabel } from './notation.ts';
 
-const SECTION_TITLE = 'mb-2 text-[15px] font-semibold text-fg';
 /** The parts of the left card: one card, split by dividers instead of three boxes. */
 const PART = 'py-4 first:pt-0 last:pb-0';
 
@@ -90,7 +90,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
         <Card>
           <div className="divide-y divide-line">
             <section className={PART}>
-              <h2 className={SECTION_TITLE}>{m.about}</h2>
+              <SectionTitle className="mb-2">{m.about}</SectionTitle>
               <p className="text-reading text-fg">{dText(opening.description, locale)}</p>
               <div className="mt-4">
                 <div className="mb-1.5 flex justify-between gap-2 text-sm text-fg-muted">
@@ -104,7 +104,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
               </div>
             </section>
             <section className={PART}>
-              <h2 className={SECTION_TITLE}>{m.keyIdeas}</h2>
+              <SectionTitle className="mb-2">{m.keyIdeas}</SectionTitle>
               <ul className="list-disc space-y-1.5 pl-5 text-reading text-fg">
                 {opening.ideas.map((idea) => (
                   <li key={idea['pt-BR']}>{dText(idea, locale)}</li>
@@ -112,7 +112,7 @@ function Detail({ opening, progress }: { opening: Opening; progress: ProgressMap
               </ul>
             </section>
             <section className={PART}>
-              <h2 className={SECTION_TITLE}>{m.traps}</h2>
+              <SectionTitle className="mb-2">{m.traps}</SectionTitle>
               {/* Each trap's own 8px top padding would double the gap under the heading. */}
               <ul className="-mt-2 divide-y divide-line">
                 {opening.traps.map((trap) => (
@@ -215,7 +215,7 @@ function TrapItem({ trap, opening }: { trap: Trap; opening: Opening }) {
   const [boardOpen, setBoardOpen] = useState(false);
   return (
     <details className="group py-2">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control py-1 font-medium text-fg [&::-webkit-details-marker]:hidden">
+      <summary className="-mx-2 flex cursor-pointer list-none items-center justify-between gap-2 rounded-control px-2 py-1 font-medium text-fg transition-colors duration-150 hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
         {dText(trap.name, locale)}
         <ChevronDownIcon
           size={16}

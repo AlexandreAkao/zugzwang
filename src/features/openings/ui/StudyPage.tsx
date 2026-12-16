@@ -15,6 +15,7 @@ import {
   NextIcon,
   PageHeader,
   PrevIcon,
+  SectionTitle,
   TacticsIcon,
 } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
@@ -41,7 +42,6 @@ interface Wrong {
   to: string;
 }
 
-const SECTION_TITLE = 'text-[15px] font-semibold text-fg';
 
 /** Adds a period unless the text already ends a sentence, so the live region reads two sentences. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
@@ -255,7 +255,7 @@ function Study({ opening, initialPath }: { opening: Opening; initialPath: string
 
   const moveSection = (
     <div className="flex flex-col gap-3 text-sm">
-      <h3 className={SECTION_TITLE}>{moveHeading}</h3>
+      <SectionTitle as="h3">{moveHeading}</SectionTitle>
       {node?.comment ? (
         <FeedbackBox tone="neutral" title={<span className="tabular-nums">{m.comment(dLabel(opening, cursor - 1, node.san))}</span>}>
           <p className="text-reading">{dText(node.comment, locale)}</p>

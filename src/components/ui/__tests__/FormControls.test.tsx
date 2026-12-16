@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Checkbox } from '../Checkbox.tsx';
 import { Radio } from '../Radio.tsx';
+import { RadioTile } from '../RadioTile.tsx';
 import { Select } from '../Select.tsx';
 
 afterEach(cleanup);
@@ -94,6 +95,41 @@ describe('Checkbox', () => {
     const input = screen.getByRole('checkbox');
     expect(input).toHaveAccessibleName('A');
     expect(input).toHaveAccessibleDescription('C B');
+  });
+});
+
+describe('RadioTile', () => {
+  it('a RadioTile selects on a click anywhere in the tile and keeps one tab stop', () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <RadioTile name="mode" value="custom" checked={false} onSelect={onSelect} label="Escolher" description="Linhas marcadas">
+        <span>dentro</span>
+      </RadioTile>,
+    );
+    const radio = screen.getByRole('radio', { name: 'Escolher' });
+    expect(radio).toHaveAttribute('name', 'mode');
+    expect(radio).toHaveAttribute('value', 'custom');
+    expect(radio).toHaveAccessibleDescription('Linhas marcadas');
+    const tile = container.firstElementChild!;
+    expect(tile).toHaveClass('cursor-pointer', 'rounded-control', 'border', 'border-line', 'hover:border-line-strong');
+    // Children sit under the label, indented to its text.
+    expect(screen.getByText('dentro').parentElement).toHaveClass('mt-2', 'pl-6');
+
+    fireEvent.click(screen.getByText('dentro'));
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    fireEvent.click(tile);
+    expect(onSelect).toHaveBeenCalledTimes(2);
+
+    // The radio is the only element Tab can reach: the tile itself is not focusable.
+    expect(tile).not.toHaveAttribute('tabindex');
+    expect(container.querySelectorAll('input, button, [tabindex]')).toHaveLength(1);
+  });
+
+  it('marks the selected RadioTile', () => {
+    const { container } = render(<RadioTile name="mode" value="random" checked onSelect={() => {}} label="Aleatório" />);
+    expect(screen.getByRole('radio', { name: 'Aleatório' })).toBeChecked();
+    expect(container.firstElementChild).toHaveClass('border-accent', 'bg-accent-soft');
+    expect(container.firstElementChild).not.toHaveClass('border-line');
   });
 });
 

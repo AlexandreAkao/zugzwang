@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dismissToast, toast, ToastHost } from '../index.ts';
+import { useState } from 'react';
+import { Dialog, dismissToast, toast, ToastHost } from '../index.ts';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -42,5 +43,43 @@ describe('toast + ToastHost', () => {
     expect(vi.getTimerCount()).toBe(1);
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a toast fired while a dialog is open renders inside the dialog in a live region', () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Abrir
+          </button>
+          <Dialog open={open} onClose={() => setOpen(false)} title="Seus dados">
+            corpo
+          </Dialog>
+          <ToastHost />
+        </>
+      );
+    }
+    render(<Page />);
+    const host = screen.getByRole('status');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    const dialog = document.querySelector('dialog[open]')!;
+    // The dialog's region is there, empty, before anything is said in it.
+    const region = dialog.querySelector('[aria-live="polite"]')!;
+    expect(region).toBeEmptyDOMElement();
+
+    act(() => toast('Backup exportado'));
+    expect(region).toHaveTextContent('Backup exportado');
+    expect(dialog).toContainElement(screen.getByText('Backup exportado'));
+    expect(host).toBeEmptyDOMElement();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    // The toast follows the top dialog: once it closes, the shell's host shows it again.
+    expect(host).toHaveTextContent('Backup exportado');
+    act(() => toast('Importado'));
+    expect(host).toHaveTextContent('Importado');
+    expect(region).toBeEmptyDOMElement();
   });
 });

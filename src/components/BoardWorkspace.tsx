@@ -2,7 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '../lib/cn.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../lib/useMediaQuery.ts';
 import { boardSide } from './boardLayout.ts';
-import { Card, TabPanel, Tabs } from './ui/index.ts';
+import { Card, SectionTitle, TabPanel, Tabs } from './ui/index.ts';
 
 export interface WorkspaceSection<K extends string> {
   key: K;
@@ -56,7 +56,6 @@ function desktopGrid(side: string): CSSProperties {
 const PANEL_STYLE: CSSProperties = { maxHeight: boardSide(false) };
 
 const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto p-4';
-const SECTION_TITLE = 'text-[15px] font-semibold text-fg';
 const ACTIONS_ROW = 'flex flex-wrap items-center gap-2';
 
 /**
@@ -115,9 +114,7 @@ export function BoardWorkspace<K extends string>({
         >
           <div className="border-b border-line p-3">
             {single ? (
-              <h2 id={`${id}-title`} className={SECTION_TITLE}>
-                {sections[0].label}
-              </h2>
+              <SectionTitle id={`${id}-title`}>{sections[0].label}</SectionTitle>
             ) : (
               <Tabs
                 id={id}

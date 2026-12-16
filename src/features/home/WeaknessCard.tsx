@@ -1,17 +1,15 @@
-import { Card, EmptyState, LinkButton, ProgressBar } from '../../components/ui/index.ts';
+import { Card, EmptyState, LinkButton } from '../../components/ui/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
-import { fixed } from '../review/format.ts';
 import { weaknessText } from '../review/insights.ts';
-import { LABELS } from '../review/labels.ts';
 import { INSIGHTS } from '../review/messages.ts';
+import { PhaseBar } from '../review/PhaseBar.tsx';
 import type { ReviewSummary } from '../review/summary.ts';
 import { homeMessages } from './messages.ts';
 
 /** The main weakness and the serious errors per phase, or where to get them from. */
 export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasGames: boolean }) {
-  const m = useMessages(homeMessages).weakness;
-  const recent = useMessages(homeMessages).recent;
+  const { weakness: m, recent } = useMessages(homeMessages);
   const reviewed = review.gamesReviewed > 0;
   return (
     <Card
@@ -69,8 +67,6 @@ function WithoutColor({ count }: { count: number }) {
 
 function WeaknessBody({ review }: { review: ReviewSummary }) {
   const m = useMessages(homeMessages).weakness;
-  const t = useMessages(INSIGHTS);
-  const l = useMessages(LABELS);
   const locale = useLocale();
   const { weakness, byPhase } = review;
   const maxPhase = Math.max(...byPhase.map((p) => p.seriousPer100 ?? 0), 0.01);
@@ -84,13 +80,7 @@ function WeaknessBody({ review }: { review: ReviewSummary }) {
       <ul className="flex flex-col gap-3">
         {byPhase.map((p) => (
           <li key={p.phase}>
-            <div className="mb-1 flex items-baseline justify-between gap-2">
-              <span className="font-medium">{l.phase[p.phase]}</span>
-              <span className="text-right text-fg-muted tabular-nums">
-                {p.seriousPer100 === null ? t.noMoves : t.seriousPer100(fixed(p.seriousPer100, 1, locale))}
-              </span>
-            </div>
-            <ProgressBar size="sm" tone="danger" value={p.seriousPer100 ?? 0} max={maxPhase} aria-label={l.phase[p.phase]} />
+            <PhaseBar phase={p.phase} seriousPer100={p.seriousPer100} max={maxPhase} />
           </li>
         ))}
       </ul>

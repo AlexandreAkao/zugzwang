@@ -6,7 +6,7 @@ import {
   Button,
   FeedbackBox,
   PageHeader,
-  Radio,
+  RadioTile,
   requestConfirm,
   SegmentedControl,
   type FeedbackBoxProps,
@@ -129,30 +129,17 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
       <div className="flex flex-col gap-1">
         <p className="text-sm text-fg-muted">{m.level}</p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={m.level}>
-          {BOT_LEVELS.map((l) => {
-            const selected = prefs.levelId === l.id;
-            const select = () => setPrefs((p) => ({ ...p, levelId: l.id }));
-            return (
-              // The whole tile takes a pointer click; the radio inside stays the only keyboard and screen reader control.
-              <div
-                key={l.id}
-                onClick={select}
-                className={cn(
-                  'cursor-pointer rounded-control border px-3 py-2 transition-colors duration-150',
-                  selected ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
-                )}
-              >
-                <Radio
-                  name="level"
-                  value={l.id}
-                  checked={selected}
-                  onChange={select}
-                  label={`${l.id}. ${tx(l.name, locale)}`}
-                  description={<span className="tabular-nums">{l.rating}</span>}
-                />
-              </div>
-            );
-          })}
+          {BOT_LEVELS.map((l) => (
+            <RadioTile
+              key={l.id}
+              name="level"
+              value={String(l.id)}
+              checked={prefs.levelId === l.id}
+              onSelect={() => setPrefs((p) => ({ ...p, levelId: l.id }))}
+              label={`${l.id}. ${tx(l.name, locale)}`}
+              description={<span className="tabular-nums">{l.rating}</span>}
+            />
+          ))}
         </div>
       </div>
       {/* On a phone, Start follows the choices it confirms; on desktop it sits in the panel footer. */}

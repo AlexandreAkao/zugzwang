@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import { Card } from '../Card.tsx';
 import { PageHeader } from '../PageHeader.tsx';
+import { SectionTitle } from '../SectionTitle.tsx';
 
 afterEach(cleanup);
 
@@ -17,6 +18,24 @@ describe('Card', () => {
     expect(screen.getByText('Hoje')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ação' })).toBeInTheDocument();
     expect(screen.getByText('corpo')).toBeInTheDocument();
+  });
+  it('the card title is a SectionTitle h2', () => {
+    render(<Card title="Treino">corpo</Card>);
+    expect(screen.getByRole('heading', { level: 2, name: 'Treino' })).toHaveClass('text-[15px]', 'font-semibold', 'text-fg');
+  });
+  it('SectionTitle renders the level asked for and adds the given classes', () => {
+    render(
+      <>
+        <SectionTitle>Sobre</SectionTitle>
+        <SectionTitle as="h3" id="lance" className="mb-2">
+          Lance
+        </SectionTitle>
+      </>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: 'Sobre' })).toHaveClass('text-[15px]', 'font-semibold', 'text-fg');
+    const h3 = screen.getByRole('heading', { level: 3, name: 'Lance' });
+    expect(h3).toHaveClass('text-[15px]', 'font-semibold', 'text-fg', 'mb-2');
+    expect(h3).toHaveAttribute('id', 'lance');
   });
   it('inset variant has no border', () => {
     const { container } = render(<Card variant="inset">x</Card>);
