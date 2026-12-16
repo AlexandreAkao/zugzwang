@@ -3,6 +3,7 @@ import {
   AlertIcon,
   Button,
   Card,
+  Checkbox,
   DeleteIcon,
   EmptyState,
   FeedbackBox,
@@ -16,7 +17,7 @@ import {
 } from '../../components/ui.tsx';
 import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { deleteGame, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
+import { deleteGame, deleteGames, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import { formatDate, percent, playerName } from './format.ts';
@@ -25,7 +26,7 @@ import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
-import { deleteReview, loadIndex, loadProfile, saveProfile } from './store.ts';
+import { deleteReview, deleteReviews, loadIndex, loadProfile, saveProfile } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
 import { INPUT_CLASS, ResultBadge, SourceBadge, TabIntro } from './ui.tsx';
 
@@ -39,6 +40,9 @@ interface GameItemProps {
   onChange: () => void;
   /** The game was deleted from storage. */
   onDeleted: () => void;
+  /** Ticked for a bulk delete. */
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
 }
 
 export default function GamesView() {
@@ -51,6 +55,8 @@ export default function GamesView() {
   });
   const [index, setIndex] = useState<Record<string, ReviewIndexEntry>>(() => loadIndex());
   const [filter, setFilter] = useState<Filter>('all');
+  /** Ids ticked for a bulk delete; always a subset of the games the filter shows. */
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   /** Games whose colour the last detection found (null = none ran yet). */
   const [detected, setDetected] = useState<number | null>(null);
   const listRef = useRef<HTMLElement>(null);
@@ -65,15 +71,73 @@ export default function GamesView() {
     listRef.current?.focus();
   });
 
+  const shown = useMemo(
+    () => games.filter((g) => (filter === 'all' ? true : filter === 'reviewed' ? !!index[g.id] : !index[g.id])),
+    [games, index, filter],
+  );
+
   const refresh = () => {
-    setGames(listGames());
+    const next = listGames();
+    setGames(next);
     setIndex(loadIndex());
+    // A game deleted from its own row leaves the selection with it.
+    setSelected((prev) => {
+      const alive = new Set(next.map((g) => g.id));
+      const kept = [...prev].filter((id) => alive.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
   };
   const handleDeleted = () => {
     focusListAfterRender.current = true;
     refresh();
     toast(t.deleted);
   };
+  /** A filter change drops the selection: "all" always means what is on screen, never a hidden game. */
+  const changeFilter = (next: Filter) => {
+    setFilter(next);
+    setSelected(new Set());
+  };
+  const toggle = (id: string, on: boolean) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const clearSelection = () => setSelected(new Set());
+  /** Deletes the games and their reviews; the button that asked is gone, so the list takes focus. */
+  const removeGames = (ids: string[]) => {
+    deleteReviews(ids);
+    deleteGames(ids);
+    focusListAfterRender.current = true;
+    refresh();
+    toast(t.deletedCount(ids.length));
+  };
+  async function deleteSelected() {
+    const ids = shown.filter((g) => selected.has(g.id)).map((g) => g.id);
+    if (ids.length === 0) return;
+    const ok = await requestConfirm({
+      title: t.deleteCount(ids.length),
+      description: t.confirmDeleteSelected(ids.length),
+      confirmLabel: t.deleteCount(ids.length),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    removeGames(ids);
+  }
+  async function deleteAll() {
+    // Every stored game, whatever the filter shows; the dialog says how many.
+    const ids = listGames().map((g) => g.id);
+    if (ids.length === 0) return;
+    const ok = await requestConfirm({
+      title: t.deleteAllTitle,
+      description: t.confirmDeleteAll(ids.length),
+      confirmLabel: t.deleteCount(ids.length),
+      tone: 'danger',
+    });
+    if (!ok) return;
+    removeGames(ids);
+  }
   const handleColorSet = () => {
     // A colour set by hand makes the last detection result stale.
     setDetected(null);
@@ -86,13 +150,18 @@ export default function GamesView() {
     refresh();
   };
 
-  const shown = useMemo(
-    () => games.filter((g) => (filter === 'all' ? true : filter === 'reviewed' ? !!index[g.id] : !index[g.id])),
-    [games, index, filter],
-  );
   const reviewedCount = games.filter((g) => index[g.id]).length;
   const noColor = games.filter((g) => !g.playerColor).length;
-  const items = shown.map((game) => ({ game, entry: index[game.id], onChange: handleColorSet, onDeleted: handleDeleted }));
+  const selectedCount = shown.filter((g) => selected.has(g.id)).length;
+  const allSelected = shown.length > 0 && selectedCount === shown.length;
+  const items = shown.map((game) => ({
+    game,
+    entry: index[game.id],
+    onChange: handleColorSet,
+    onDeleted: handleDeleted,
+    selected: selected.has(game.id),
+    onSelect: (on: boolean) => toggle(game.id, on),
+  }));
 
   return (
     <div>
@@ -126,17 +195,41 @@ export default function GamesView() {
           />
         ) : (
           <>
-            <SegmentedControl<Filter>
-              aria-label={t.filterLabel}
-              value={filter}
-              onChange={setFilter}
-              options={[
-                { value: 'all', label: t.filterAll(games.length) },
-                { value: 'pending', label: t.filterPending(games.length - reviewedCount) },
-                { value: 'reviewed', label: t.filterReviewed(reviewedCount) },
-              ]}
-              className="self-start"
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SegmentedControl<Filter>
+                aria-label={t.filterLabel}
+                value={filter}
+                onChange={changeFilter}
+                options={[
+                  { value: 'all', label: t.filterAll(games.length) },
+                  { value: 'pending', label: t.filterPending(games.length - reviewedCount) },
+                  { value: 'reviewed', label: t.filterReviewed(reviewedCount) },
+                ]}
+              />
+              <Button variant="secondary" size="sm" icon={DeleteIcon} onClick={deleteAll}>
+                {t.deleteAll}
+              </Button>
+            </div>
+            {/* min-h matches the small buttons, so the row keeps its height while nothing is selected. */}
+            <div className="flex min-h-8 flex-wrap items-center gap-3">
+              <Checkbox
+                label={t.selectAll}
+                checked={allSelected}
+                indeterminate={selectedCount > 0 && !allSelected}
+                disabled={shown.length === 0}
+                onChange={(e) => setSelected(e.target.checked ? new Set(shown.map((g) => g.id)) : new Set())}
+              />
+              {selectedCount > 0 && (
+                <>
+                  <Button variant="danger" size="sm" icon={DeleteIcon} onClick={deleteSelected}>
+                    {t.deleteSelected(selectedCount)}
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={clearSelection}>
+                    {t.clearSelection}
+                  </Button>
+                </>
+              )}
+            </div>
             {shown.length === 0 ? (
               <EmptyState title={t.noneInFilter} titleAs="h2" />
             ) : desktop ? (
@@ -159,6 +252,9 @@ function GamesTable({ items }: { items: GameItemProps[] }) {
       <table className="w-full min-w-[760px]">
         <thead className="border-b border-line text-left text-fg-muted">
           <tr>
+            <th className="w-10 px-3 py-2">
+              <span className="sr-only">{t.colSelect}</span>
+            </th>
             <th className="px-3 py-2 font-medium">{t.colDate}</th>
             <th className="px-3 py-2 font-medium">{t.colGame}</th>
             <th className="px-3 py-2 font-medium">{t.colResult}</th>
@@ -173,6 +269,9 @@ function GamesTable({ items }: { items: GameItemProps[] }) {
         <tbody className="divide-y divide-line">
           {items.map((item) => (
             <tr key={item.game.id}>
+              <td className="px-3 py-2">
+                <SelectBox {...item} />
+              </td>
               <td className="whitespace-nowrap px-3 py-2 text-fg-muted">
                 <div>{gameDate(item.game, locale)}</div>
                 <SourceBadge game={item.game} />
@@ -210,7 +309,10 @@ function GameCards({ items }: { items: GameItemProps[] }) {
         <li key={item.game.id}>
           <Card as="div" padding="sm" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <Players game={item.game} />
+              <span className="flex items-center gap-1">
+                <SelectBox {...item} />
+                <Players game={item.game} />
+              </span>
               <ResultBadge result={item.game.result} color={item.game.playerColor} />
             </div>
             <p>{gameOpening(item.game, locale)}</p>
@@ -236,6 +338,19 @@ function gameDate(game: StoredGame, locale: Locale): string {
 
 function gameOpening(game: StoredGame, locale: Locale): string {
   return displayOpening(game.opening ?? null, locale);
+}
+
+/** The row's tick for a bulk delete, named after the players for screen readers. */
+function SelectBox({ game, selected, onSelect }: GameItemProps) {
+  const t = useMessages(GAMES);
+  const locale = useLocale();
+  return (
+    <Checkbox
+      label={<span className="sr-only">{t.selectGame(playerName(game.white, locale), playerName(game.black, locale))}</span>}
+      checked={selected}
+      onChange={(e) => onSelect(e.target.checked)}
+    />
+  );
 }
 
 /** "White × Black", the user's side in the accent. */

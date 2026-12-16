@@ -167,6 +167,7 @@ export const GAMES = defineMessages({
     colYou: 'Você',
     colStatus: 'Status',
     colActions: 'Ações',
+    colSelect: 'Selecionar',
     colorAria: 'Sua cor nesta partida',
     reviewed: 'Revisada',
     blunders: (n: number) => `${n} blunder${s(n)}`,
@@ -175,6 +176,19 @@ export const GAMES = defineMessages({
     deleteGame: 'Excluir partida',
     confirmDelete: 'Excluir esta partida e sua análise?',
     deleted: 'Partida excluída.',
+    selectAll: 'Selecionar todas',
+    selectGame: (white: string, black: string) => `Selecionar ${white} × ${black}`,
+    clearSelection: 'Limpar seleção',
+    deleteSelected: (n: number) => `Excluir selecionadas (${n})`,
+    /** Title and confirm button of both bulk dialogs. */
+    deleteCount: (n: number) => (n === 1 ? 'Excluir 1 partida' : `Excluir ${n} partidas`),
+    confirmDeleteSelected: (n: number) =>
+      n === 1 ? 'Excluir a partida selecionada e sua análise?' : `Excluir as ${n} partidas selecionadas e suas análises?`,
+    deleteAll: 'Excluir todas',
+    deleteAllTitle: 'Excluir todas as partidas',
+    confirmDeleteAll: (n: number) =>
+      `${n === 1 ? 'Excluir a única partida e sua análise' : `Excluir todas as ${n} partidas e suas análises`}? Isso não pode ser desfeito.`,
+    deletedCount: (n: number) => (n === 1 ? 'Partida excluída.' : `${n} partidas excluídas.`),
     noColor: (n: number) =>
       `${n === 1 ? '1 partida está' : `${n} partidas estão`} sem a sua cor definida — elas não entram em “Onde estou errando”. ` +
       'Informe seus nomes de usuário (separados por vírgula) ou escolha a cor na lista.',
@@ -200,6 +214,7 @@ export const GAMES = defineMessages({
     colYou: 'You',
     colStatus: 'Status',
     colActions: 'Actions',
+    colSelect: 'Select',
     colorAria: 'Your color in this game',
     reviewed: 'Reviewed',
     blunders: (n: number) => `${n} blunder${s(n)}`,
@@ -208,6 +223,18 @@ export const GAMES = defineMessages({
     deleteGame: 'Delete game',
     confirmDelete: 'Delete this game and its analysis?',
     deleted: 'Game deleted.',
+    selectAll: 'Select all',
+    selectGame: (white: string, black: string) => `Select ${white} × ${black}`,
+    clearSelection: 'Clear selection',
+    deleteSelected: (n: number) => `Delete selected (${n})`,
+    deleteCount: (n: number) => (n === 1 ? 'Delete 1 game' : `Delete ${n} games`),
+    confirmDeleteSelected: (n: number) =>
+      n === 1 ? 'Delete the selected game and its analysis?' : `Delete the ${n} selected games and their analyses?`,
+    deleteAll: 'Delete all',
+    deleteAllTitle: 'Delete all games',
+    confirmDeleteAll: (n: number) =>
+      `${n === 1 ? 'Delete the only game and its analysis' : `Delete all ${n} games and their analyses`}? This cannot be undone.`,
+    deletedCount: (n: number) => (n === 1 ? 'Game deleted.' : `${n} games deleted.`),
     noColor: (n: number) =>
       `${n === 1 ? '1 game has' : `${n} games have`} no color set for you — ${n === 1 ? 'it is' : 'they are'} left out of “Where I go wrong”. ` +
       'Enter your usernames (comma-separated) or pick the color in the list.',

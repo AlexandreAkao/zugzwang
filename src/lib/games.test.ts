@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { countGames, deleteGame, displayPlayerName, getGame, listGames, saveGame, updateGame } from './games.ts';
+import { countGames, deleteGame, deleteGames, displayPlayerName, getGame, listGames, saveGame, updateGame } from './games.ts';
 import { loadJSON, removeKey, saveJSON } from './storage.ts';
 
 const base = {
@@ -41,6 +41,16 @@ describe('games', () => {
     expect(updateGame('missing', { opening: 'x' })).toBeUndefined();
     deleteGame(g.id);
     expect(getGame(g.id)).toBeUndefined();
+  });
+
+  it('deletes several games in one write and ignores ids it does not know', () => {
+    const a = saveGame({ ...base, pgn: '1. d4 *' })!;
+    const b = saveGame({ ...base, pgn: '1. c4 *' })!;
+    const kept = saveGame({ ...base, pgn: '1. Nf3 *' })!;
+    deleteGames([a.id, b.id, 'missing']);
+    expect(listGames().map((g) => g.id)).toEqual([kept.id]);
+    deleteGames([]);
+    expect(listGames().map((g) => g.id)).toEqual([kept.id]);
   });
 
   it('dedupes identical PGN', () => {
