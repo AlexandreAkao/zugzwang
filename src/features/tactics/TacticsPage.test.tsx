@@ -258,6 +258,18 @@ describe('workspace', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent(m.source);
   });
 
+  it('the problem tab shows the rating and the active filter', () => {
+    setMediaQuery(DESKTOP, true);
+    trainer.saveStats({ ...trainer.emptyStats(), rating: 1620 });
+    renderAt('/tactics');
+    const panel = within(screen.getByRole('tabpanel', { name: 'Problema' }));
+    const figure = (label: string) => panel.getByText(label, { selector: 'dt' }).nextElementSibling;
+    expect(figure('Seu rating')).toHaveTextContent('1620');
+    expect(figure('Seu rating')).toHaveClass('tabular-nums');
+    expect(figure('Tema')).toHaveTextContent('Todos');
+    expect(figure('Dificuldade')).toHaveTextContent('Automático');
+  });
+
   it('hides Performance until there are stats and keeps the level choice in Problem', () => {
     const m = tacticsMessages.en;
     setLocale('en');

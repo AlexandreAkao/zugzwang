@@ -325,7 +325,7 @@ export default function TacticsPage() {
       </>
     );
   } else if (run) {
-    puzzle = <PuzzleDetails run={run} color={color} />;
+    puzzle = <PuzzleDetails run={run} color={color} rating={stats.rating} filters={filters} />;
   } else {
     // The puzzle slot sits inside the workspace panel or a section card, so the empty state has no border of its own.
     puzzle = (
@@ -458,15 +458,34 @@ function Feedback({ run, color, rating }: { run: Run; color: Side; rating: numbe
   );
 }
 
-/** The Puzzle section: the side to play, the review badge, and once finished the solution and the puzzle's details. */
-function PuzzleDetails({ run, color }: { run: Run; color: Side }) {
+/** One line of the Puzzle section's figures: the muted label, then the value. */
+function PuzzleFigure({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-fg-muted">{label}</dt>
+      <dd className="text-fg tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * The Puzzle section: the side to play, the user's rating and the active filter, the review badge,
+ * and once finished the solution and the puzzle's details.
+ */
+function PuzzleDetails({ run, color, rating, filters }: { run: Run; color: Side; rating: number; filters: PuzzleFilters }) {
   const locale = useLocale();
   const m = useMessages(tacticsMessages);
   const done = run.phase === 'done';
+  const difficulty = DIFFICULTIES.find((d) => d.id === filters.difficulty);
 
   return (
     <div className="flex flex-col gap-3 text-sm">
       <p className="text-fg">{m.feedback.youPlay(color)}</p>
+      <dl className="flex flex-col gap-1">
+        <PuzzleFigure label={m.yourRating}>{rating}</PuzzleFigure>
+        <PuzzleFigure label={m.theme}>{filters.theme === 'all' ? m.anyTheme : themeLabel(filters.theme, locale)}</PuzzleFigure>
+        <PuzzleFigure label={m.difficulty}>{difficulty ? tx(difficulty.label, locale) : ''}</PuzzleFigure>
+      </dl>
       {run.review && (
         <div>
           <Badge size="sm">{m.review}</Badge>

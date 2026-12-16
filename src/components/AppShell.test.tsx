@@ -9,9 +9,9 @@ import { LightThemeIcon, requestConfirm, TodayIcon } from './ui/index.ts';
 
 afterEach(cleanup);
 
-function renderShell() {
+function renderShell(path = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AppShell />
     </MemoryRouter>,
   );
@@ -79,13 +79,27 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Tema: Sistema' })).toBeInTheDocument();
   });
 
-  it('opens "Seus dados" with the local-data and engine notices', () => {
+  it('opens "Seus dados" with the backup warning and engine notice', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'Seus dados' }));
     const dialog = screen.getByRole('dialog', { name: 'Seus dados' });
-    expect(within(dialog).getByText('Seus dados ficam apenas neste navegador.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/limpar os dados do navegador apaga tudo/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Stockfish/)).toBeInTheDocument();
     expect(document.querySelector('footer')).toBeNull();
+  });
+
+  it.each(['/', '/tactics'])('the phone top bar shows the app name, not the page title (%s)', (path) => {
+    renderShell(path);
+    const bar = screen.getByRole('banner');
+    expect(bar).toHaveTextContent('Zugzwang');
+    expect(bar).not.toHaveTextContent('Hoje');
+    expect(bar).not.toHaveTextContent('Táticas');
+  });
+
+  it('Today uses the sunrise icon', () => {
+    renderShell();
+    const today = within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Hoje' });
+    expect(today.querySelector('svg')).toHaveClass('lucide-sunrise');
   });
 
   it('distinguishes Today from Light and stacks only rail languages', () => {

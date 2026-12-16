@@ -8,6 +8,7 @@ export const tacticsMessages = defineMessages({
     puzzle: 'Problema',
     performance: 'Desempenho',
     review: 'Revisão de erro',
+    yourRating: 'Seu rating',
     level: 'Qual é o seu nível?',
     beginner: 'Iniciante',
     intermediate: 'Intermediário',
@@ -26,6 +27,7 @@ export const tacticsMessages = defineMessages({
     filters: 'Filtros',
     theme: 'Tema',
     allThemes: (n: number) => `Todos os temas (${n})`,
+    anyTheme: 'Todos',
     difficulty: 'Dificuldade',
     source: 'Problemas do banco de dados público do Lichess (CC0).',
     feedback: {
@@ -63,6 +65,7 @@ export const tacticsMessages = defineMessages({
     puzzle: 'Puzzle',
     performance: 'Performance',
     review: 'Mistake review',
+    yourRating: 'Your rating',
     level: 'What’s your level?',
     beginner: 'Beginner',
     intermediate: 'Intermediate',
@@ -81,6 +84,7 @@ export const tacticsMessages = defineMessages({
     filters: 'Filters',
     theme: 'Theme',
     allThemes: (n) => `All themes (${n})`,
+    anyTheme: 'All',
     difficulty: 'Difficulty',
     source: 'Puzzles from the Lichess public database (CC0).',
     feedback: {

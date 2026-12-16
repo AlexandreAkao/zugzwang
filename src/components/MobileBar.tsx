@@ -5,17 +5,19 @@ import { cn } from '../lib/cn.ts';
 import { paths } from '../lib/paths.ts';
 import { LanguageSwitcher } from './LanguageSwitcher.tsx';
 import { shellMessages } from './messages.ts';
-import { activeNavItem, NAV_ITEMS } from './nav.ts';
+import { NAV_ITEMS } from './nav.ts';
 import { SoundToggle } from './SoundToggle.tsx';
 import { ThemeSwitcher } from './ThemeSwitcher.tsx';
 import { AnalysisIcon, Button, DataIcon, Dialog, IconButton, MoreIcon } from './ui/index.ts';
+
+/** The app's name, not translatable copy: the page's own title is the h1 right below the bar. */
+const APP_NAME = 'Zugzwang';
 
 /** Mobile navigation: a top bar with the "More" sheet, and the bottom tabs. */
 export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
   const m = useMessages(shellMessages);
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const section = activeNavItem(pathname);
 
   // A route change (a link, or browser Back) closes the sheet.
   const [sheetPath, setSheetPath] = useState(pathname);
@@ -34,7 +36,7 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
       <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between border-b border-line bg-surface/90 px-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
           <img src="/favicon.svg?v=3" width="28" height="28" alt="" />
-          <span className="font-semibold">{section ? m.nav[section.key] : 'Zugzwang'}</span>
+          <span className="font-semibold">{APP_NAME}</span>
         </div>
         <IconButton icon={MoreIcon} aria-label={m.more} onClick={() => setMoreOpen(true)} />
       </header>
