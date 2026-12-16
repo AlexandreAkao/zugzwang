@@ -132,6 +132,13 @@ describe('Feedback', () => {
     expect(container.querySelector('.flex-wrap')).toHaveTextContent(/^0$/);
   });
 
+  it('EmptyState hides true and empty-string slots', () => {
+    const { container } = render(<EmptyState title="Vazio" description="" action={true} secondaryAction="" />);
+    // Only the title: no empty description box and no empty action row.
+    expect(container.firstElementChild!.children).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Vazio' })).toBe(container.firstElementChild!.firstElementChild);
+  });
+
   it('EmptyState drops the border when bare', () => {
     const { container, rerender } = render(<EmptyState title="Vazio" />);
     const box = container.firstElementChild!;

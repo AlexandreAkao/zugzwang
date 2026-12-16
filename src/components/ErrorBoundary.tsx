@@ -83,7 +83,7 @@ function RouteError() {
       description={
         <>
           <p>{m.description}</p>
-          {exportFailed && <p role="alert" className="mt-2 text-danger">{data.errors.export}</p>}
+          {exportFailed && <p role="alert" className="mt-2 text-danger-text">{data.errors.export}</p>}
         </>
       }
       action={

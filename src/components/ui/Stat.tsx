@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
 
@@ -39,11 +39,17 @@ export function Stat({
   className,
 }: StatProps) {
   const compact = dense && variant === 'default';
+  const labelId = useId();
   return (
-    <div className={cn('rounded-card', compact ? DENSE_CLASSES : VARIANT_CLASSES[variant], className)}>
+    // A group named by its label, so a screen reader reads the value with what it measures.
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className={cn('rounded-card', compact ? DENSE_CLASSES : VARIANT_CLASSES[variant], className)}
+    >
       <div className="flex items-center gap-1.5">
         {Icon && <Icon size={14} aria-hidden="true" className="text-fg-muted" />}
-        <span className="text-label font-semibold uppercase tracking-wide text-fg-muted">
+        <span id={labelId} className="text-label font-semibold uppercase tracking-wide text-fg-muted">
           {label}
         </span>
       </div>

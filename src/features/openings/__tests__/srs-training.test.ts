@@ -154,15 +154,14 @@ describe('trainer state', () => {
     let s = initialTrainerState();
     let r = applyUserMove(s, l, 'd4');
     expect(r.correct).toBe(false);
-    expect(r.state.ply).toBe(0);
-    expect(r.state.lastWrong).toBe('d4');
+    expect(r.state).toEqual({ ...s, mistakePlies: [0] });
     r = applyUserMove(r.state, l, 'c4');
     expect(mistakesOf(r.state)).toBe(1);
     s = revealHint(r.state);
     expect(s.hintShown).toBe(true);
     expect(mistakesOf(s)).toBe(1);
     r = applyUserMove(s, l, 'e4');
-    expect(r.state).toMatchObject({ ply: 1, lastWrong: null, hintShown: false });
+    expect(r.state).toMatchObject({ ply: 1, mistakePlies: [0], hintShown: false, solutionShown: false, done: false });
     s = applyOpponentMove(r.state, l);
     s = revealHint(s);
     expect(mistakesOf(s)).toBe(2);

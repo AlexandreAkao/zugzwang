@@ -1,12 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveJSON } from '../../lib/storage.ts';
 import type { Puzzle } from './puzzles.ts';
 import {
   DEFAULT_FILTERS,
+  INITIAL_RATING,
+  STATS_KEY,
   applyUci,
   emptyStats,
   expectedScore,
   filterPuzzles,
   isCorrectMove,
+  loadSavedStats,
   pickPuzzle,
   ratingDelta,
   recordAttempt,
@@ -87,6 +91,15 @@ describe('tactics trainer logic', () => {
     expect(pickPuzzle([backRank, mateIn1], DEFAULT_FILTERS, stats, backRank.id)).toBe(mateIn1);
     expect(pickPuzzle(pool, { theme: 'all', difficulty: 'auto' }, { ...stats, rating: 2100 }, undefined, () => 0)?.id).toBe('p19');
     expect(pickPuzzle(pool, { theme: 'nothing', difficulty: 'auto' }, stats)).toBeNull();
+  });
+});
+
+describe('saved stats', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('loadSavedStats falls back to defaults for non-numeric fields', () => {
+    saveJSON(STATS_KEY, { rating: null, streak: 'x', played: 4, solved: Infinity });
+    expect(loadSavedStats()).toMatchObject({ rating: INITIAL_RATING, streak: 0, played: 4, solved: 0, bestStreak: 0 });
   });
 });
 

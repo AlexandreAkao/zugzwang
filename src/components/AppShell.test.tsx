@@ -7,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale } from '../i18n/index.ts';
 import { saveJSON } from '../lib/storage.ts';
 import { AppShell } from './AppShell.tsx';
-import { activeNavItem } from './nav.ts';
 import { LightThemeIcon, requestConfirm, TodayIcon } from './ui/index.ts';
 
 afterEach(cleanup);
@@ -179,16 +178,6 @@ describe('AppShell', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Apagar tudo?' })).toBeNull();
     await expect(answer).resolves.toBe(false);
-  });
-});
-
-describe('activeNavItem', () => {
-  it('maps a path to its section, only across a "/" boundary', () => {
-    expect(activeNavItem('/')?.key).toBe('home');
-    expect(activeNavItem('/openings/italian/train')?.key).toBe('openings');
-    expect(activeNavItem('/review/game/abc')?.key).toBe('review');
-    expect(activeNavItem('/openingsx')).toBeNull();
-    expect(activeNavItem('/nope')).toBeNull();
   });
 });
 

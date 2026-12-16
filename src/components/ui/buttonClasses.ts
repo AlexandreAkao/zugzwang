@@ -1,4 +1,4 @@
-/** Button class strings, shared by Button and IconButton. */
+/** Button class strings, shared by Button, LinkButton, IconButton and controls dressed as buttons. */
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'link';
 
 export const BUTTON_BASE =
@@ -15,3 +15,12 @@ export const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   danger: 'whitespace-nowrap border border-danger/30 bg-danger-soft text-danger-text hover:bg-danger hover:text-danger-fg disabled:opacity-50',
   link: 'h-auto whitespace-normal px-0 text-accent-text underline-offset-4 hover:underline',
 };
+
+/**
+ * The classes of a text button: Button, LinkButton, or another element dressed as one. The link
+ * variant sizes itself; a fixed height and padding would fight its `h-auto px-0`.
+ */
+export function buttonClass(variant: ButtonVariant, size: 'sm' | 'md'): string {
+  const box = variant === 'link' ? '' : size === 'sm' ? ' h-8 px-3' : ' h-10 px-4';
+  return `${BUTTON_BASE} text-sm${box} ${BUTTON_VARIANTS[variant]}`;
+}

@@ -13,7 +13,7 @@ import { weaknessText } from '../review/insights.ts';
 import { KEYS, loadIndex } from '../review/store.ts';
 import * as reviewSummary from '../review/summary.ts';
 import { emptyClassCounts } from '../review/types.ts';
-import { emptyStats, saveStats } from '../tactics/trainer.ts';
+import { emptyStats, INITIAL_RATING, saveStats, STATS_KEY } from '../tactics/trainer.ts';
 import HomePage from './HomePage.tsx';
 
 function renderHome() {
@@ -130,6 +130,16 @@ describe('HomePage', () => {
     expect(within(card).getByText('Rating 1500 · sequência 2')).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Começar treino' })).toHaveAttribute('href', '/tactics');
     expect(screen.getByText('Sequência atual: 2')).toBeInTheDocument();
+  });
+
+  it('shows the default rating for saved stats whose rating is not a number', () => {
+    saveJSON(STATS_KEY, { rating: null, played: 2, streak: 'x' });
+    renderHome();
+
+    const tactics = within(cardOf('Treino do dia')).getByRole('link', { name: /Táticas/ });
+    expect(tactics).toHaveTextContent(`Rating ${INITIAL_RATING} · sequência 0`);
+    expect(tactics).not.toHaveTextContent('null');
+    expect(within(statOf('Rating tático')).getByText(String(INITIAL_RATING))).toBeInTheDocument();
   });
 
   it('welcomes a first visit', () => {

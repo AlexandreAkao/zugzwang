@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { deleteGame, displayPlayerName, getGame, listGames, saveGame, updateGame } from './games.ts';
+import { countGames, deleteGame, displayPlayerName, getGame, listGames, saveGame, updateGame } from './games.ts';
 import { loadJSON, removeKey, saveJSON } from './storage.ts';
 
 const base = {
@@ -66,6 +66,14 @@ describe('games', () => {
     deleteGame(g.id);
     expect(getGame(g.id)).toBeUndefined();
     expect(listGames()).toEqual([]);
+  });
+
+  it('array rows are dropped like other non-object rows', () => {
+    const g = saveGame(base)!;
+    const rows = JSON.parse(localStorage.getItem('zugzwang:games')!) as unknown[];
+    localStorage.setItem('zugzwang:games', JSON.stringify([[], ...rows, ['x']]));
+    expect(listGames().map((x) => x.id)).toEqual([g.id]);
+    expect(countGames()).toBe(1);
   });
 
   it('sorts rows whose dates are not strings', () => {

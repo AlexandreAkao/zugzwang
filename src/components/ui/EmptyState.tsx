@@ -65,7 +65,7 @@ export function EmptyState({
   );
 }
 
-/** A slot shows unless it is null, undefined or false, so a 0 is not dropped. */
+/** A slot shows unless React would render nothing for it (null, undefined, a boolean or ''), so a 0 is not dropped. */
 function isShown(node: ReactNode) {
-  return node !== null && node !== undefined && node !== false;
+  return node != null && typeof node !== 'boolean' && node !== '';
 }

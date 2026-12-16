@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Button, IconButton, LinkButton } from '../index.ts';
+import { buttonClass, type ButtonVariant } from '../buttonClasses.ts';
 import { CloseIcon, DeleteIcon, ImportIcon } from '../icons.ts';
 
 afterEach(cleanup);
@@ -58,6 +59,20 @@ describe('Button', () => {
     expect(link).toHaveClass('bg-accent', 'h-8', 'px-3');
     expect(link.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
+  const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'danger', 'link'];
+  it.each(VARIANTS.flatMap((variant) => (['sm', 'md'] as const).map((size) => [variant, size] as const)))(
+    'buttonClass matches the classes Button renders (%s, %s)',
+    (variant, size) => {
+      render(
+        <MemoryRouter>
+          <Button variant={variant} size={size}>Ok</Button>
+          <LinkButton to="/" variant={variant} size={size}>Ir</LinkButton>
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole('button', { name: 'Ok' }).className).toBe(buttonClass(variant, size));
+      expect(screen.getByRole('link', { name: 'Ir' }).className).toBe(buttonClass(variant, size));
+    },
+  );
   it('IconButton exposes its aria-label as name and title', () => {
     render(<IconButton icon={CloseIcon} aria-label="Fechar" />);
     expect(screen.getByRole('button', { name: 'Fechar' })).toHaveAttribute('title', 'Fechar');

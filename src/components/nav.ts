@@ -20,10 +20,3 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { key: 'analysis', to: paths.analysis(), end: false, icon: AnalysisIcon, mobile: false },
   { key: 'review', to: paths.review(), end: false, icon: GamesIcon, mobile: true },
 ];
-
-/** The section a path belongs to, or `null` outside every section. */
-export function activeNavItem(pathname: string): NavItem | null {
-  return (
-    NAV_ITEMS.find((item) => pathname === item.to || (!item.end && pathname.startsWith(`${item.to}/`))) ?? null
-  );
-}

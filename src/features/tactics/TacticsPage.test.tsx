@@ -122,6 +122,14 @@ describe('starting rating', () => {
     expect(screen.getByTestId('tactics-rating')).toHaveTextContent('1412');
     expect(screen.getByTestId('puzzle-feedback')).toBeInTheDocument();
   });
+
+  it('shows the default rating for saved stats whose rating is not a number', () => {
+    localStorage.setItem(STORAGE_PREFIX + trainer.STATS_KEY, JSON.stringify({ rating: null, played: 3 }));
+    renderAt('/tactics');
+    expect(screen.queryByText('Qual é o seu nível?')).toBeNull();
+    expect(screen.getByTestId('tactics-rating')).toHaveTextContent(String(trainer.INITIAL_RATING));
+    expect(screen.getByTestId('tactics-rating')).not.toHaveTextContent('null');
+  });
 });
 
 it('sounds only the actual setup and solution moves, even if the previous puzzle was skipped', () => {

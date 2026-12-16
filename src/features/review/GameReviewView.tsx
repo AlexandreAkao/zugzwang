@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow } from '../../components/Board.tsx';
 import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
@@ -94,7 +94,10 @@ function ReviewError({ kind }: { kind: 'notFound' | 'pgnUnreadable' }) {
   );
 }
 
-function GameReview({ game }: { game: StoredGame }) {
+function GameReview({ game: savedGame }: { game: StoredGame }) {
+  // The opening the review detects is saved to the game; the header shows it without a reload.
+  const [game, setGame] = useState(savedGame);
+  const showOpening = useCallback((opening: string) => setGame((g) => ({ ...g, opening })), []);
   const t = useMessages(GAME);
   const c = useMessages(COMMON);
   const l = useMessages(LABELS);
@@ -108,7 +111,7 @@ function GameReview({ game }: { game: StoredGame }) {
   }, [game.pgn]);
   const clocks = useMemo(() => parsed && replayClocks(parsed, game.moveClockSeconds), [parsed, game.moveClockSeconds]);
   const [settings, setSettings] = useState<ReviewSettings>(() => loadSettings());
-  const runner = useReviewRunner(game, parsed, settings);
+  const runner = useReviewRunner(game, parsed, settings, showOpening);
   const [searchParams] = useSearchParams();
   const total = parsed ? parsed.plies.length : 0;
   const [ply, setPly] = useState(() => {

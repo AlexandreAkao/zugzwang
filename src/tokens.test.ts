@@ -155,8 +155,8 @@ describe('design tokens', () => {
     expect(THEME_COLORS.light).toBe(hex(block(css, '[data-theme="light"]'), 'page'));
   });
 
-  it('keeps the bridge aliases for the old classes, marked for removal', () => {
-    expect(css).toContain('/* bridge: remove in phase 5 */');
-    expect(block(css, '@theme inline')).toContain('--color-zinc-900: var(--zz-surface)');
+  it('has no bridge aliases for the old palette classes', () => {
+    expect(css).not.toContain('bridge');
+    expect(css).not.toMatch(/--(?:text-)?color-(?:zinc|emerald|red|amber|yellow|sky|accent-[3-6]00)\b/);
   });
 });

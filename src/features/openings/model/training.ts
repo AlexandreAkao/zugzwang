@@ -65,8 +65,6 @@ export interface TrainerState {
   ply: number;
   /** Plies where the user erred or asked for a hint or the solution (each counted once). */
   mistakePlies: number[];
-  /** Last wrong SAN at the current ply, if any. */
-  lastWrong: string | null;
   hintShown: boolean;
   /** The repertoire move is drawn on the board, at the user's request. */
   solutionShown: boolean;
@@ -74,7 +72,7 @@ export interface TrainerState {
 }
 
 export function initialTrainerState(): TrainerState {
-  return { ply: 0, mistakePlies: [], lastWrong: null, hintShown: false, solutionShown: false, done: false };
+  return { ply: 0, mistakePlies: [], hintShown: false, solutionShown: false, done: false };
 }
 
 function markMistake(state: TrainerState): number[] {
@@ -83,7 +81,7 @@ function markMistake(state: TrainerState): number[] {
 
 function advance(state: TrainerState, line: OpeningLine): TrainerState {
   const ply = state.ply + 1;
-  return { ...state, ply, lastWrong: null, hintShown: false, solutionShown: false, done: ply >= line.sans.length };
+  return { ...state, ply, hintShown: false, solutionShown: false, done: ply >= line.sans.length };
 }
 
 export function expectedSan(state: TrainerState, line: OpeningLine): string | undefined {
@@ -94,7 +92,7 @@ export function expectedSan(state: TrainerState, line: OpeningLine): string | un
 export function applyUserMove(state: TrainerState, line: OpeningLine, san: string): { state: TrainerState; correct: boolean } {
   if (state.done) return { state, correct: false };
   if (line.sans[state.ply] === san) return { state: advance(state, line), correct: true };
-  return { state: { ...state, lastWrong: san, mistakePlies: markMistake(state) }, correct: false };
+  return { state: { ...state, mistakePlies: markMistake(state) }, correct: false };
 }
 
 export function applyOpponentMove(state: TrainerState, line: OpeningLine): TrainerState {

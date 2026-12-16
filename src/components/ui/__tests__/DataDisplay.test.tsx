@@ -51,6 +51,20 @@ describe('DataDisplay', () => {
     expect(hint.tagName).toBe('DIV');
     expect(hint).toHaveClass('mt-1', 'block', 'text-xs', 'text-fg-muted');
   });
+  it('a Stat is a group named by its label', () => {
+    render(
+      <>
+        <Stat label="Rating tático" value={1620} />
+        <Stat dense label="Sequência" value={4} />
+        <Stat variant="inset" label="Erros" value={2} />
+      </>,
+    );
+    for (const [label, value] of [['Rating tático', '1620'], ['Sequência', '4'], ['Erros', '2']]) {
+      const group = screen.getByRole('group', { name: label });
+      expect(within(group).getByText(value)).toBeInTheDocument();
+      expect(group).toHaveAttribute('aria-labelledby', within(group).getByText(label).id);
+    }
+  });
   it('Badge with an arbitrary color sets inline styles', () => {
     render(<Badge color="#ef4444">??</Badge>);
     expect(screen.getByText('??')).toHaveStyle({ color: '#ef4444' });

@@ -150,48 +150,6 @@
 
   --radius-control: 6px;
   --radius-card: 10px;
-
-  /* bridge: remove in phase 5 */
-  --color-zinc-950: var(--zz-page);
-  --color-zinc-900: var(--zz-surface);
-  --color-zinc-800: var(--zz-surface-2);
-  --color-zinc-700: var(--zz-line-strong);
-  --color-zinc-600: var(--zz-fg-subtle);
-  --color-zinc-500: var(--zz-fg-muted);
-  --color-zinc-400: var(--zz-fg-muted);
-  --color-zinc-300: var(--zz-fg-muted);
-  --color-zinc-200: var(--zz-fg);
-  --color-zinc-100: var(--zz-fg);
-  --color-zinc-50: var(--zz-fg);
-  --color-accent-300: var(--zz-accent-hover);
-  --color-accent-400: var(--zz-accent);
-  --color-accent-500: var(--zz-accent);
-  --color-accent-600: var(--zz-accent-hover);
-  /* text-accent-300/400 read as text: the --text-color-* namespace overrides only text-* utilities. */
-  --text-color-accent-300: var(--zz-accent-text);
-  --text-color-accent-400: var(--zz-accent-text);
-  --color-emerald-200: var(--zz-success);
-  --color-emerald-300: var(--zz-success);
-  --color-emerald-500: var(--zz-success);
-  --color-emerald-800: var(--zz-success);
-  --color-emerald-900: var(--zz-success);
-  --color-emerald-950: var(--zz-success);
-  --color-red-200: var(--zz-danger);
-  --color-red-300: var(--zz-danger);
-  --color-red-400: var(--zz-danger);
-  --color-red-500: var(--zz-danger);
-  --color-red-600: var(--zz-danger);
-  --color-red-900: var(--zz-danger);
-  --color-red-950: var(--zz-danger);
-  --color-amber-200: var(--zz-warning);
-  --color-amber-300: var(--zz-warning);
-  --color-amber-500: var(--zz-warning);
-  --color-amber-900: var(--zz-warning);
-  --color-amber-950: var(--zz-warning);
-  --color-yellow-500: var(--zz-warning);
-  --color-sky-300: var(--zz-info);
-  --color-sky-400: var(--zz-info);
-  --color-sky-500: var(--zz-info);
 }
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));

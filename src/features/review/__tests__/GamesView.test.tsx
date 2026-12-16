@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ConfirmHost } from '../../../components/ui/index.ts';
 import { dismissToast, getToast } from '../../../components/ui/toast.ts';
 import { getGame, listGames, saveGame } from '../../../lib/games.ts';
+import { setLocale } from '../../../i18n/index.ts';
 import { saveJSON } from '../../../lib/storage.ts';
 import { KEYS } from '../store.ts';
 import type { Color } from '../types.ts';
@@ -22,6 +23,13 @@ function renderView() {
       <ConfirmHost />
     </MemoryRouter>,
   );
+}
+
+/** A node's text as a screen reader gets it: without the parts hidden by `aria-hidden`. */
+function spokenText(node: Node): string {
+  if (node instanceof Element && node.getAttribute('aria-hidden') === 'true') return '';
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  return [...node.childNodes].map(spokenText).join('');
 }
 
 const list = () => screen.getByRole('region', { name: 'Minhas partidas' });
@@ -110,9 +118,41 @@ describe('GamesView', () => {
     saveJSON(KEYS.index, { [game.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
-    // The separators are drawn by CSS between parts on one line, so a wrapped part never starts with one.
-    const parts = [...screen.getByText('Revisada').parentElement!.children].map((part) => part.textContent);
+    // Each part carries its own hidden separator; a wrapped part is clipped so it never starts with one.
+    const parts = [...screen.getByText('Revisada').parentElement!.children].map(spokenText);
     expect(parts).toEqual(['Revisada', '85,3%', '2 blunders']);
+  });
+
+  it.each([
+    ['cards', false],
+    ['table', true],
+  ])('status separators are hidden from screen readers (%s)', (_layout, desktop) => {
+    setMediaQuery(DESKTOP_QUERY, desktop);
+    const game = save('Magnus', '1. e4 e5');
+    saveJSON(KEYS.index, { [game.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    const parts = [...screen.getByText('Revisada').parentElement!.children];
+    expect(parts).toHaveLength(3);
+    for (const part of parts) {
+      const separator = part.firstElementChild;
+      expect(separator).toHaveTextContent(/^·$/);
+      expect(separator).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  it.each([
+    ['pt-BR', 'Ações'],
+    ['en', 'Actions'],
+  ] as const)('the actions column header has a name (%s)', (locale, name) => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP_QUERY, true);
+    save('Magnus', '1. e4 e5');
+    renderView();
+
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers.at(-1)).toHaveAccessibleName(name);
+    expect(within(headers.at(-1)!).getByText(name)).toHaveClass('sr-only');
   });
 
   it('sets the colour from the list', () => {
