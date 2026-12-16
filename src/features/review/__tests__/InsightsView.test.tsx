@@ -109,15 +109,27 @@ describe('InsightsView', () => {
       },
     });
     renderView();
-    const text = document.body.textContent ?? '';
-    expect(text).toContain('Ordenadas pela perda objetiva');
+    const worst = screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')!;
+    expect(worst).toHaveTextContent('Ordenadas pela perda objetiva');
+    // Sorted by the objective loss: 21.7 before 17.4.
+    const [rated, unrated] = within(worst).getAllByRole('listitem');
     // A rated game: its loss at the player's level next to the class, and the objective loss in grey.
-    expect(text).toContain('−13% no seu nível');
-    expect(text).toContain('−21% objetiva');
+    expect(rated).toHaveTextContent('−13% no seu nível · −21% objetiva');
     // A game without ratings has one scale: a single number, no labels.
-    expect(text).toContain('−17%');
-    expect(text.match(/objetiva/g)).toHaveLength(2); // the note and the rated card
-    expect(text.match(/no seu nível/g)).toHaveLength(1);
+    expect(unrated).toHaveTextContent('−17%');
+    expect(unrated).not.toHaveTextContent(/no seu nível|objetiva/);
+  });
+
+  it('a rated loss that reads the same as the objective one shows a single number', () => {
+    const game = seedMistakes(1);
+    const seeded = loadIndex();
+    const [first] = seeded[game.id].mistakes;
+    saveJSON(KEYS.index, { [game.id]: { ...seeded[game.id], mistakes: [{ ...first, winLoss: 21.7, ratedWinLoss: 21.2 }] } });
+    renderView();
+    const worst = screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')!;
+    const [card] = within(worst).getAllByRole('listitem');
+    expect(card).toHaveTextContent('−21%');
+    expect(card).not.toHaveTextContent(/no seu nível|objetiva/);
   });
 
   it('labels both losses in English too', () => {

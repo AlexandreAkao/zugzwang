@@ -25,19 +25,19 @@ import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEn
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
-import { getGame, saveGame } from '../../lib/games.ts';
+import { getGame, saveGame, type StoredGame } from '../../lib/games.ts';
 import { keepInView } from '../../lib/keepInView.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
-import { analyzePositions } from '../review/analyze.ts';
+import { analyzePositions, buildGameReview, hashPgn } from '../review/analyze.ts';
 import { ClassGlyph } from '../review/ClassGlyph.tsx';
 import { asSentence } from '../review/format.ts';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
-import { loadAnalysis, loadProfile, loadReview } from '../review/store.ts';
+import { loadAnalysis, loadProfile } from '../review/store.ts';
 import type { OpeningBook } from '../review/book.ts';
-import type { GameReview } from '../review/types.ts';
+import type { GameReview, StoredAnalysis } from '../review/types.ts';
 import { GAME } from '../review/messages.ts';
 import { ClassLegend } from '../review/ui.tsx';
 import { useBook } from '../review/useBook.ts';
@@ -79,20 +79,27 @@ function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean 
   return parsed ? { line: parsed, error: false } : { line: newLine(), error: true };
 }
 
-/**
- * The stored review of a game, or null. The opening book changes its classes (Book moves) and
- * `loadReview` builds with the book loaded at the time, so callers pass `_book` to rebuild once it
- * has loaded.
- */
-function storedReview(gameId: string | null, _book: OpeningBook | null): GameReview | null {
+/** A stored game and its review analysis, when the game still exists and its analysis matches its PGN. */
+type ReviewLink = { game: StoredGame; analysis: StoredAnalysis };
+
+function reviewLink(gameId: string | null): ReviewLink | null {
   const game = gameId ? getGame(gameId) : undefined;
-  return game ? loadReview(game) : null;
+  const analysis = game ? loadAnalysis(game.id) : null;
+  return game && analysis && analysis.pgnHash === hashPgn(game.pgn) ? { game, analysis } : null;
 }
 
-/** The stored review evaluations of a game, as the analysis cache. */
-function reviewEvals(gameId: string | null): EvalCache {
-  const stored = gameId ? loadAnalysis(gameId) : null;
-  return stored ? stored.positions.reduce(rememberEval, {}) : {};
+/**
+ * The review of a linked game, built the way the review page builds it (the book changes the
+ * classes: Book moves). Pure: unlike `loadReview`, it writes nothing, so it can run during render.
+ */
+function linkedReview(link: ReviewLink | null, book: OpeningBook | null): GameReview | null {
+  if (!link) return null;
+  const { game, analysis } = link;
+  try {
+    return buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt, { book });
+  } catch {
+    return null;
+  }
 }
 
 export default function AnalysisPage() {
@@ -110,11 +117,16 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const navigate = useNavigate();
   const book = useBook();
   /**
-   * Engine results per position, for move classification (live analysis + batch). A game opened
-   * from its review starts with the review's raw evaluations: the batch skips them, and the first
-   * move played off the game is judged from the same evaluation as the review's.
+   * The game this board was opened from, with its review analysis (`?game=`). Its review's classes
+   * label the moves the line shares with it; loading or starting another line drops the link.
    */
-  const [evals, setEvals] = useState<EvalCache>(() => reviewEvals(params.get(QUERY.game)));
+  const [link, setLink] = useState(() => reviewLink(params.get(QUERY.game)));
+  /**
+   * Engine results per position, for move classification (live analysis + batch). A game opened
+   * from its review starts with the review's raw evaluations (those deep enough to keep), so the
+   * batch does not search those positions again.
+   */
+  const [evals, setEvals] = useState<EvalCache>(() => link?.analysis.positions.reduce(rememberEval, {}) ?? {});
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
   const batchRun = useRef<{ ctrl: AbortController; engine: ChessEngine } | null>(null);
   const [init] = useState(() => initialLine(params));
@@ -223,8 +235,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   }, [current, showArrows]);
 
   // A game opened from its review shows the review's classes for the moves it shares with it.
-  const gameId = params.get(QUERY.game);
-  const reviewed = useMemo(() => storedReview(gameId, book), [gameId, book]);
+  const reviewed = useMemo(() => linkedReview(link, book), [link, book]);
 
   const lastPly = line.index > 0 ? line.plies[line.index - 1] : null;
   const { startFen, plies, headers } = line;
@@ -301,6 +312,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   /** A whole new line: the old one's notes and any classification still running go with it. */
   function replaceLine(next: MoveLine) {
     stopBatch();
+    setLink(null);
     setBatch(null);
     setBatchNote(null);
     setCopyError(null);

@@ -1,7 +1,7 @@
 import type { AnalysisResult, PositionHistory } from '../../engine/types';
 import { terminalOf, terminalPosition, terminalsAlong } from '../review/analyze';
 import { startsInBook, type OpeningBook } from '../review/book';
-import { fenTurn, sameMove } from '../review/classify';
+import { fenTurn } from '../review/classify';
 import { gameCurve, type GameCurve } from '../review/ratingCurve';
 import { classifyPly, classifyWithoutEngine } from '../review/moveClass';
 import type { MoveClass, MoveReview, PositionEval, ReviewSettings, TerminalKind } from '../review/types';
@@ -110,17 +110,19 @@ function signature(p: PositionEval): string {
 
 /**
  * The review's classes for the moves `line` shares with it: the longest prefix
- * of the reviewed moves that the line plays from the same start position. The
- * loss is the one the review shows next to the class (the mover's curve).
+ * of the reviewed moves that the line plays from the same start position. A
+ * move matches when it reaches the same position (so a rook move from e1 to h1
+ * is never castling, whatever its UCI looks like). The loss is the one the
+ * review shows next to the class (the mover's curve).
  */
 export function classesFromReview(
-  moves: readonly Pick<MoveReview, 'uci' | 'fenBefore' | 'classification' | 'ratedWinLoss'>[],
+  moves: readonly Pick<MoveReview, 'fenBefore' | 'fenAfter' | 'classification' | 'ratedWinLoss'>[],
   line: Pick<MoveLine, 'startFen' | 'plies'>,
 ): LineMoveClass[] {
   if (moves.length === 0 || evalKey(moves[0].fenBefore) !== evalKey(line.startFen)) return [];
   const out: LineMoveClass[] = [];
   for (let i = 0; i < Math.min(moves.length, line.plies.length); i++) {
-    if (!sameMove(moves[i].uci, line.plies[i].uci)) break;
+    if (evalKey(moves[i].fenAfter) !== evalKey(line.plies[i].fen)) break;
     out.push({ classification: moves[i].classification, winLoss: moves[i].ratedWinLoss });
   }
   return out;
@@ -190,6 +192,7 @@ export interface BatchTarget {
  * already known: the batch then starts at the position before move `from + 1`.
  */
 export function positionsToAnalyze(line: MoveLine, cache: EvalCache, depth = BATCH_SETTINGS.depth, from = 0): BatchTarget[] {
+  if (from > 0 && from >= line.plies.length) return []; // every move is known: no position is needed
   const seen = new Set<string>();
   const out: BatchTarget[] = [];
   const terminals = lineTerminals(line);

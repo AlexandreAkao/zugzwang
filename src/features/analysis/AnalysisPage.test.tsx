@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dismissToast, ToastHost } from '../../components/ui/index.ts';
 import { setLocale, type Locale } from '../../i18n/index.ts';
 import { START_FEN } from '../../lib/chess.ts';
-import { saveGame } from '../../lib/games.ts';
+import { deleteGame, saveGame, updateGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { setMediaQuery } from '../../test/matchMedia.ts';
 import { LABELS } from '../review/labels.ts';
@@ -425,6 +425,40 @@ describe.each<Locale>(['pt-BR', 'en'])('a game opened from its review (%s)', (lo
     setMediaQuery(DESKTOP, true);
     const { game } = reviewedGame();
     renderAt(paths.analysis({ pgn: game.pgn }));
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    expect(screen.queryByText(m.reviewNote)).toBeNull();
+    expect(shownClass(41)).toBeNull();
+  });
+
+  it('loading another game drops the link to the review', () => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP, true);
+    const { game } = reviewedGame();
+    renderAt(paths.analysis({ pgn: game.pgn, game: game.id }));
+    // The same opening under other ratings: on its own curve its classes are its own.
+    const opening = parseInput(game.pgn)!.plies.slice(0, 13).map((p) => p.san);
+    const other = `[Site "Chess.com"]\n[WhiteElo "2200"]\n[BlackElo "2200"]\n\n${opening.join(' ')}`;
+    fireEvent.click(screen.getByRole('tab', { name: m.loadTab }));
+    fireEvent.change(screen.getByRole('textbox', { name: m.load }), { target: { value: other } });
+    fireEvent.click(screen.getByRole('button', { name: m.loadButton }));
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    expect(document.querySelector('[data-ply="13"]')).not.toBeNull();
+    expect(screen.queryByText(m.reviewNote)).toBeNull();
+    expect(screen.queryByText(m.fromReview)).toBeNull();
+  });
+
+  it('a deleted game or a changed PGN has no review to show', () => {
+    setLocale(locale);
+    setMediaQuery(DESKTOP, true);
+    const { game } = reviewedGame();
+    updateGame(game.id, { pgn: parseInput(game.pgn)!.plies.slice(0, 6).map((p) => p.san).join(' ') });
+    renderAt(paths.analysis({ pgn: game.pgn, game: game.id }));
+    fireEvent.click(screen.getByRole('tab', { name: m.moves }));
+    expect(screen.queryByText(m.reviewNote)).toBeNull();
+    cleanup();
+
+    deleteGame(game.id);
+    renderAt(paths.analysis({ pgn: game.pgn, game: game.id }));
     fireEvent.click(screen.getByRole('tab', { name: m.moves }));
     expect(screen.queryByText(m.reviewNote)).toBeNull();
     expect(shownClass(41)).toBeNull();

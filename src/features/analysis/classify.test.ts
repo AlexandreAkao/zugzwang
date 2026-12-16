@@ -157,8 +157,8 @@ describe('classes taken from the review', () => {
   const cp = (value: number): Score => ({ type: 'cp', value });
   const review = (line: MoveLine, classes: MoveClass[], losses: number[] = classes.map(() => 0)) =>
     line.plies.map((p, i) => ({
-      uci: p.uci,
       fenBefore: i === 0 ? line.startFen : line.plies[i - 1].fen,
+      fenAfter: p.fen,
       classification: classes[i],
       ratedWinLoss: losses[i],
     }));
@@ -195,11 +195,18 @@ describe('classes taken from the review', () => {
     expect(classesFromReview([], game)).toEqual([]);
   });
 
-  it('matches castling written as the king taking the rook', () => {
-    const game = parseInput('r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1')!;
-    const castled = playMove(game, 'O-O')!;
-    const moves = [{ uci: 'e1h1', fenBefore: game.startFen, classification: 'best' as MoveClass, ratedWinLoss: 0 }];
-    expect(classesFromReview(moves, castled)).toHaveLength(1);
+  it('matches moves by the position they reach, so a rook move is never a castle', () => {
+    const start = parseInput('4k3/8/8/8/8/8/8/4K2R w K - 0 1')!;
+    const castled = playMove(start, 'O-O')!;
+    expect(classesFromReview(review(castled, ['best']), castled)).toHaveLength(1);
+    // A rook on e1: the review's game played Re1-h1 (e1h1, castling's king-takes-rook spelling) and
+    // the board plays Re1-g1 (e1g1, castling's usual spelling). Different moves, different classes.
+    const rookOnE1 = parseInput('3k4/8/8/8/8/8/8/K3R3 w - - 0 1')!;
+    const toH1 = playMove(rookOnE1, 'Rh1')!;
+    const toG1 = playMove(rookOnE1, 'Rg1')!;
+    expect(toH1.plies[0].uci).toBe('e1h1');
+    expect(classesFromReview(review(toH1, ['blunder']), toG1)).toEqual([]);
+    expect(classesFromReview(review(toG1, ['best']), toH1)).toEqual([]);
   });
 
   it('uses the fixed classes verbatim and carries the last one into the next move', () => {
@@ -232,7 +239,9 @@ describe('classes taken from the review', () => {
   it('the batch skips the positions of the fixed moves', () => {
     const line = play(['e4', 'e5', 'Nf3', 'Nc6']);
     expect(positionsToAnalyze(line, {}, undefined, 2).map((t) => t.fen)).toEqual(line.plies.slice(1).map((p) => p.fen));
-    expect(positionsToAnalyze(line, {}, undefined, 4).map((t) => t.fen)).toEqual([line.plies[3].fen]);
+    expect(positionsToAnalyze(line, {}, undefined, 3).map((t) => t.fen)).toEqual([line.plies[2].fen, line.plies[3].fen]);
+    // Every move known: no position is needed, not even the last one.
+    expect(positionsToAnalyze(line, {}, undefined, 4)).toEqual([]);
   });
 });
 
