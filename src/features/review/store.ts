@@ -189,14 +189,25 @@ export function hasLegacyExplanations(entry: ReviewIndexEntry): boolean {
 }
 
 export function deleteReview(gameId: string): void {
-  removeKey(KEYS.draft(gameId));
-  removeKey(KEYS.analysis(gameId));
+  deleteReviews([gameId]);
+}
+
+/** Drops the draft, analysis, index entry and cached review of every listed game; the index is written once. */
+export function deleteReviews(gameIds: Iterable<string>): void {
+  const ids = [...gameIds];
+  if (ids.length === 0) return;
   const idx = loadIndex();
-  if (idx[gameId]) {
-    delete idx[gameId];
-    saveIndex(idx);
+  let indexChanged = false;
+  for (const gameId of ids) {
+    removeKey(KEYS.draft(gameId));
+    removeKey(KEYS.analysis(gameId));
+    if (idx[gameId]) {
+      delete idx[gameId];
+      indexChanged = true;
+    }
+    for (const k of reviewCache.keys()) if (k.startsWith(`${gameId}:`)) reviewCache.delete(k);
   }
-  for (const k of reviewCache.keys()) if (k.startsWith(`${gameId}:`)) reviewCache.delete(k);
+  if (indexChanged) saveIndex(idx);
 }
 
 export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {

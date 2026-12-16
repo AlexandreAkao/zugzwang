@@ -86,7 +86,14 @@ export function updateGame(id: string, patch: Partial<StoredGame>): StoredGame |
 }
 
 export function deleteGame(id: string): void {
-  writeAll(readAll().filter((g) => g.id !== id));
+  deleteGames([id]);
+}
+
+/** Deletes every listed game in one write; unknown ids are ignored. */
+export function deleteGames(ids: Iterable<string>): void {
+  const doomed = new Set(ids);
+  if (doomed.size === 0) return;
+  writeAll(readAll().filter((g) => !doomed.has(g.id)));
 }
 
 // ---------------------------------------------------------------- PGN export

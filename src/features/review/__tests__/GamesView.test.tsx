@@ -91,6 +91,141 @@ describe('GamesView', () => {
     expect(list()).toHaveFocus();
   });
 
+  it.each([
+    ['cards', false],
+    ['table', true],
+  ])('deletes the selected games from the %s and keeps focus in the list', async (_layout, desktop) => {
+    setMediaQuery(DESKTOP_QUERY, desktop);
+    const doomed = save('Magnus', '1. e4 e5');
+    const alsoDoomed = save('Hikaru', '1. d4 d5');
+    const kept = save('Fabiano', '1. c4 c5');
+    localStorage.setItem(`zugzwang:review:analysis:${doomed.id}`, '{}');
+    saveJSON(KEYS.index, { [doomed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    // Nothing selected: no bulk button yet.
+    expect(screen.queryByRole('button', { name: /Excluir selecionadas/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Eu × Hikaru' }));
+    const deleteSelected = screen.getByRole('button', { name: 'Excluir selecionadas (2)' });
+    deleteSelected.focus();
+    fireEvent.click(deleteSelected);
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir 2 partidas' });
+    expect(dialog).toHaveTextContent('Excluir as 2 partidas selecionadas e suas análises?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir 2 partidas' }));
+
+    await waitFor(() => expect(screen.queryByText('Magnus')).toBeNull());
+    expect(screen.queryByText('Hikaru')).toBeNull();
+    expect(screen.getByText('Fabiano')).toBeInTheDocument();
+    expect(listGames().map((g) => g.id)).toEqual([kept.id]);
+    expect(localStorage.getItem(`zugzwang:review:analysis:${doomed.id}`)).toBeNull();
+    expect(localStorage.getItem(`zugzwang:review:analysis:${alsoDoomed.id}`)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('zugzwang:review:index') ?? 'null')).toEqual({});
+    expect(getToast()?.message).toBe('2 partidas excluídas.');
+    expect(list()).toHaveFocus();
+    // The selection went with the games.
+    expect(screen.queryByRole('button', { name: /Excluir selecionadas/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar todas' })).not.toBeChecked();
+  });
+
+  it('cancelling the bulk delete keeps the games and the selection', async () => {
+    save('Magnus', '1. e4 e5');
+    renderView();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir selecionadas (1)' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir 1 partida' });
+    expect(dialog).toHaveTextContent('Excluir a partida selecionada e sua análise?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(listGames()).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas (1)' })).toBeInTheDocument();
+  });
+
+  it('"select all" follows the filter, shows a partial selection, and clears when the filter changes', () => {
+    const reviewed = save('Magnus', '1. e4 e5');
+    save('Hikaru', '1. d4 d5');
+    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    const selectAll = () => screen.getByRole('checkbox', { name: 'Selecionar todas' });
+    expect(selectAll()).not.toBeChecked();
+    expect(selectAll()).not.toBePartiallyChecked();
+
+    // One of two: partial.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' }));
+    expect(selectAll()).toBePartiallyChecked();
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas (1)' })).toBeInTheDocument();
+    // Both: checked; unchecking "all" empties the selection.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar Eu × Hikaru' }));
+    expect(selectAll()).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas (2)' })).toBeInTheDocument();
+    fireEvent.click(selectAll());
+    expect(screen.queryByRole('button', { name: /Excluir selecionadas/ })).toBeNull();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' })).not.toBeChecked();
+
+    // "All" means the games the filter shows.
+    const filters = screen.getByRole('radiogroup', { name: 'Filtrar partidas' });
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Revisadas (1)' }));
+    fireEvent.click(selectAll());
+    expect(selectAll()).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Excluir selecionadas (1)' })).toBeInTheDocument();
+    // A filter change drops the selection, so a hidden game is never deleted by surprise.
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Todas (2)' }));
+    expect(screen.queryByRole('button', { name: /Excluir selecionadas/ })).toBeNull();
+    expect(selectAll()).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Selecionar Eu × Magnus' })).not.toBeChecked();
+
+    // "Clear selection" does the same by hand.
+    fireEvent.click(selectAll());
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar seleção' }));
+    expect(screen.queryByRole('button', { name: /Excluir selecionadas/ })).toBeNull();
+    expect(selectAll()).not.toBeChecked();
+  });
+
+  it('deletes every game, analyses included, and keeps focus in the list', async () => {
+    const reviewed = save('Magnus', '1. e4 e5');
+    save('Hikaru', '1. d4 d5');
+    localStorage.setItem(`zugzwang:review:analysis:${reviewed.id}`, '{}');
+    localStorage.setItem(`zugzwang:review:draft:${reviewed.id}`, '{}');
+    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    const deleteAll = screen.getByRole('button', { name: 'Excluir todas' });
+    deleteAll.focus();
+    fireEvent.click(deleteAll);
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir todas as partidas' });
+    expect(dialog).toHaveTextContent('Excluir todas as 2 partidas e suas análises? Isso não pode ser desfeito.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Excluir 2 partidas' }));
+
+    await waitFor(() => expect(screen.queryByText('Magnus')).toBeNull());
+    expect(listGames()).toEqual([]);
+    expect(localStorage.getItem(`zugzwang:review:analysis:${reviewed.id}`)).toBeNull();
+    expect(localStorage.getItem(`zugzwang:review:draft:${reviewed.id}`)).toBeNull();
+    expect(JSON.parse(localStorage.getItem('zugzwang:review:index') ?? 'null')).toEqual({});
+    expect(within(list()).getByText('Nenhuma partida ainda.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir todas' })).toBeNull();
+    expect(getToast()?.message).toBe('2 partidas excluídas.');
+    expect(list()).toHaveFocus();
+  });
+
+  it('"delete all" counts every game, not only the filtered ones', async () => {
+    const reviewed = save('Magnus', '1. e4 e5');
+    save('Hikaru', '1. d4 d5');
+    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    renderView();
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Filtrar partidas' })).getByRole('radio', { name: 'Revisadas (1)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Excluir todas' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Excluir todas as partidas' });
+    expect(dialog).toHaveTextContent('Excluir todas as 2 partidas');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(listGames()).toHaveLength(2);
+  });
+
   it('says when a filter has no games', () => {
     save('Magnus', '1. e4 e5');
     save('Hikaru', '1. d4 d5');
