@@ -24,6 +24,7 @@ const EMPTY_REVIEW: ReviewSummary = {
   byPhase: [],
   weakness: null,
   weaknessDrills: 0,
+  gamesWithoutColor: 0,
 };
 const EMPTY_TACTICS: TacticsSummary = { rating: INITIAL_RATING, played: 0, solved: 0, streak: 0, bestStreak: 0, accuracy: null };
 

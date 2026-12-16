@@ -19,6 +19,8 @@ describe('openings messages', () => {
   it('spells out the plural of completed lines', () => {
     expect(pt.trainer.stats(0, 1, 0)).toContain('1 linha concluída');
     expect(pt.trainer.stats(0, 2, 0)).toContain('2 linhas concluídas');
+    expect(en.trainer.stats(0, 1, 0)).toContain('1 line completed');
+    expect(en.trainer.stats(0, 2, 0)).toContain('2 lines completed');
   });
 
   it('spells out the plural of mistakes', () => {

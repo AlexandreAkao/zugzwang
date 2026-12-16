@@ -24,7 +24,9 @@ export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasG
         ) : undefined
       }
     >
-      {reviewed ? (
+      {reviewed && review.seriousPerGame === null ? (
+        <WithoutColor count={review.gamesWithoutColor} />
+      ) : reviewed ? (
         <WeaknessBody review={review} />
       ) : (
         <EmptyState
@@ -45,6 +47,23 @@ export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasG
         />
       )}
     </Card>
+  );
+}
+
+/** Every reviewed game lacks the user's colour, so nothing could be counted. */
+function WithoutColor({ count }: { count: number }) {
+  const t = useMessages(INSIGHTS);
+  return (
+    <EmptyState
+      bare
+      title={t.none}
+      description={t.withoutColor(count)}
+      action={
+        <LinkButton to={paths.review()} size="sm">
+          {t.setInGames}
+        </LinkButton>
+      }
+    />
   );
 }
 

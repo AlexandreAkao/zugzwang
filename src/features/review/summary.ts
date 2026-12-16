@@ -13,6 +13,8 @@ export interface ReviewSummary {
   weakness: Weakness | null;
   /** Drill puzzles in the weakness's phase; 0 without a weakness. */
   weaknessDrills: number;
+  /** Reviewed games left out of the stats because the user's colour is unknown. */
+  gamesWithoutColor: number;
 }
 
 /**
@@ -33,5 +35,6 @@ export function getReviewSummary(games: StoredGame[] = listGames()): ReviewSumma
     byPhase: insights.byPhase,
     weakness: insights.weakness,
     weaknessDrills: insights.weakness ? matchingDrills(puzzles, { phase: insights.weakness.phase }).length : 0,
+    gamesWithoutColor: insights.gamesWithoutColor,
   };
 }

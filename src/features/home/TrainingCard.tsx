@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, ImportIcon, LinkButton, OpeningsIcon, PlayIcon, type LucideIcon } from '../../components/ui/index.ts';
 import { useMessages } from '../../i18n/index.ts';
@@ -26,7 +27,7 @@ function TodayTraining({ data }: { data: TodayData }) {
               to={queuePath(r.queue)}
               className="-mx-2 flex items-center justify-between gap-3 rounded-control px-2 py-2 transition-colors duration-150 hover:bg-surface-2"
             >
-              <span className="text-fg">{r.label}</span>
+              <span className={r.count === 0 ? 'text-fg-muted' : 'text-fg'}>{r.label}</span>
               {r.count === 0 ? (
                 <span className="text-fg-muted">{m.upToDate}</span>
               ) : (
@@ -45,6 +46,7 @@ function TodayTraining({ data }: { data: TodayData }) {
 
 function StartHere() {
   const m = useMessages(homeMessages).startHere;
+  const id = useId();
   const steps: { key: 'import' | 'play' | 'learn'; to: string; icon: LucideIcon }[] = [
     { key: 'import', to: paths.reviewImport(), icon: ImportIcon },
     { key: 'play', to: paths.play(), icon: PlayIcon },
@@ -52,15 +54,23 @@ function StartHere() {
   ];
   return (
     <Card title={m.title}>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-6 sm:grid-cols-3">
         {steps.map(({ key, to, icon: Icon }) => (
-          <div key={key}>
+          <Link
+            key={key}
+            to={to}
+            aria-labelledby={`${id}-${key}-title`}
+            aria-describedby={`${id}-${key}-text`}
+            className="-m-3 block rounded-control p-3 transition-colors duration-150 hover:bg-surface-2"
+          >
             <Icon size={20} aria-hidden="true" className="text-accent-text" />
-            <Link to={to} className="mt-2 block font-semibold text-fg hover:text-accent-text">
+            <span id={`${id}-${key}-title`} className="mt-2 block font-semibold text-accent-text">
               {m[key].title}
-            </Link>
-            <p className="mt-1 text-fg-muted">{m[key].text}</p>
-          </div>
+            </span>
+            <span id={`${id}-${key}-text`} className="mt-1 block text-fg-muted">
+              {m[key].text}
+            </span>
+          </Link>
         ))}
       </div>
     </Card>
