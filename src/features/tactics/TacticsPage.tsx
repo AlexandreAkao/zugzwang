@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Board, type BoardArrow, type BoardMove } from '../../components/Board.tsx';
 import { BoardWorkspace, type WorkspaceSection } from '../../components/BoardWorkspace.tsx';
 import { BOARD_ARROW, SQUARE_STYLES } from '../../components/boardTheme.ts';
 import {
+  AnalyzeIcon,
   Badge,
   Button,
+  EmptyState,
   FeedbackBox,
+  HintIcon,
+  LinkButton,
+  NextIcon,
   PageHeader,
   ProgressBar,
   SegmentedControl,
   Select,
+  SkipIcon,
+  SolutionIcon,
   Spinner,
   Stat,
+  TacticsIcon,
   type FeedbackBoxProps,
 } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
@@ -25,6 +33,7 @@ import { PUZZLES, lichessPuzzleUrl, type Puzzle } from './puzzles.ts';
 import { tacticsMessages } from './messages.ts';
 import { FILTER_THEMES, THEME_PARAM, themeLabel } from './themes.ts';
 import {
+  DEFAULT_FILTERS,
   DIFFICULTIES,
   applyUci,
   dueReviews,
@@ -281,26 +290,24 @@ export default function TacticsPage() {
       {run.phase === 'done' ? (
         <Button variant="primary" size="sm" onClick={() => nextPuzzle()} data-testid="next-puzzle">
           {m.next}
+          <NextIcon size={16} aria-hidden="true" />
         </Button>
       ) : (
         <>
-          <Button size="sm" onClick={showHint} disabled={run.phase !== 'playing' || run.hint}>
+          <Button size="sm" icon={HintIcon} onClick={showHint} disabled={run.phase !== 'playing' || run.hint}>
             {m.hint}
           </Button>
-          <Button size="sm" onClick={reveal} disabled={run.phase !== 'playing'}>
+          <Button size="sm" icon={SolutionIcon} onClick={reveal} disabled={run.phase !== 'playing'}>
             {m.showSolution}
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => nextPuzzle()}>
+          <Button size="sm" variant="ghost" icon={SkipIcon} onClick={() => nextPuzzle()}>
             {m.skip}
           </Button>
         </>
       )}
-      <Link
-        to={paths.analysis({ fen: run.fen })}
-        className="inline-flex h-8 items-center rounded-control px-3 text-sm font-medium text-accent-text transition-colors duration-150 hover:bg-surface-2"
-      >
+      <LinkButton to={paths.analysis({ fen: run.fen })} variant="link" size="sm" icon={AnalyzeIcon}>
         {m.analyze}
-      </Link>
+      </LinkButton>
     </>
   );
 
@@ -320,7 +327,20 @@ export default function TacticsPage() {
   } else if (run) {
     puzzle = <PuzzleDetails run={run} color={color} />;
   } else {
-    puzzle = <p className="text-sm text-fg-muted">{m.noPuzzles}</p>;
+    // The puzzle slot sits inside the workspace panel or a section card, so the empty state has no border of its own.
+    puzzle = (
+      <EmptyState
+        bare
+        icon={TacticsIcon}
+        title={m.noPuzzles}
+        description={m.noPuzzlesText}
+        action={
+          <Button size="sm" onClick={() => changeFilters(DEFAULT_FILTERS)}>
+            {m.clearFilters}
+          </Button>
+        }
+      />
+    );
   }
 
   const filtersPanel = (
@@ -499,7 +519,13 @@ function StatsCard({ stats }: { stats: TacticsStats }) {
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-3 gap-2">
         <Stat variant="inset" label={m.rating} value={<span data-testid="tactics-rating">{stats.rating}</span>} />
-        <Stat variant="inset" label={m.streak} value={`${stats.streak}${stats.streak >= 3 ? ' 🔥' : ''}`} hint={m.best(stats.bestStreak)} />
+        <Stat
+          variant="inset"
+          label={m.streak}
+          value={stats.streak}
+          tone={stats.streak >= 3 ? 'success' : 'neutral'}
+          hint={m.best(stats.bestStreak)}
+        />
         <Stat
           variant="inset"
           label={m.accuracy}

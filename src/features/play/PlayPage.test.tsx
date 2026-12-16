@@ -262,6 +262,12 @@ describe('PlayPage workspace', () => {
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
+  it.each([['pt-BR', 'Voltar lance'], ['en', 'Take back']] as const)('labels the takeback with an icon (%s)', (locale, name) => {
+    setLocale(locale);
+    renderPage();
+    expect(screen.getByRole('button', { name }).querySelector('svg')).not.toBeNull();
+  });
+
   it('says whose turn it is once', async () => {
     const m = playMessages['pt-BR'];
     /** The turn as seen on screen; the live line also reads it to screen readers. */

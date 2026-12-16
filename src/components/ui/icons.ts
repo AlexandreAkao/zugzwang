@@ -35,5 +35,6 @@ export {
   ThumbsUp as ExcellentIcon,
   BookOpen as BookIcon,
   SearchX as NotFoundIcon,
+  Undo2 as UndoIcon,
   type LucideIcon,
 } from 'lucide-react';
