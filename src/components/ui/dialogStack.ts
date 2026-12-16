@@ -32,4 +32,3 @@ export function subscribeDialogs(fn: () => void): () => void {
     listeners.delete(fn);
   };
 }
-

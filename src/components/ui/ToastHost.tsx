@@ -14,7 +14,7 @@ const TONES = {
 };
 
 const POSITION =
-  'pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 lg:bottom-6';
+  'pointer-events-none fixed inset-x-0 bottom-[calc(var(--zz-tab-bar)+0.5rem+env(safe-area-inset-bottom))] z-50 flex justify-center px-4 lg:bottom-6';
 
 const hasDialog = () => topDialog() !== null;
 

@@ -10,6 +10,7 @@ import {
   FeedbackBox,
   LinkButton,
   ProgressBar,
+  SectionTitle,
   Stat,
 } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
@@ -253,7 +254,7 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
       </Card>
 
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold">{t.worst}</h2>
+        <SectionTitle className="mb-3">{t.worst}</SectionTitle>
         {ins.worst.length === 0 ? (
           <p className="text-fg-muted">{t.noWorst}</p>
         ) : (

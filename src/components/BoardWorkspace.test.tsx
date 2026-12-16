@@ -109,7 +109,7 @@ describe('BoardWorkspace', () => {
     expect(boardColumn).toContainElement(below);
     expectInDocumentOrder([screen.getByText('controles'), below]);
     const panel = panelCard(screen.getByRole('tabpanel', { name: 'A' }));
-    expect(panel).toContainElement(screen.getByRole('tablist'));
+    expect(boardColumn).not.toContainElement(panel);
     expect(panel).not.toContainElement(below);
     expect(liveNodes(container)).toHaveLength(1);
     expect(liveNodes(container)[0]).toBe(live);

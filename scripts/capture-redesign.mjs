@@ -571,6 +571,7 @@ function measurePage(opts) {
       continue;
     }
     // The element's text, less a separator marked `data-clip-separator` inside it: that is measured on its own.
+    // Only elements matched by the selector list are measured on their own: a separator that is not a span/p/… goes unmeasured.
     let tr = null;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -1082,8 +1083,10 @@ function measureContrast({ board, sample } = {}) {
     const required = icon || large ? 3 : 4.5;
     const fg = [...color.slice(0, 3), color[3] * opacity];
     const value = ratio(over(fg, back), back);
-    const measure = { text, path: path(el), ratio: Math.floor(value * 100) / 100, required, fg: ink(fg), bg: hex(back) };
-    if (value < required) result.failures.push(measure);
+    // A ratio that is not a number compares false to anything: it fails, and is reported as text (JSON has no NaN).
+    const measured = Number.isFinite(value);
+    const measure = { text, path: path(el), ratio: measured ? Math.floor(value * 100) / 100 : String(value), required, fg: ink(fg), bg: hex(back) };
+    if (!measured || value < required) result.failures.push(measure);
     if (sample && el.matches(sample)) result.samples.push(measure);
   }
   return result;

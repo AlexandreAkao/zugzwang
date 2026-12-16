@@ -125,7 +125,7 @@ export default function ImportView() {
       </div>
 
       {report && (
-        <section ref={reportRef} tabIndex={-1} aria-label={t.resultTitle(report.source)} className="mt-6 scroll-mt-16">
+        <section ref={reportRef} tabIndex={-1} aria-label={t.resultTitle(report.source)} className="mt-6 lg:scroll-mt-16">
           <ImportReport report={report} />
         </section>
       )}

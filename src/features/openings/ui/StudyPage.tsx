@@ -42,7 +42,6 @@ interface Wrong {
   to: string;
 }
 
-
 /** Adds a period unless the text already ends a sentence, so the live region reads two sentences. */
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 
