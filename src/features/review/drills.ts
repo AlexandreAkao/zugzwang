@@ -10,7 +10,9 @@ import type { Score } from '../../engine/types';
 /**
  * "Treinar meus erros": every Erro, Perdeu (miss) or Blunder (or missed/allowed
  * mate) the user made becomes a "find the best move" puzzle, scheduled with a
- * Leitner system.
+ * Leitner system. A move the objective curve judged a Mistake or Blunder that
+ * gives up at least a pawn of material (`isDrillMove`) is a drill too, even when
+ * the player's rating curve rated it lower.
  */
 
 export interface Puzzle {

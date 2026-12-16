@@ -24,8 +24,9 @@
  * Not part of the build or the tests. Node ≥ 22.18 is needed to import the
  * TypeScript files directly.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { createNodeEngine } from './lib/node-stockfish.mjs';
@@ -67,11 +68,14 @@ async function main() {
   const pgn = readFileSync(resolve(args.pgn), 'utf8');
   const settings = { depth: args.depth, movetimeMs: null, multiPv: args.multipv };
 
+  const cacheDir = mkdtempSync(join(tmpdir(), 'review-pgn-vite-'));
   const server = await createServer({
     root: ROOT,
     configFile: false,
     logLevel: 'error',
     appType: 'custom',
+    cacheDir,
+    optimizeDeps: { noDiscovery: true, include: [] },
     server: { middlewareMode: true, hmr: false, ws: false },
   });
   try {
@@ -79,7 +83,7 @@ async function main() {
     const A = await load('/src/features/review/analyze.ts');
     const { parseGame } = await load('/src/features/review/pgn.ts');
     const { loadBook } = await load('/src/features/review/book.ts');
-    const { gameCurve, K0 } = await load('/src/features/review/ratingCurve.ts');
+    const { gameCurve, ratingSite, K0 } = await load('/src/features/review/ratingCurve.ts');
     const book = await loadBook();
     const game = parseGame(pgn);
 
@@ -109,7 +113,7 @@ async function main() {
             black: args.k * K0,
             average: args.k * K0,
             rated: true,
-            site: game.headers.Site ? (/lichess/i.test(game.headers.Site) ? 'lichess' : 'chesscom') : null,
+            site: ratingSite(game.headers.Site),
             ratings: { white: Number(game.headers.WhiteElo) || 0, black: Number(game.headers.BlackElo) || 0 },
           };
     const opts = curve ? { book, curve } : { book };
@@ -144,6 +148,7 @@ async function main() {
     console.log('lances marcados: ' + flagged.map((m) => `${label(m)}=${m.classification}`).join(' '));
   } finally {
     await server.close();
+    rmSync(cacheDir, { recursive: true, force: true });
   }
 }
 

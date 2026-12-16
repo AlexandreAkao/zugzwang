@@ -429,6 +429,24 @@ describe('tactical brilliant (sacrifice regained by a tactic)', () => {
   });
 });
 
+describe('tactical brilliant: a retake is not the forcing follow-up', () => {
+  it('Nxe5 Bxe5 Qxe5+ (a retake that gives check) is not Brilliant', () => {
+    const fen = 'rn1qk2r/ppp2ppp/3b4/4p3/8/5N2/PPPPQPPP/R1B2RK1 w kq - 0 1';
+    const replyPv = ['d6e5', 'e2e5'];
+    const c = ctx({
+      fenBefore: fen,
+      uci: 'f3e5',
+      mover: 'white',
+      before: cp(0),
+      after: cp(0),
+      lines: [{ score: cp(0), pv: ['f3e5', ...replyPv] }],
+      replyPv,
+    });
+    expect(c.judgement.classification).toBe('best');
+    expect(classifyMove(c)).not.toBe('brilliant');
+  });
+});
+
 describe('forced and book', () => {
   it('labels the only legal move as forced', () => {
     const fen = '4R2k/6pp/8/8/8/8/K7/5r2 b - - 0 1';

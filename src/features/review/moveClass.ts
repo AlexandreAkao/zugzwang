@@ -297,11 +297,15 @@ function regainedByTactic(fenBefore: string, fenAfter: string, uci: string, move
   if (materialBalance(line.fen(), mover) > materialBalance(fenBefore, mover) - CLASS_THRESHOLDS.sacrificeMin) return false;
   const next = playUci(line, replyPv[1]);
   if (!next) return false;
-  if (!line.inCheck() && !(next.captured && next.to !== take.to)) return false;
+  if (next.to === take.to) return false; // a retake, with or without check (§7.6.3)
+  if (!line.inCheck() && !next.captured) return false;
   // The taken piece is the one that just moved (it came from `uci`'s origin), or one that stood there already.
   const origin = (take.to === uci.slice(2, 4) ? uci.slice(0, 2) : take.to) as Square;
   const passed = safeChess(passTurn(fenBefore));
-  return !!passed && staticExchange(passed, origin) === 0;
+  if (!passed) return false;
+  // Fail closed when the origin holds no piece of the mover (castled rook taken, en passant).
+  if (passed.get(origin)?.color !== mover[0]) return false;
+  return staticExchange(passed, origin) === 0;
 }
 
 /**
