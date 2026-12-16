@@ -6,6 +6,7 @@ import { BOARD_ARROW } from '../../../components/boardTheme.ts';
 import { setLocale, type Locale } from '../../../i18n/index.ts';
 import { paths } from '../../../lib/paths.ts';
 import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import { getOpening } from '../data/index.ts';
 import { getLines, lineId, startFenOf } from '../model/lines.ts';
@@ -47,6 +48,13 @@ const boxOf = (el: HTMLElement) => el.closest<HTMLElement>('.rounded-control')!;
 const arrowColors = () => (board.props?.arrows ?? []).map((a) => a.color);
 
 describe('openings study', () => {
+  it('keeps heading levels in order on desktop', () => {
+    setMediaQuery(DESKTOP_QUERY, true);
+    setLocale('en');
+    renderStudy();
+    expectHeadingOrder();
+  });
+
   it('reads the move and whose turn after each step', () => {
     setLocale('en');
     renderStudy();

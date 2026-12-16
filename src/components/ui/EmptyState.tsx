@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
 
@@ -12,6 +12,8 @@ export interface EmptyStateProps {
   secondaryAction?: ReactNode;
   /** Inside a card: no border of its own and less vertical padding. */
   bare?: boolean;
+  /** Moves focus to the title on the first render, for a screen that replaces the control just used. */
+  focusOnMount?: boolean;
   className?: string;
 }
 
@@ -23,8 +25,15 @@ export function EmptyState({
   action,
   secondaryAction,
   bare = false,
+  focusOnMount = false,
   className,
 }: EmptyStateProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  // Only the first render: a later change of the prop must not pull focus back.
+  const focusFirst = useRef(focusOnMount);
+  useEffect(() => {
+    if (focusFirst.current) titleRef.current?.focus();
+  }, []);
   return (
     <div
       className={cn(
@@ -38,7 +47,11 @@ export function EmptyState({
           <Icon size={24} aria-hidden="true" />
         </span>
       )}
-      <Title className={Title === 'h1' ? 'text-2xl font-semibold tracking-tight' : 'text-[15px] font-semibold'}>
+      <Title
+        ref={titleRef}
+        tabIndex={focusOnMount ? -1 : undefined}
+        className={Title === 'h1' ? 'text-2xl font-semibold tracking-tight' : 'text-[15px] font-semibold'}
+      >
         {title}
       </Title>
       {isShown(description) && <div className="max-w-md text-fg-muted">{description}</div>}

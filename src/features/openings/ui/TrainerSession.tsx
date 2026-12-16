@@ -154,9 +154,12 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
 
   if (finished || !opening) {
     return (
+      // The button that ended the session is gone, so focus moves to the title, which is read out.
       <EmptyState
         icon={CheckIcon}
         title={m.sessionDone}
+        titleAs="h2"
+        focusOnMount
         description={
           <>
             <p>{finishedMessage ?? m.noMoreLines}</p>
@@ -270,21 +273,22 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
   );
   const announcement = spokenText ? `${sentence(spokenTitle)} ${sentence(spokenText)}` : spokenTitle;
 
+  // Four actions of equal width in a 2×2 grid, so the row never breaks at random.
   const actions = run.result ? (
-    <>
-      <Button size="sm" variant="primary" onClick={goNext}>
+    <div className="grid w-full grid-cols-2 gap-2">
+      <Button size="sm" variant="primary" onClick={goNext} className="w-full">
         {m.nextLine}
       </Button>
-      <Button size="sm" onClick={() => start(line)}>
+      <Button size="sm" onClick={() => start(line)} className="w-full">
         {m.repeat}
       </Button>
-      <LinkButton to={paths.openingStudy(opening.id, line.id)} variant="ghost" size="sm" icon={BookIcon}>
+      <LinkButton to={paths.openingStudy(opening.id, line.id)} variant="ghost" size="sm" icon={BookIcon} className="w-full">
         {m.studyLine}
       </LinkButton>
-      <Button size="sm" variant="ghost" onClick={onExit}>
+      <Button size="sm" variant="ghost" onClick={onExit} className="w-full">
         {exitLabel}
       </Button>
-    </>
+    </div>
   ) : (
     <>
       <Button size="sm" icon={HintIcon} onClick={() => help(revealHint)} disabled={!userTurn || state.hintShown || state.solutionShown}>

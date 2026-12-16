@@ -775,7 +775,7 @@ const SCENES = {
   queueEmpty: {
     path: () => '/openings/review',
     omit: ['zugzwang:openings:progress'],
-    ready: (t) => waitFor('empty review queue', (s) => [...document.querySelectorAll('main h3')].some((h) => h.textContent.trim() === s), t.nothingDue),
+    ready: (t) => waitFor('empty review queue', (s) => [...document.querySelectorAll('main :is(h1, h2, h3)')].some((h) => h.textContent.trim() === s), t.nothingDue),
   },
   tactics: {
     path: () => '/tactics',
@@ -940,6 +940,45 @@ function checkTodayPhone(entry, phone) {
   check(entry, 'players of the first recent game at least 150px wide', '>= 150', phone.playersWidth, phone.playersWidth !== null && phone.playersWidth >= 150);
 }
 
+/**
+ * The page's headings in document order, `sr-only` ones and those in hidden tab panels included, as
+ * `src/test/headings.ts` collects them; and the boxes of the PageHeader and of each of its actions.
+ */
+function measureOutline() {
+  const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => ({
+    level: Number(h.tagName[1]),
+    text: h.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
+  }));
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: +r.left.toFixed(1), top: +r.top.toFixed(1), right: +r.right.toFixed(1), bottom: +r.bottom.toFixed(1) };
+  };
+  // PageHeader: the h1 sits in the title block, and the block's only sibling holds the actions.
+  const h1 = document.querySelector('main h1');
+  const header = h1?.parentElement?.parentElement;
+  let actions = null;
+  if (header && header.children.length === 2 && header.firstElementChild === h1.parentElement) {
+    actions = {
+      header: box(header),
+      items: [...header.lastElementChild.querySelectorAll('a, button')]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ label: (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 50), ...box(el) })),
+    };
+  }
+  return { headings, actions };
+}
+
+/** The `expectHeadingOrder` rule and the PageHeader's actions inside its box, on every capture. */
+function checkOutline(entry, { headings, actions }) {
+  const sequence = headings.map((h) => `h${h.level} ${h.text}`);
+  const inOrder = headings.length > 0 && headings[0].level === 1 && headings.every((h, i) => i === 0 || h.level <= headings[i - 1].level + 1);
+  check(entry, 'headings in order', 'starts at h1, never skips a level', sequence, inOrder);
+  const outside = (actions?.items ?? []).filter(
+    (a) => a.left < actions.header.left - 0.5 || a.right > actions.header.right + 0.5 || a.top < actions.header.top - 0.5 || a.bottom > actions.header.bottom + 0.5,
+  );
+  check(entry, 'header actions inside header', [], outside, outside.length === 0);
+}
+
 /** Whether any element's own text contains `text`. */
 function hasText(text) {
   return [...document.querySelectorAll('body *')].some((el) =>
@@ -995,6 +1034,7 @@ async function captureMatrix() {
           entry.data.file = join(outDir, file);
           const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
           checkLayout(entry, m, scene, size);
+          checkOutline(entry, await call(measureOutline));
           await checkPage(entry, scene, size);
           await checkTheme(entry, theme);
         } catch (error) {

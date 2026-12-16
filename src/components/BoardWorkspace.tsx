@@ -135,8 +135,10 @@ export function BoardWorkspace<K extends string>({
               {sections[0].content}
             </div>
           ) : (
-            sections.map(({ key, content }) => (
+            sections.map(({ key, label, content }) => (
               <TabPanel key={key} id={id} tabKey={key} activeKey={active} keepMounted className={PANEL_BODY}>
+                {/* The tabs are no heading, so the panel names itself for the outline under the page's h1. */}
+                <h2 className="sr-only">{label}</h2>
                 {content}
               </TabPanel>
             ))

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../i18n/index.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
 import { getOpening } from '../data/index.ts';
 import { getLines } from '../model/lines.ts';
 import { recordLineResult } from '../progressStore.ts';
@@ -113,6 +114,26 @@ describe('daily review queue', () => {
     expect(screen.getByText('2 linhas na fila')).toBeInTheDocument();
     expect(screen.getByTestId('board')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Todas as aberturas' })).toHaveAttribute('href', '/openings');
+  });
+});
+
+describe('headings', () => {
+  it('keeps heading levels in order on the empty review queue', () => {
+    setLocale('pt-BR');
+    renderAt('/openings/review');
+    expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma linha pendente para hoje.' })).toBeInTheDocument();
+    expectHeadingOrder();
+  });
+
+  it('keeps heading levels in order once the review session is over', () => {
+    setLocale('pt-BR');
+    const [line] = getLines(getOpening('caro-kann')!);
+    recordLineResult(line.id, 1, new Date(2026, 0, 5));
+    renderAt('/openings/review');
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar 1 linha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pular linha' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Sessão concluída' })).toHaveFocus();
+    expectHeadingOrder();
   });
 });
 

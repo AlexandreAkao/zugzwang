@@ -160,6 +160,19 @@ describe('BoardWorkspace', () => {
     expect(body).toHaveTextContent('conteúdo A');
   });
 
+  it('each desktop tab panel starts with a screen-reader h2 named like its tab', () => {
+    setMediaQuery(DESKTOP_QUERY, true);
+    render(<Harness />);
+
+    for (const name of ['A', 'B']) {
+      const panel = document.getElementById(screen.getByRole('tab', { name }).getAttribute('aria-controls')!)!;
+      const first = panel.firstElementChild!;
+      expect(first.tagName).toBe('H2');
+      expect(first).toHaveTextContent(name);
+      expect(first).toHaveClass('sr-only');
+    }
+  });
+
   it('renders the board, controls and actions once on desktop, with the actions on every tab', () => {
     setMediaQuery(DESKTOP_QUERY, true);
     render(<Harness />);

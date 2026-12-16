@@ -76,8 +76,10 @@ function RouteError() {
   }
 
   return (
+    // It takes the whole page's place, so its title is the page's h1.
     <EmptyState
       title={m.title}
+      titleAs="h1"
       description={
         <>
           <p>{m.description}</p>

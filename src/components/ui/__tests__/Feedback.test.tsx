@@ -113,6 +113,19 @@ describe('Feedback', () => {
     expect(h1).toHaveClass('text-2xl', 'font-semibold', 'tracking-tight');
   });
 
+  it('EmptyState focusOnMount focuses its title', () => {
+    render(<EmptyState title="Sessão concluída" titleAs="h2" focusOnMount />);
+    const title = screen.getByRole('heading', { level: 2, name: 'Sessão concluída' });
+    expect(title).toHaveFocus();
+    expect(title).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('EmptyState leaves focus alone by default', () => {
+    render(<EmptyState title="Vazio" />);
+    expect(screen.getByRole('heading', { name: 'Vazio' })).not.toHaveAttribute('tabindex');
+    expect(document.body).toHaveFocus();
+  });
+
   it('keeps a zero description and action', () => {
     const { container } = render(<EmptyState title="Vazio" description={0} action={0} />);
     expect(container.querySelector('.text-fg-muted')).toHaveTextContent(/^0$/);

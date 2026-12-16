@@ -115,6 +115,7 @@ export default function GamesView() {
           <EmptyState
             icon={GamesIcon}
             title={t.empty}
+            titleAs="h2"
             description={t.emptyHint}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">
@@ -137,7 +138,7 @@ export default function GamesView() {
               className="self-start"
             />
             {shown.length === 0 ? (
-              <EmptyState title={t.noneInFilter} />
+              <EmptyState title={t.noneInFilter} titleAs="h2" />
             ) : desktop ? (
               <GamesTable items={items} />
             ) : (

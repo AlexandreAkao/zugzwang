@@ -92,6 +92,7 @@ export default function InsightsView() {
           <EmptyState
             icon={AnalysisIcon}
             title={t.none}
+            titleAs="h2"
             description={t.noneHelp}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">

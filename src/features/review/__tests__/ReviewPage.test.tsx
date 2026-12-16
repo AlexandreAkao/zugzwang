@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../i18n/index.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
 import ReviewPage from '../ReviewPage.tsx';
 import { seedMistakes } from './testUtils.ts';
 
@@ -82,4 +83,14 @@ it('follows the language without remounting the header', () => {
 it('game review has no tabs', () => {
   visit('/review/game/unknown');
   expect(screen.queryByRole('navigation', { name: 'Partidas' })).toBeNull();
+});
+
+it.each([
+  ['/review', 'Nenhuma partida ainda.'],
+  ['/review/mistakes', 'Ainda não há partidas revisadas com a sua cor definida.'],
+  ['/review/train', 'Ainda não há exercícios.'],
+])('keeps heading levels in order on the empty %s', (path, empty) => {
+  visit(path);
+  expect(screen.getByRole('heading', { level: 2, name: empty })).toBeInTheDocument();
+  expectHeadingOrder();
 });

@@ -8,6 +8,7 @@ import { displaySan } from '../../lib/chess.ts';
 import { STORAGE_PREFIX } from '../../lib/storage.ts';
 import { REDUCED_MOTION_QUERY } from '../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../test/matchMedia.ts';
+import { expectHeadingOrder } from '../../test/headings.ts';
 import { tacticsMessages } from './messages.ts';
 import { PUZZLES, type Puzzle } from './puzzles.ts';
 import TacticsPage from './TacticsPage.tsx';
@@ -454,5 +455,28 @@ describe('mistake reviews', () => {
     expect(screen.getByTestId('puzzle-feedback')).not.toHaveTextContent(m.feedback.yourRating);
     fireEvent.click(screen.getByRole('tab', { name: m.performance }));
     expect(screen.getByRole('tabpanel', { name: m.performance })).toHaveTextContent(m.stats.due(1));
+  });
+});
+
+describe('headings', () => {
+  it('keeps heading levels in order on desktop with a puzzle', () => {
+    setMediaQuery(DESKTOP, true);
+    trainer.saveStats({ ...trainer.emptyStats(), rating: 1620 });
+    renderAt('/tactics');
+    expect(screen.getByTestId('board')).toBeInTheDocument();
+    expectHeadingOrder();
+  });
+
+  it.each([
+    ['desktop', true],
+    ['phone', false],
+  ])('keeps heading levels in order without puzzles for the filters, on %s', (_, desktop) => {
+    setMediaQuery(DESKTOP, desktop);
+    localStorage.setItem(FILTERS_KEY, JSON.stringify({ theme: 'pin', difficulty: 'hard' }));
+    trainer.saveStats(trainer.emptyStats());
+    vi.spyOn(trainer, 'pickPuzzle').mockReturnValue(null);
+    renderAt('/tactics');
+    expect(screen.getByRole('heading', { level: 3, name: 'Nenhum problema com esses filtros' })).toBeInTheDocument();
+    expectHeadingOrder();
   });
 });
