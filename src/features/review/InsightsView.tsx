@@ -258,13 +258,16 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
         {ins.worst.length === 0 ? (
           <p className="text-fg-muted">{t.noWorst}</p>
         ) : (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {ins.worst.map((w) => (
-              <li key={`${w.gameId}:${w.ply}`}>
-                <WorstCard w={w} />
-              </li>
-            ))}
-          </ul>
+          <>
+            <p className="mb-3 text-xs text-fg-muted">{t.worstNote}</p>
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {ins.worst.map((w) => (
+                <li key={`${w.gameId}:${w.ply}`}>
+                  <WorstCard w={w} />
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     </div>
@@ -377,6 +380,11 @@ function WorstCard({ w }: { w: WorstPosition }) {
   const arrows = [{ from: w.uci.slice(0, 2), to: w.uci.slice(2, 4), color: CLASS_COLOR[w.classification] }];
   if (w.bestMove && w.bestMove !== w.uci) arrows.push({ from: w.bestMove.slice(0, 2), to: w.bestMove.slice(2, 4), color: BOARD_ARROW.success });
   const label = moveLabel(w, fig(w.san));
+  // The class is on the player's curve and the list is sorted on the objective one: a rated game
+  // shows both losses, each named; a game without ratings has one scale and one number.
+  const objective = percent(displayLoss(w.winLoss, 0), 0, locale);
+  const rated = w.ratedWinLoss === undefined ? objective : percent(displayLoss(w.ratedWinLoss, 0), 0, locale);
+  const lossText = rated === objective ? `−${objective}` : `${t.lossAtLevel(rated)} · ${t.lossObjective(objective)}`;
   return (
     <Card as="div" padding="sm" className="flex h-full flex-col gap-2">
       <div className="mx-auto w-full max-w-[240px]">
@@ -395,7 +403,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
         {t.best}
         <span className="font-semibold text-success-text">{w.bestSan ? fig(w.bestSan) : '—'}</span>
         <span className="ml-2 text-xs tabular-nums text-fg-muted">
-          {formatScore(w.evalBefore)} → {formatScore(w.evalAfter)} · −{percent(displayLoss(w.ratedWinLoss ?? w.winLoss, 0), 0, locale)}
+          {formatScore(w.evalBefore)} → {formatScore(w.evalAfter)} · {lossText}
         </span>
       </p>
       {firstReason && <p className="text-xs text-fg-muted">{fig(renderReason(firstReason, locale))}</p>}

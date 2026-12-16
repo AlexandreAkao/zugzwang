@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_ARROW } from '../../../components/boardTheme.ts';
-import { msg } from '../../../i18n/index.ts';
+import { msg, setLocale } from '../../../i18n/index.ts';
 import { paths } from '../../../lib/paths.ts';
 import { saveGame } from '../../../lib/games.ts';
 import { saveJSON } from '../../../lib/storage.ts';
@@ -95,7 +95,7 @@ describe('InsightsView', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
   });
 
-  it('shows the rated win loss next to the class in the worst positions, and the objective one without it', () => {
+  it('shows the rated loss next to the class and the objective one the list is sorted by', () => {
     const game = seedMistakes(2);
     const seeded = loadIndex();
     const [first, second] = seeded[game.id].mistakes;
@@ -110,9 +110,27 @@ describe('InsightsView', () => {
     });
     renderView();
     const text = document.body.textContent ?? '';
-    expect(text).toContain('−13%');
-    expect(text).not.toContain('−22%');
+    expect(text).toContain('Ordenadas pela perda objetiva');
+    // A rated game: its loss at the player's level next to the class, and the objective loss in grey.
+    expect(text).toContain('−13% no seu nível');
+    expect(text).toContain('−21% objetiva');
+    // A game without ratings has one scale: a single number, no labels.
     expect(text).toContain('−17%');
+    expect(text.match(/objetiva/g)).toHaveLength(2); // the note and the rated card
+    expect(text.match(/no seu nível/g)).toHaveLength(1);
+  });
+
+  it('labels both losses in English too', () => {
+    setLocale('en');
+    const game = seedMistakes(1);
+    const seeded = loadIndex();
+    const [first] = seeded[game.id].mistakes;
+    saveJSON(KEYS.index, { [game.id]: { ...seeded[game.id], mistakes: [{ ...first, winLoss: 21.7, ratedWinLoss: 13.0 }] } });
+    renderView();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Sorted by the objective drop');
+    expect(text).toContain('−13% at your level');
+    expect(text).toContain('−21% objective');
   });
 
   it('never rounds the loss in the worst positions up across the band of its class', () => {
