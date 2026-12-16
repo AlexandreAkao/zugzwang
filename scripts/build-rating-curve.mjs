@@ -125,11 +125,22 @@ async function download(month, bytes) {
   log(`baixando ${bytes} bytes de ${url}`);
   const partial = `${file}.part`;
   try {
-    await execFileAsync('curl', ['-sfr', `0-${bytes - 1}`, '-o', partial, url]);
+    // --max-filesize is a hard cap: a server that ignores the Range header and starts sending the whole
+    // dump (tens of GB) is cut off (curl exit 63, or 56 over HTTP/2) when it announces a size above it; the size check below
+    // covers a server that does not announce one.
+    await execFileAsync('curl', ['-sfr', `0-${bytes - 1}`, '--max-filesize', String(bytes), '-o', partial, url]);
   } catch (error) {
     // -f turns a 404 into exit 22 (some servers answer a range on a missing file with 56).
     await rm(partial, { force: true });
-    throw new Error(`não foi possível baixar o mês ${month} (curl saiu com ${error.code}; o mês pode não existir no lichess): passe --months`, { cause: error });
+    if (error.code === 63) {
+      throw new Error(`o servidor ignorou o intervalo pedido e o arquivo de ${month} passa de ${bytes} bytes: baixa interrompida`, { cause: error });
+    }
+    throw new Error(`não foi possível baixar o mês ${month} (curl saiu com ${error.code}; o mês pode não existir no lichess, ou o servidor ignorou o intervalo e passou do limite de ${bytes} bytes: curl pode relatar isso como 56 em HTTP/2): passe --months`, { cause: error });
+  }
+  const got = statSync(partial).size;
+  if (got > bytes) {
+    await rm(partial, { force: true });
+    throw new Error(`o servidor devolveu ${got} bytes de ${month}, mais que os ${bytes} pedidos (intervalo ignorado)`);
   }
   await rename(partial, file);
   return file;
@@ -138,11 +149,24 @@ async function download(month, bytes) {
 /** Plain-text lines of a `.pgn` or `.pgn.zst`; a truncated zstd tail is not an error. */
 function openLines(file) {
   if (file.endsWith('.zst')) {
-    const child = spawn('zstd', ['-dc', file], { stdio: ['ignore', 'pipe', 'ignore'] });
-    child.on('error', (error) => {
-      throw new Error(`não foi possível rodar zstd: ${error.message}`);
+    const child = spawn('zstd', ['-dc', file], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => {
+      if (stderr.length < 2000) stderr += chunk;
     });
-    return createInterface({ input: child.stdout, crlfDelay: Infinity });
+    // A spawn error (no zstd on the PATH) or a failing exit must reach `readGames` and so `main().catch`.
+    const done = new Promise((resolveDone, rejectDone) => {
+      child.on('error', (error) => rejectDone(new Error(`não foi possível rodar zstd (está no PATH?): ${error.message}`)));
+      child.on('close', (code, signal) => {
+        // A truncated download ends in "Read error (39): premature end" (exit 1): expected, the tail game is dropped.
+        if (code === 0 || /premature end|unexpected end of file/i.test(stderr)) resolveDone();
+        else rejectDone(new Error(`zstd falhou em ${file} (${code === null ? `sinal ${signal}` : `saída ${code}`}): ${stderr.trim() || 'sem mensagem'}`));
+      });
+    });
+    done.catch(() => {}); // observed by the caller through `lines.done`; avoids an unhandled rejection meanwhile
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+    lines.done = done;
+    return lines;
   }
   return createInterface({ input: createReadStream(file), crlfDelay: Infinity });
 }
@@ -151,7 +175,8 @@ function openLines(file) {
 async function readGames(file, onGame) {
   let headers = {};
   let movetext = '';
-  for await (const line of openLines(file)) {
+  const lines = openLines(file);
+  for await (const line of lines) {
     if (line.startsWith('[')) {
       if (movetext) {
         onGame(headers, movetext);
@@ -164,6 +189,7 @@ async function readGames(file, onGame) {
       movetext += `${line} `;
     }
   }
+  await lines.done; // rejects when zstd could not run or failed for a reason other than a truncated tail
   // A truncated download ends mid-game: only a movetext that ends with a result counts.
   if (movetext && /(1-0|0-1|1\/2-1\/2|\*)\s*$/.test(movetext)) onGame(headers, movetext);
 }
@@ -459,10 +485,13 @@ async function main() {
     }
   }
 
+  // The log goes to disk first: a failure writing the table must not lose the calibration report.
+  const logFile = join(CACHE, 'calibration-log.txt');
+  log(`\nlog em ${logFile}`);
+  await writeFile(logFile, `${logLines.join('\n')}\n`);
   await mkdir(dirname(args.out), { recursive: true });
   await writeFile(args.out, renderOutput({ data, months, bytesRead, counts }));
-  log(`\nescrito ${args.out}`);
-  await writeFile(join(CACHE, 'calibration-log.txt'), `${logLines.join('\n')}\n`);
+  console.log(`escrito ${args.out}`);
 }
 
 main().catch((error) => {
