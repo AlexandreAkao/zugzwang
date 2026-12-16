@@ -14,7 +14,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, location, MutationObserver, Node, CSSTransition, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, NodeFilter, CSSTransition, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,12 +31,12 @@ const SIZES = [
 ];
 const MOBILE = [390, 844];
 const DESKTOP = [1440, 900];
-const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train']);
+const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'queueSession']);
 /**
  * Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section).
  * Play's setup does so only from 1024px: on a phone Start follows the level, inside the section.
  */
-const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills', 'train']);
+const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills', 'train', 'queueSession']);
 const ACTIONS_FROM = { setup: 1024 };
 /** The opening the openings scenes use, and its Advance variation (3.e5) for the trainer. */
 const OPENING = 'caro-kann';
@@ -108,6 +108,8 @@ const TEXT = {
     statLabels: ['Precisão média', 'Rating tático', 'Erros graves por partida'],
     recentGames: 'Últimas partidas',
     nothingDue: 'Nenhuma linha pendente para hoje.',
+    notFound: 'Página não encontrada',
+    openingNotFound: 'Abertura não encontrada',
   },
   en: {
     skip: 'Skip to content',
@@ -165,6 +167,8 @@ const TEXT = {
     statLabels: ['Average accuracy', 'Tactics rating', 'Serious errors per game'],
     recentGames: 'Recent games',
     nothingDue: 'No lines due today.',
+    notFound: 'Page not found',
+    openingNotFound: 'Opening not found',
   },
 };
 
@@ -566,10 +570,22 @@ function measurePage(opts) {
       cut.push({ text: label(el), why: 'ellipsis', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
       continue;
     }
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tr = range.getBoundingClientRect();
-    if (tr.width === 0) continue;
+    // The element's text, less what sits in an `aria-hidden` decoration inside it: that is measured on its own.
+    let tr = null;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const decoration = n.parentElement.closest('[aria-hidden="true"]');
+      if (decoration && decoration !== el && el.contains(decoration)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.width === 0) continue;
+      tr = tr
+        ? { left: Math.min(tr.left, r.left), top: Math.min(tr.top, r.top), right: Math.max(tr.right, r.right), bottom: Math.max(tr.bottom, r.bottom) }
+        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    if (!tr) continue;
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
       const acs = getComputedStyle(a);
       if (acs.overflowX === 'visible' && acs.overflowY === 'visible') continue;
@@ -577,7 +593,12 @@ function measurePage(opts) {
       if (scroller) break;
       const ar = a.getBoundingClientRect();
       if (tr.left < ar.left - 1 || tr.right > ar.right + 1 || tr.top < ar.top - 1 || tr.bottom > ar.bottom + 1) {
-        cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
+        // An `aria-hidden` glyph clipped out of view entirely is hidden on purpose (the games list's
+        // separator at the start of a line); a partly visible one is cut like any text.
+        const gone = tr.right <= ar.left + 1 || tr.left >= ar.right - 1 || tr.bottom <= ar.top + 1 || tr.top >= ar.bottom - 1;
+        if (!(gone && el.closest('[aria-hidden="true"]'))) {
+          cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
+        }
       }
       break;
     }
@@ -734,6 +755,8 @@ function selectVariation(key) {
 
 /** A card's title: `Card` renders it as the section's `h2`. */
 const mainHeading = (text) => [...document.querySelectorAll('main h2')].some((h) => h.textContent.trim() === text);
+/** The page's `h1` reads `text`. */
+const pageTitle = (text) => document.querySelector('main h1')?.textContent.trim() === text;
 
 /**
  * Each scene opens `path()` over the seed minus `omit` (storage keys) and is ready when `ready` resolves.
@@ -782,6 +805,14 @@ const SCENES = {
   queue: {
     path: () => '/openings/review',
     ready: (t) => waitFor('review two lines', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.reviewLines(2)),
+  },
+  queueSession: {
+    path: () => '/openings/review',
+    ready: async (t) => {
+      await SCENES.queue.ready(t);
+      await clickAt('Review 2 lines', byText, ['button', t.reviewLines(2), 'main']);
+      await waitFor('interactive queue session board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board);
+    },
   },
   queueEmpty: {
     path: () => '/openings/review',
@@ -834,11 +865,11 @@ const SCENES = {
   },
   notFound: {
     path: () => '/nada-aqui',
-    ready: () => waitFor('not-found heading', () => document.querySelector('main h1')),
+    ready: (t) => waitFor('not-found heading', pageTitle, t.notFound),
   },
   openingNotFound: {
     path: () => '/openings/nao-existe',
-    ready: () => waitFor('opening not-found heading', () => document.querySelector('main h1')),
+    ready: (t) => waitFor('opening not-found heading', pageTitle, t.openingNotFound),
   },
 };
 /** Scenes whose PageHeader shows actions; `header actions inside header` fails there if it finds none. */
@@ -1057,7 +1088,7 @@ function measureContrast({ board, sample } = {}) {
 }
 
 /** Matrix scenes that show a board (the insights page shows its drill's): only there may the board rule leave texts or icons out. */
-const BOARD_SCENES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'insights']);
+const BOARD_SCENES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'queueSession', 'insights']);
 
 /**
  * The `contrast` check of one capture, and the checks that it did not pass by measuring nothing:
@@ -1236,27 +1267,28 @@ function hasText(text) {
   );
 }
 
-/** The checks of Today, the first visit and the not-found pages. */
-async function checkPage(entry, scene, [width, height]) {
+/** The checks of Today, the first visit and the not-found pages, with the copy of `locale`. */
+async function checkPage(entry, scene, [width, height], locale) {
+  const t = TEXT[locale];
   if (SINGLE_H1.has(scene)) {
     const h1s = await call(() => document.querySelectorAll('h1').length);
     check(entry, 'a single h1', 1, h1s, h1s === 1);
   }
   if (scene === 'welcome') {
-    const training = await call(hasText, TEXT['pt-BR'].todayTraining);
-    check(entry, `no ${TEXT['pt-BR'].todayTraining} on a first visit`, false, training, !training);
+    const training = await call(hasText, t.todayTraining);
+    check(entry, `no ${t.todayTraining} on a first visit`, false, training, !training);
   }
   if (scene !== 'today') return;
-  if (width === MOBILE[0]) checkTodayPhone(entry, await call(measureTodayPhone, TEXT['pt-BR']));
-  const today = await call(measureToday, TEXT['pt-BR']);
+  if (width === MOBILE[0]) checkTodayPhone(entry, await call(measureTodayPhone, t));
+  const today = await call(measureToday, t);
   entry.data.today = today;
-  check(entry, `card ${TEXT['pt-BR'].todayTraining}`, true, today.trainingCard, today.trainingCard);
+  check(entry, `card ${t.todayTraining}`, true, today.trainingCard, today.trainingCard);
   if (width === MOBILE[0] && height === MOBILE[1]) {
-    check(entry, `${TEXT['pt-BR'].todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
+    check(entry, `${t.todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
   }
 }
 
-/** Today at 390×844 in English, in both themes: the Stats row and the recent games hold the English copy too. */
+/** Today at 390×844 in English, in both themes: the page's checks with the English copy. */
 async function todayPhoneEn() {
   for (const theme of THEMES) {
     const file = `${theme}-today-en-390.png`;
@@ -1264,7 +1296,7 @@ async function todayPhoneEn() {
     await openScene('today', theme, 'en', MOBILE);
     await screenshot(file);
     entry.data.file = join(outDir, file);
-    checkTodayPhone(entry, await call(measureTodayPhone, TEXT.en));
+    await checkPage(entry, 'today', MOBILE, 'en');
   }
 }
 
@@ -1276,6 +1308,12 @@ async function captureMatrix() {
         const entry = newEntry(report.captures, { step: 8, scene, theme, locale: 'pt-BR', size: size.join('x'), file });
         try {
           await openScene(scene, theme, 'pt-BR', size);
+          // A phone fits the session's board and feedback line without scrolling, as in the trainer and the drills.
+          if (scene === 'queueSession' && size[0] === MOBILE[0]) {
+            const geo = await call(mobileGeometry, DRILL_VERDICT, TEXT['pt-BR'].board);
+            entry.data.fit = geo;
+            checkMobileFit(entry, geo);
+          }
           // Pressing a control may have scrolled the page; every capture starts at the top.
           entry.data.scrollYBeforeCapture = await call(() => scrollY);
           await call(() => window.scrollTo(0, 0));
@@ -1285,7 +1323,7 @@ async function captureMatrix() {
           const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
           checkLayout(entry, m, scene, size);
           checkOutline(entry, scene, await call(measureOutline));
-          await checkPage(entry, scene, size);
+          await checkPage(entry, scene, size, 'pt-BR');
           await checkContrast(entry, { board: BOARD_SCENES.has(scene) });
           await checkTheme(entry, theme);
         } catch (error) {
@@ -1300,9 +1338,9 @@ async function captureMatrix() {
   }
 }
 
-/** The last arrow drawn on the board, as squares under its two ends; `label` picks the board by name. */
+/** The last arrow drawn on the board named `label`, as squares under its two ends. */
 function arrowSquares(label) {
-  const host = document.querySelector(label ? `main [aria-label="${label}"]` : 'main [role="group"], main [role="img"]');
+  const host = document.querySelector(`main [aria-label="${label}"]`);
   // react-chessboard draws each arrow as `<path d="Mx,y Lx,y">` with an arrowhead marker.
   const path = [...(host?.querySelectorAll('svg path[marker-end]') ?? [])].at(-1);
   const ends = path?.getAttribute('d').match(/M\s*([\d.]+)[ ,]([\d.]+)\s*L\s*([\d.]+)[ ,]([\d.]+)/);
@@ -1335,10 +1373,10 @@ async function wrongFlow(entry, theme, file) {
     return fb && fb.textContent.includes('a3') && fb.textContent.includes(wrong);
   }, t.wrong);
   if (file) await screenshot(file);
-  const geo = await call(() => {
+  const geo = await call((boardLabel) => {
     const header = document.querySelector('header');
     const nav = [...document.querySelectorAll('nav')].find((n) => getComputedStyle(n).position === 'fixed' && n.getBoundingClientRect().height > 0);
-    const board = document.querySelector('main [role="group"], main [role="img"]');
+    const board = document.querySelector(`main [aria-label="${boardLabel}"]`);
     const fb = document.querySelector('[data-testid="puzzle-feedback"]');
     const title = fb.querySelector('p, h2, h3, strong') ?? fb;
     const range = document.createRange();
@@ -1352,12 +1390,12 @@ async function wrongFlow(entry, theme, file) {
       verdictText: fb.textContent.trim().replace(/\s+/g, ' '),
       bottomNavTop: nav?.getBoundingClientRect().top ?? null,
     };
-  });
+  }, t.board);
   entry.data.wrong = geo;
   check(entry, 'no scroll before the capture', 0, geo.scrollY, geo.scrollY === 0);
   check(entry, 'board below the mobile header', `>= ${geo.headerBottom}`, geo.boardTop, geo.boardTop >= geo.headerBottom);
   check(entry, 'first verdict line above the bottom tabs', `<= ${geo.bottomNavTop}`, geo.verdictFirstLineBottom, geo.verdictFirstLineBottom !== null && geo.bottomNavTop !== null && geo.verdictFirstLineBottom <= geo.bottomNavTop);
-  const arrow = await call(arrowSquares);
+  const arrow = await call(arrowSquares, t.board);
   check(entry, 'arrow marks a2–a3', 'a2→a3', arrow, arrow?.from === 'a2' && arrow?.to === 'a3');
   await checkContrast(entry);
   await clickSquare('f3', { scroll: false });
