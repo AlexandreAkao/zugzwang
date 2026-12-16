@@ -270,11 +270,14 @@ function ReviewStatus({ game, entry }: GameItemProps) {
   );
 }
 
-/** One part of the review status, after its "·", which screen readers skip. */
+/**
+ * One part of the review status, after its "·", which screen readers skip. `data-clip-separator`
+ * tells the capture script's "labels whole" check that this glyph is clipped out of view on purpose.
+ */
 function StatusPart({ className, children }: { className?: string; children: string }) {
   return (
     <span className={cn('whitespace-nowrap', className)}>
-      <span aria-hidden="true" className="inline-block w-3 text-center">
+      <span aria-hidden="true" data-clip-separator="" className="inline-block w-3 text-center">
         ·
       </span>
       {children}

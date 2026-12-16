@@ -570,13 +570,13 @@ function measurePage(opts) {
       cut.push({ text: label(el), why: 'ellipsis', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
       continue;
     }
-    // The element's text, less what sits in an `aria-hidden` decoration inside it: that is measured on its own.
+    // The element's text, less a separator marked `data-clip-separator` inside it: that is measured on its own.
     let tr = null;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
-      const decoration = n.parentElement.closest('[aria-hidden="true"]');
-      if (decoration && decoration !== el && el.contains(decoration)) continue;
+      const separator = n.parentElement.closest('[data-clip-separator]');
+      if (separator && separator !== el && el.contains(separator)) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
       const r = range.getBoundingClientRect();
@@ -593,10 +593,12 @@ function measurePage(opts) {
       if (scroller) break;
       const ar = a.getBoundingClientRect();
       if (tr.left < ar.left - 1 || tr.right > ar.right + 1 || tr.top < ar.top - 1 || tr.bottom > ar.bottom + 1) {
-        // An `aria-hidden` glyph clipped out of view entirely is hidden on purpose (the games list's
-        // separator at the start of a line); a partly visible one is cut like any text.
+        // A separator marked `data-clip-separator` (the games list's "·" at the start of a line) clipped
+        // out of view entirely is hidden on purpose. Only the element itself counts, never an ancestor:
+        // any other label, `aria-hidden` or not, is cut whether the clip hides part of it or all of it,
+        // and so is a marked separator that is still partly visible.
         const gone = tr.right <= ar.left + 1 || tr.left >= ar.right - 1 || tr.bottom <= ar.top + 1 || tr.top >= ar.bottom - 1;
-        if (!(gone && el.closest('[aria-hidden="true"]'))) {
+        if (!(gone && el.hasAttribute('data-clip-separator'))) {
           cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
         }
       }

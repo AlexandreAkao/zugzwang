@@ -138,6 +138,8 @@ describe('GamesView', () => {
       const separator = part.firstElementChild;
       expect(separator).toHaveTextContent(/^·$/);
       expect(separator).toHaveAttribute('aria-hidden', 'true');
+      // The marker the capture script's "labels whole" check accepts when a clipped line start hides it.
+      expect(separator).toHaveAttribute('data-clip-separator');
     }
   });
 
