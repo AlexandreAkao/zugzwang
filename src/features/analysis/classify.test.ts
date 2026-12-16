@@ -131,6 +131,14 @@ describe("classification on the players' rating curve", () => {
     return { line, cache };
   }
 
+  it('a line with game headers uses the calibrated curve by default', () => {
+    const { line, cache } = quietLine(false);
+    const rated = { ...line, headers: { Site: 'Chess.com', TimeControl: '180', WhiteElo: '676', BlackElo: '707' } };
+    const withCurve = classifyLine(rated, cache, null)[0]?.winLoss ?? Infinity;
+    const objective = classifyLine({ ...rated, headers: undefined }, cache, null)[0]?.winLoss ?? -Infinity;
+    expect(withCurve).toBeLessThan(objective);
+  });
+
   it('Miss follows the previous final class', () => {
     const { line, cache } = missLine();
     const soft = classifyLine(line, cache, null, curveOf(K0, 0.2 * K0)).map((c) => c?.classification);

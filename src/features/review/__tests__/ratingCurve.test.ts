@@ -104,4 +104,19 @@ describe('rating curve', () => {
     const lichess = gameCurve({ Site: 'https://lichess.org/x', TimeControl: '180', WhiteElo: '400', BlackElo: '450' }, DATA);
     expect(lichess.white).toBe(kForRating(800, 'blitz', DATA));
   });
+
+  it('the calibrated table rates a chess.com blitz game', () => {
+    const curve = gameCurve({ Site: 'Chess.com', TimeControl: '180', WhiteElo: '676', BlackElo: '707' });
+    expect(curve.rated).toBe(true);
+    for (const k of [curve.white, curve.black]) {
+      expect(k).toBeGreaterThan(0.4 * K0);
+      expect(k).toBeLessThan(0.7 * K0);
+    }
+    expect(curve.white).toBeLessThan(curve.black);
+    const lichess = gameCurve({ Site: 'https://lichess.org/x', TimeControl: '600+5', WhiteElo: '1500', BlackElo: '1520' });
+    expect(lichess.rated).toBe(true);
+    const bullet = gameCurve({ Site: 'Chess.com', TimeControl: '60', WhiteElo: '800', BlackElo: '820' });
+    expect(Number.isFinite(bullet.white)).toBe(true);
+    expect(Number.isFinite(bullet.black)).toBe(true);
+  });
 });

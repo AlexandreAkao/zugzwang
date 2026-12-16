@@ -70,4 +70,12 @@ describe('rated game fixture', () => {
     expect(half.graphWins).not.toEqual(half.whiteWins);
     expect(half.graphWins.every((w) => w >= 0 && w <= 100)).toBe(true);
   });
+
+  it('the default curve comes from the PGN headers', () => {
+    const rated = buildGameReview('fixture', pgn, positions, { depth: 18, movetimeMs: null, multiPv: 2 }, '2026-12-16T00:00:00Z', { book: null });
+    expect(rated.curve.rated).toBe(true);
+    expect(rated.curve.ratings).toEqual({ white: 676, black: 707 });
+    expect(rated.curve.site).toBe('chesscom');
+    expect(rated.accuracy).toEqual(review(OBJECTIVE_CURVE).accuracy);
+  });
 });
