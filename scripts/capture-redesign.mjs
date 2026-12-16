@@ -41,6 +41,10 @@ const ACTIONS_FROM = { setup: 1024 };
 /** The opening the openings scenes use, and its Advance variation (3.e5) for the trainer. */
 const OPENING = 'caro-kann';
 const ADVANCE = 'e4 c6 d4 d5 e5';
+/** A Caro-Kann line (Two Knights, ...Bxf3) played to its end for the line-result actions; Black ends it with 6...Nf6. */
+const RESULT_LINE = ['e4', 'c6', 'Nc3', 'd5', 'Nf3', 'Bg4', 'h3', 'Bxf3', 'Qxf3', 'e6', 'd3', 'Nf6'];
+/** Where the line-result actions are checked: a phone, the 1024px desktop, and a tall 1024px window whose panel is at its 320px minimum. */
+const RESULT_SIZES = [MOBILE, [1024, 768], [1024, 1400]];
 /** The games area's four tabs, in order. */
 const GAMES_ROUTES = ['/review', '/review/import', '/review/mistakes', '/review/train'];
 
@@ -91,6 +95,7 @@ const TEXT = {
     startTraining: 'Começar treino',
     reviewLines: (n) => `Revisar ${n} linhas`,
     opponentPlayed: (move) => `Oponente jogou ${move}.`,
+    lineActions: ['Próxima linha', 'Repetir esta linha', 'Estudar esta linha', 'Alterar seleção'],
     playAsBlack: 'Jogue o lance do repertório com as Pretas.',
     notRepertoire: (move) => `${move} não é o lance do repertório.`,
     byOpening: 'Por abertura',
@@ -147,6 +152,7 @@ const TEXT = {
     startTraining: 'Start training',
     reviewLines: (n) => `Review ${n} lines`,
     opponentPlayed: (move) => `Opponent played ${move}.`,
+    lineActions: ['Next line', 'Repeat this line', 'Study this line', 'Change selection'],
     playAsBlack: 'Play the repertoire move as Black.',
     notRepertoire: (move) => `${move} isn't the repertoire move.`,
     byOpening: 'By opening',
@@ -2118,6 +2124,77 @@ async function liveAnalysis(locale) {
 
 // ------------------------------------------------------------------ main
 
+/** The four line-result actions: their row, their own boxes, their icons and whether a label is cut. */
+function measureLineActions(labels) {
+  const actions = labels.map((label) => [...document.querySelectorAll('main button, main a')].find((el) => el.textContent.trim() === label && el.getClientRects().length > 0) ?? null);
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: +r.left.toFixed(1), right: +r.right.toFixed(1), width: +r.width.toFixed(1) };
+  };
+  // The grid sits in the workspace's actions row: inside the panel on desktop, under the board on a phone.
+  const grid = actions[0]?.parentElement ?? null;
+  const row = grid?.parentElement ?? null;
+  return {
+    found: actions.map(Boolean),
+    columns: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : null,
+    row: row && box(row),
+    page: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
+    items: actions.filter(Boolean).map((el) => ({
+      label: el.textContent.trim(),
+      ...box(el),
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      icons: [...el.querySelectorAll('svg')].map((svg) => +svg.getBoundingClientRect().width.toFixed(1)),
+    })),
+  };
+}
+
+/**
+ * Plays RESULT_LINE to its end in the trainer and checks the four line-result actions at RESULT_SIZES:
+ * inside their row with no horizontal overflow, every icon at least 14px wide, no label cut.
+ */
+async function lineResult() {
+  const t = TEXT['pt-BR'];
+  const lineId = `${OPENING}:${RESULT_LINE.join(' ')}`;
+  for (const size of RESULT_SIZES) {
+    const file = `light-line-result-${size.join('x')}.png`;
+    const entry = newEntry(report.captures, { step: 'phase', scene: 'line result', theme: 'light', locale: 'pt-BR', size: size.join('x'), file });
+    await viewport(size);
+    await restore('light', 'pt-BR');
+    await navigate(`/openings/${OPENING}/train?line=${encodeURIComponent(lineId)}`);
+    await fontsReady();
+    await SCENES.trainSetup.ready(t);
+    await clickAt('Start training', byText, ['button', t.startTraining, 'main']);
+    const chess = new Chess();
+    for (const [ply, san] of RESULT_LINE.entries()) {
+      const move = chess.move(san);
+      // White is the app: wait for its move to be read out, then play Black's reply on the board.
+      if (ply % 2 === 0) {
+        await waitFor(`${san} played by the opponent`, trainTurn, t.opponentPlayed(`${ply / 2 + 1}.${san}`), t.board);
+        continue;
+      }
+      await clickSquare(move.from, { scroll: false });
+      await clickSquare(move.to, { scroll: false });
+    }
+    await waitFor('the line result', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s && b.getClientRects().length > 0), t.lineActions[0]);
+    await settle();
+    await call(() => window.scrollTo(0, 0));
+    await settle(100);
+    await screenshot(file);
+    entry.data.file = join(outDir, file);
+    const m = await call(measureLineActions, t.lineActions);
+    entry.data.lineActions = m;
+    check(entry, 'four line-result actions', [true, true, true, true], m.found, m.found.every(Boolean));
+    const outside = m.items.filter((a) => !m.row || a.left < m.row.left - 0.5 || a.right > m.row.right + 0.5).map((a) => a.label);
+    check(entry, 'line-result actions inside their row, no horizontal overflow', { outside: [], scrollWidth: `<= ${m.page.clientWidth}` }, { outside, scrollWidth: m.page.scrollWidth }, outside.length === 0 && m.page.scrollWidth <= m.page.clientWidth);
+    const thin = m.items.filter((a) => a.icons.some((w) => w < 14)).map((a) => ({ label: a.label, icons: a.icons }));
+    check(entry, 'line-result icons at least 14px wide', [], thin, m.items.some((a) => a.icons.length > 0) && thin.length === 0);
+    const cut = m.items.filter((a) => a.scrollWidth > a.clientWidth).map((a) => ({ label: a.label, scrollWidth: a.scrollWidth, clientWidth: a.clientWidth }));
+    check(entry, 'line-result labels whole', [], cut, cut.length === 0);
+    console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+  }
+}
+
 async function main() {
   // Before the profile exists, so a missing Chrome leaves nothing behind.
   const binary = chromeBinary();
@@ -2190,6 +2267,7 @@ async function main() {
       ['review fit', reviewFit],
       ['games tabs', gamesTabs],
       ['openings fit', openingsFit],
+      ['line result', lineResult],
       ['openings phones', phonesOpenings],
     ]) {
       try {
