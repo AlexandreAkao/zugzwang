@@ -3,11 +3,16 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../i18n/index.ts';
 import { saveGame } from '../../lib/games.ts';
+import { paths } from '../../lib/paths.ts';
 import { saveJSON } from '../../lib/storage.ts';
 import { OPENINGS } from '../openings/data/index.ts';
 import { getLines } from '../openings/model/lines.ts';
 import { PROGRESS_KEY, todayISO } from '../openings/progressStore.ts';
+import { seedMistakes } from '../review/__tests__/testUtils.ts';
+import { weaknessText } from '../review/insights.ts';
+import { KEYS, loadIndex } from '../review/store.ts';
 import * as reviewSummary from '../review/summary.ts';
+import { emptyClassCounts } from '../review/types.ts';
 import { emptyStats, saveStats } from '../tactics/trainer.ts';
 import HomePage from './HomePage.tsx';
 
@@ -24,7 +29,14 @@ function cardOf(title: string): HTMLElement {
 }
 
 function statOf(label: string): HTMLElement {
-  return screen.getByText(label).parentElement!.parentElement!;
+  return screen.getByText(label).closest<HTMLElement>('.rounded-card')!;
+}
+
+/** Some opening progress, so the page is not a first visit. */
+function startOpeningLine() {
+  const line = getLines(OPENINGS[0])[0];
+  const today = todayISO(new Date());
+  saveJSON(PROGRESS_KEY, { [line.id]: { box: 1, due: today, lastReviewed: today, reps: 1, lapses: 0 } });
 }
 
 beforeEach(() => localStorage.clear());
@@ -53,7 +65,8 @@ describe('HomePage', () => {
     expect(screen.getByText('Você')).toBeInTheDocument();
     expect(screen.getByText('Stockfish nível 3')).toBeInTheDocument();
     expect(screen.getByText('Defesa Siciliana')).toBeInTheDocument();
-    expect(screen.getByText('Derrota')).toBeInTheDocument();
+    expect(screen.getByText(/Derrota/)).toBeInTheDocument();
+    expect(screen.getByText('vs Stockfish')).toBeInTheDocument();
     expect(screen.getByText('31/01/2026')).toBeInTheDocument();
 
     act(() => setLocale('en'));
@@ -61,7 +74,8 @@ describe('HomePage', () => {
     expect(screen.getByText('You')).toBeInTheDocument();
     expect(screen.getByText('Stockfish level 3')).toBeInTheDocument();
     expect(screen.getByText('Sicilian Defense')).toBeInTheDocument();
-    expect(screen.getByText('Loss')).toBeInTheDocument();
+    expect(screen.getByText(/Loss/)).toBeInTheDocument();
+    expect(screen.getByText('vs Stockfish')).toBeInTheDocument();
     expect(screen.getByText('01/31/2026')).toBeInTheDocument();
     expect(screen.getByText("Today's training")).toBeInTheDocument();
     expect(screen.getByText('Average accuracy')).toBeInTheDocument();
@@ -140,9 +154,7 @@ describe('HomePage', () => {
     const summary: reviewSummary.ReviewSummary = {
       gamesReviewed: 2,
       avgAccuracy: 81.25,
-      blundersPerGame: 0.5,
       mistakesToDrill: 0,
-      topWeakness: null,
       seriousPerGame: 1.5,
       byPhase: [],
       weakness: null,
@@ -161,5 +173,81 @@ describe('HomePage', () => {
     const value = within(statOf('Erros graves por partida')).getByText('1,0');
     expect(value).toHaveClass('text-fg');
     expect(value).not.toHaveClass('text-danger-text');
+  });
+
+  it('invites to play or import with no games', () => {
+    startOpeningLine();
+    renderHome();
+
+    const card = cardOf('Últimas partidas');
+    expect(within(card).getByText('Nenhuma partida salva ainda')).toBeInTheDocument();
+    expect(
+      within(card).getByText('Jogue contra o Stockfish ou importe suas partidas para revisá-las aqui.'),
+    ).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Jogar contra o Stockfish' })).toHaveAttribute('href', '/play');
+    expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+  });
+
+  it('shows the main weakness by phase', () => {
+    const game = seedMistakes(4, true);
+    // seedMistakes leaves the class counts empty; match them to its three mistakes and one inaccuracy.
+    const index = loadIndex();
+    index[game.id].counts = { white: { ...emptyClassCounts(), mistake: 3, inaccuracy: 1 }, black: emptyClassCounts() };
+    saveJSON(KEYS.index, index);
+    const { weakness } = reviewSummary.getReviewSummary();
+    expect(weakness).not.toBeNull();
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText(weaknessText(weakness!, 'pt-BR'))).toHaveClass('text-reading', 'font-semibold');
+    for (const name of ['Abertura', 'Meio-jogo', 'Final']) {
+      expect(within(card).getByRole('progressbar', { name })).toBeInTheDocument();
+    }
+    expect(within(card).getByRole('link', { name: 'Treinar este tema' })).toHaveAttribute(
+      'href',
+      paths.reviewTrain({ phase: weakness!.phase }),
+    );
+    expect(within(card).getByRole('link', { name: 'Ver detalhes' })).toHaveAttribute('href', '/review/mistakes');
+
+    act(() => setLocale('en'));
+    const en = cardOf('Where I go wrong');
+    expect(within(en).getByText(weaknessText(weakness!, 'en'))).toBeInTheDocument();
+    expect(weaknessText(weakness!, 'en')).not.toBe(weaknessText(weakness!, 'pt-BR'));
+    for (const name of ['Opening', 'Middlegame', 'Endgame']) {
+      expect(within(en).getByRole('progressbar', { name })).toBeInTheDocument();
+    }
+  });
+
+  it('points to the games when none is reviewed', () => {
+    saveGame({ pgn: '1. e4 *', white: 'Eu', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null });
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText('Nenhuma partida revisada')).toBeInTheDocument();
+    expect(within(card).getByText('Revise uma partida para ver onde você mais erra.')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Ver minhas partidas' })).toHaveAttribute('href', '/review');
+    expect(within(card).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('points to import with no games', () => {
+    startOpeningLine();
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText('Nenhuma partida revisada')).toBeInTheDocument();
+    expect(within(card).getByText('Importe suas partidas para ver onde você mais erra.')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+  });
+
+  it('hides both columns on a first visit', () => {
+    renderHome();
+    expect(screen.queryByText('Últimas partidas')).not.toBeInTheDocument();
+    expect(screen.queryByText('Onde estou errando')).not.toBeInTheDocument();
+  });
+
+  it('leaves the data section to its dialog', () => {
+    startOpeningLine();
+    renderHome();
+    expect(screen.queryByRole('button', { name: 'Exportar backup' })).not.toBeInTheDocument();
   });
 });

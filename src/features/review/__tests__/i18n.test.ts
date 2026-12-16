@@ -10,7 +10,6 @@ import { classLabel, LABELS } from '../labels';
 import { displayOpening, familyName, openingFamily, openingFamilyKey, openingFromMoves } from '../openings';
 import { parsePgnCollection } from '../pgn';
 import { hasLegacyExplanations, loadIndex, loadReview, saveReview } from '../store';
-import { getReviewSummary } from '../summary';
 import {
   DEFAULT_SETTINGS,
   emptyClassCounts,
@@ -310,21 +309,6 @@ describe('insights phrases (en)', () => {
       ['Sicilian Defense', 'Defesa Siciliana', 3],
       ['', 'Abertura desconhecida', 1],
     ]);
-  });
-
-  it('getReviewSummary returns topWeakness in the current locale', async () => {
-    const { saveJSON } = await import('../../../lib/storage');
-    const ids: Record<string, string> = {};
-    for (const g of GAMES) {
-      const saved = saveGame({ pgn: `[Event "${g.id}"]\n\n1. e4 *`, white: g.white, black: g.black, result: g.result, playerColor: g.playerColor, source: 'pgn', playedAt: null, opening: g.opening })!;
-      ids[g.id] = saved.id;
-    }
-    const index = Object.fromEntries(Object.entries(INDEX).map(([k, e]) => [ids[k], { ...e, gameId: ids[k] }]));
-    saveJSON('review:index', { ...loadIndex(), ...index });
-    setLocale('en');
-    expect(getReviewSummary().topWeakness).toBe('Blunders in the middlegame with the Sicilian Defense');
-    setLocale('pt-BR');
-    expect(getReviewSummary().topWeakness).toBe('Blunders no meio-jogo com a Defesa Siciliana');
   });
 });
 

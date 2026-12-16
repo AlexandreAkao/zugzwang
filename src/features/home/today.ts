@@ -19,9 +19,7 @@ const EMPTY_OPENINGS: OpeningsSummary = { linesLearned: 0, linesTotal: 0, dueFor
 const EMPTY_REVIEW: ReviewSummary = {
   gamesReviewed: 0,
   avgAccuracy: null,
-  blundersPerGame: null,
   mistakesToDrill: 0,
-  topWeakness: null,
   seriousPerGame: null,
   byPhase: [],
   weakness: null,

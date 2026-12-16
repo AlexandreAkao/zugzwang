@@ -6,9 +6,7 @@ import { loadIndex } from './store.ts';
 export interface ReviewSummary {
   gamesReviewed: number;
   avgAccuracy: number | null;
-  blundersPerGame: number | null;
   mistakesToDrill: number;
-  topWeakness: string | null;
   /** (mistakes + misses + blunders) per reviewed game; null without reviewed games. */
   seriousPerGame: number | null;
   byPhase: PhaseStat[];
@@ -30,9 +28,7 @@ export function getReviewSummary(games: StoredGame[] = listGames()): ReviewSumma
   return {
     gamesReviewed: games.filter((g) => index[g.id]).length,
     avgAccuracy: insights.avgAccuracy,
-    blundersPerGame: insights.blundersPerGame,
     mistakesToDrill: drillStats(puzzles, loadDrillStates()).due,
-    topWeakness: insights.topWeakness,
     seriousPerGame: insights.games ? (mistake + miss + blunder) / insights.games : null,
     byPhase: insights.byPhase,
     weakness: insights.weakness,
