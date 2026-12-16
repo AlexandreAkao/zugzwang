@@ -285,6 +285,19 @@ describe('openings trainer', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Session complete' })).toHaveFocus();
   });
 
+  it('does not take focus when it starts without an opening', () => {
+    setLocale('en');
+    const line = { ...getLines(getOpening('italian')!)[0], openingId: 'missing' };
+    render(
+      <MemoryRouter>
+        <TrainerSession initialLine={line} pickNext={() => null} exitLabel="Exit" onExit={() => {}} />
+      </MemoryRouter>,
+    );
+    const title = screen.getByRole('heading', { level: 2, name: 'Session complete' });
+    expect(title).not.toHaveFocus();
+    expect(title).not.toHaveAttribute('tabindex');
+  });
+
   it('the line result actions sit in a grid of equal columns, two where they fit and one below', async () => {
     renderShortSession();
     play({ from: 'e2', to: 'e4' });

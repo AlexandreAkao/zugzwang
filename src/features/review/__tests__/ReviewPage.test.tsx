@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../i18n/index.ts';
+import { saveGame } from '../../../lib/games.ts';
 import { expectHeadingOrder } from '../../../test/headings.ts';
 import ReviewPage from '../ReviewPage.tsx';
 import { seedMistakes } from './testUtils.ts';
@@ -92,5 +93,13 @@ it.each([
 ])('keeps heading levels in order on the empty %s', (path, empty) => {
   visit(path);
   expect(screen.getByRole('heading', { level: 2, name: empty })).toBeInTheDocument();
+  expectHeadingOrder();
+});
+
+it('keeps heading levels in order when no game matches the filter', () => {
+  saveGame({ pgn: '[White "Eu"]\n[Black "Magnus"]\n[Result "*"]\n\n1. e4 e5 *', white: 'Eu', black: 'Magnus', result: '*', playerColor: 'white', source: 'pgn', playedAt: null });
+  visit('/review');
+  fireEvent.click(screen.getByRole('radio', { name: 'Revisadas (0)' }));
+  expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma partida neste filtro.' })).toBeInTheDocument();
   expectHeadingOrder();
 });

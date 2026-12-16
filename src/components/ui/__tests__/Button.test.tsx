@@ -27,6 +27,19 @@ describe('Button', () => {
     expect(screen.getByRole('button', { name: 'Apagar' }).querySelector('svg')).toHaveClass('shrink-0');
     expect(screen.getByRole('link', { name: 'Importar' }).querySelector('svg')).toHaveClass('shrink-0');
   });
+  it('lets a link-variant button wrap its text, unlike the other variants', () => {
+    render(
+      <>
+        <Button variant="link">Curso: Repertório 1.e4 (contra tudo)</Button>
+        <Button>Próxima linha</Button>
+      </>,
+    );
+    // Both classes on one element would leave the link unwrapped: Tailwind emits nowrap after normal.
+    expect(screen.getByRole('button', { name: /Curso/ })).toHaveClass('whitespace-normal');
+    expect(screen.getByRole('button', { name: /Curso/ })).not.toHaveClass('whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Próxima linha' })).toHaveClass('whitespace-nowrap');
+    expect(screen.getByRole('button', { name: 'Próxima linha' })).not.toHaveClass('whitespace-normal');
+  });
   it('loading disables the button and shows a spinner', () => {
     render(<Button loading>Salvar</Button>);
     const btn = screen.getByRole('button', { name: /Salvar/ });

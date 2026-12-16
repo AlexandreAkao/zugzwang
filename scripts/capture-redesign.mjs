@@ -45,6 +45,8 @@ const ADVANCE = 'e4 c6 d4 d5 e5';
 const RESULT_LINE = ['e4', 'c6', 'Nc3', 'd5', 'Nf3', 'Bg4', 'h3', 'Bxf3', 'Qxf3', 'e6', 'd3', 'Nf6'];
 /** Where the line-result actions are checked: a phone, the 1024px desktop, and a tall 1024px window whose panel is at its 320px minimum. */
 const RESULT_SIZES = [MOBILE, [1024, 768], [1024, 1400]];
+/** Columns of the line-result grid per size: two where two 10rem columns fit, one in the 320px panel. */
+const RESULT_COLUMNS = { '390x844': 2, '1024x768': 2, '1024x1400': 1 };
 /** The games area's four tabs, in order. */
 const GAMES_ROUTES = ['/review', '/review/import', '/review/mistakes', '/review/train'];
 
@@ -836,6 +838,8 @@ const SCENES = {
     ready: () => waitFor('opening not-found heading', () => document.querySelector('main h1')),
   },
 };
+/** Scenes whose PageHeader shows actions; `header actions inside header` fails there if it finds none. */
+const HEADER_ACTIONS = new Set(['opening', 'queue', 'analysis', 'games', 'insights']);
 /** Scenes whose page must have exactly one `h1`. */
 const SINGLE_H1 = new Set(['today', 'welcome', 'notFound', 'openingNotFound']);
 
@@ -948,7 +952,8 @@ function checkTodayPhone(entry, phone) {
 
 /**
  * The page's headings in document order, `sr-only` ones and those in hidden tab panels included, as
- * `src/test/headings.ts` collects them; and the boxes of the PageHeader and of each of its actions.
+ * `src/test/headings.ts` collects them (the document outline, which holds because each tab panel starts
+ * with its own `h2`); and the boxes of the PageHeader and of each of its actions.
  */
 function measureOutline() {
   const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => ({
@@ -975,14 +980,18 @@ function measureOutline() {
 }
 
 /** The `expectHeadingOrder` rule and the PageHeader's actions inside its box, on every capture. */
-function checkOutline(entry, { headings, actions }) {
+function checkOutline(entry, scene, { headings, actions }) {
   const sequence = headings.map((h) => `h${h.level} ${h.text}`);
   const inOrder = headings.length > 0 && headings[0].level === 1 && headings.every((h, i) => i === 0 || h.level <= headings[i - 1].level + 1);
   check(entry, 'headings in order', 'starts at h1, never skips a level', sequence, inOrder);
   const outside = (actions?.items ?? []).filter(
     (a) => a.left < actions.header.left - 0.5 || a.right > actions.header.right + 0.5 || a.top < actions.header.top - 0.5 || a.bottom > actions.header.bottom + 0.5,
   );
-  check(entry, 'header actions inside header', [], outside, outside.length === 0);
+  const found = actions?.items.length ?? 0;
+  entry.data.headerActions = found;
+  // On a page whose header shows actions, finding none means the lookup broke, not that all is well.
+  const expected = HEADER_ACTIONS.has(scene);
+  check(entry, 'header actions inside header', expected ? { outside: [], found: '>= 1' } : [], expected ? { outside, found } : outside, outside.length === 0 && (!expected || found > 0));
 }
 
 /** Whether any element's own text contains `text`. */
@@ -1040,7 +1049,7 @@ async function captureMatrix() {
           entry.data.file = join(outDir, file);
           const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
           checkLayout(entry, m, scene, size);
-          checkOutline(entry, await call(measureOutline));
+          checkOutline(entry, scene, await call(measureOutline));
           await checkPage(entry, scene, size);
           await checkTheme(entry, theme);
         } catch (error) {
@@ -2185,6 +2194,8 @@ async function lineResult() {
     const m = await call(measureLineActions, t.lineActions);
     entry.data.lineActions = m;
     check(entry, 'four line-result actions', [true, true, true, true], m.found, m.found.every(Boolean));
+    const columns = RESULT_COLUMNS[size.join('x')];
+    check(entry, 'line-result columns', columns, m.columns, m.columns === columns);
     const outside = m.items.filter((a) => !m.row || a.left < m.row.left - 0.5 || a.right > m.row.right + 0.5).map((a) => a.label);
     check(entry, 'line-result actions inside their row, no horizontal overflow', { outside: [], scrollWidth: `<= ${m.page.clientWidth}` }, { outside, scrollWidth: m.page.scrollWidth }, outside.length === 0 && m.page.scrollWidth <= m.page.clientWidth);
     const thin = m.items.filter((a) => a.icons.some((w) => w < 14)).map((a) => ({ label: a.label, icons: a.icons }));

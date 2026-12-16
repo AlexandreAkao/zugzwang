@@ -1,7 +1,8 @@
 /**
- * Asserts that the headings under `root` start at `h1` and never skip a level on the way down:
- * each one is at most one level deeper than the one before it. Screen-reader-only headings count,
- * since they are what a screen reader lists.
+ * Asserts that the headings under `root`, in document order, start at `h1` and never skip a level on
+ * the way down: each one is at most one level deeper than the one before it. `sr-only` headings and
+ * those in hidden tab panels count too, so this checks the document outline, not only what a screen
+ * reader lists at the moment; it holds because each tab panel starts with its own `h2`.
  */
 export function expectHeadingOrder(root: HTMLElement = document.body): void {
   const headings = [...root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')].map((el) => ({

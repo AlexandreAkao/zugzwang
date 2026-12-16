@@ -154,12 +154,12 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
 
   if (finished || !opening) {
     return (
-      // The button that ended the session is gone, so focus moves to the title, which is read out.
+      // Once the session ends, the button that ended it is gone, so focus moves to the title, which is read out.
       <EmptyState
         icon={CheckIcon}
         title={m.sessionDone}
         titleAs="h2"
-        focusOnMount
+        focusOnMount={finished}
         description={
           <>
             <p>{finishedMessage ?? m.noMoreLines}</p>
