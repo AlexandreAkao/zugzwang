@@ -103,4 +103,32 @@ describe('Feedback', () => {
     expect(container.querySelector('.flex-wrap')).toBeNull();
     expect(container.querySelector('.text-fg-muted')).toBeNull();
   });
+
+  it('titles the empty state at the requested level', () => {
+    const { rerender } = render(<EmptyState title="Vazio" />);
+    expect(screen.getByRole('heading', { name: 'Vazio' }).tagName).toBe('H3');
+
+    rerender(<EmptyState title="Vazio" titleAs="h1" />);
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Vazio' });
+    expect(h1).toHaveClass('text-2xl', 'font-semibold', 'tracking-tight');
+  });
+
+  it('keeps a zero description and action', () => {
+    const { container } = render(<EmptyState title="Vazio" description={0} action={0} />);
+    expect(container.querySelector('.text-fg-muted')).toHaveTextContent(/^0$/);
+    expect(container.querySelector('.flex-wrap')).toHaveTextContent(/^0$/);
+  });
+
+  it('EmptyState drops the border when bare', () => {
+    const { container, rerender } = render(<EmptyState title="Vazio" />);
+    const box = container.firstElementChild!;
+    expect(box).toHaveClass('border', 'border-dashed', 'rounded-card', 'py-10');
+
+    rerender(<EmptyState title="Vazio" bare />);
+    const bare = container.firstElementChild!;
+    expect(bare).toHaveClass('py-6');
+    for (const c of ['border', 'border-dashed', 'border-line', 'rounded-card', 'py-10']) {
+      expect(bare).not.toHaveClass(c);
+    }
+  });
 });

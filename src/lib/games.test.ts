@@ -56,6 +56,25 @@ describe('games', () => {
     saveGame({ ...base, pgn: '1. Nf3 *', playedAt: '2024-12-31' });
     expect(listGames().map((g) => g.pgn)).toEqual(['1. c4 *', '1. Nf3 *', '1. d4 *']);
   });
+
+  it('skips rows that are not objects', () => {
+    const g = saveGame(base)!;
+    const rows = JSON.parse(localStorage.getItem('zugzwang:games')!) as unknown[];
+    localStorage.setItem('zugzwang:games', JSON.stringify([null, ...rows, 7]));
+    expect(listGames().map((x) => x.id)).toEqual([g.id]);
+    expect(getGame(g.id)).toEqual(g);
+    deleteGame(g.id);
+    expect(getGame(g.id)).toBeUndefined();
+    expect(listGames()).toEqual([]);
+  });
+
+  it('sorts rows whose dates are not strings', () => {
+    const g = saveGame(base)!;
+    const rows = JSON.parse(localStorage.getItem('zugzwang:games')!) as Record<string, unknown>[];
+    const odd = [{ ...rows[0], id: 'n', pgn: '1. d4 *', playedAt: 5 }, { ...rows[0], id: 'm', pgn: '1. c4 *', importedAt: undefined }];
+    localStorage.setItem('zugzwang:games', JSON.stringify([...rows, ...odd]));
+    expect(listGames().map((x) => x.id)).toEqual([g.id, 'n', 'm']);
+  });
 });
 
 describe('displayPlayerName', () => {

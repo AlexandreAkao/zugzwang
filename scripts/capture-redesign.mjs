@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * Seeded browser round of the redesign: screenshots of every board-page, games-area and openings-area
- * scene and the automated layout, keyboard and live-region checks, in a headless Chrome driven over the
+ * Seeded browser round of the redesign: screenshots of Today (with data and on a first visit), the two
+ * not-found pages and every board-page, games-area and openings-area scene (the review queue also empty),
+ * and the automated layout, keyboard and live-region checks, in a headless Chrome driven over the
  * DevTools Protocol.
  *
  *   ZZ_CAPTURE_SEED=/tmp/zz-shots/seed.json pnpm vitest run redesignSeed
@@ -94,6 +95,10 @@ const TEXT = {
     notRepertoire: (move) => `${move} não é o lance do repertório.`,
     byOpening: 'Por abertura',
     level: 'Nível',
+    todayTraining: 'Treino do dia',
+    todayStart: 'Começar treino',
+    startHere: 'Comece por aqui',
+    nothingDue: 'Nenhuma linha pendente para hoje.',
   },
   en: {
     skip: 'Skip to content',
@@ -144,6 +149,10 @@ const TEXT = {
     notRepertoire: (move) => `${move} isn't the repertoire move.`,
     byOpening: 'By opening',
     level: 'Level',
+    todayTraining: "Today's training",
+    todayStart: 'Start training',
+    startHere: 'Start here',
+    nothingDue: 'No lines due today.',
   },
 };
 
@@ -708,10 +717,22 @@ function selectVariation(key) {
   return select.value === key;
 }
 
+/** A card's title: `Card` renders it as the section's `h2`. */
+const mainHeading = (text) => [...document.querySelectorAll('main h2')].some((h) => h.textContent.trim() === text);
+
+/**
+ * Each scene opens `path()` over the seed minus `omit` (storage keys) and is ready when `ready` resolves.
+ * `welcome` drops every data key (the restore keeps theme and locale), so Today shows the first visit.
+ */
 const SCENES = {
   today: {
     path: () => '/',
     ready: () => waitFor('today content', () => document.querySelector('main h1') && document.body.textContent.includes('Alice')),
+  },
+  welcome: {
+    path: () => '/',
+    omit: Object.keys(SEED),
+    ready: (t) => waitFor('Start here card', mainHeading, t.startHere),
   },
   openings: {
     path: () => '/openings',
@@ -746,6 +767,11 @@ const SCENES = {
   queue: {
     path: () => '/openings/review',
     ready: (t) => waitFor('review two lines', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.reviewLines(2)),
+  },
+  queueEmpty: {
+    path: () => '/openings/review',
+    omit: ['zugzwang:openings:progress'],
+    ready: (t) => waitFor('empty review queue', (s) => [...document.querySelectorAll('main h3')].some((h) => h.textContent.trim() === s), t.nothingDue),
   },
   tactics: {
     path: () => '/tactics',
@@ -791,9 +817,19 @@ const SCENES = {
     path: () => '/review/train',
     ready: (t) => waitFor('interactive drill board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board),
   },
+  notFound: {
+    path: () => '/nada-aqui',
+    ready: () => waitFor('not-found heading', () => document.querySelector('main h1')),
+  },
+  openingNotFound: {
+    path: () => '/openings/nao-existe',
+    ready: () => waitFor('opening not-found heading', () => document.querySelector('main h1')),
+  },
 };
+/** Scenes whose page must have exactly one `h1`. */
+const SINGLE_H1 = new Set(['today', 'welcome', 'notFound', 'openingNotFound']);
 
-async function openScene(name, theme, locale, size, omit) {
+async function openScene(name, theme, locale, size, omit = SCENES[name].omit) {
   await viewport(size);
   await restore(theme, locale, omit);
   await navigate(SCENES[name].path());
@@ -851,6 +887,31 @@ function checkLayout(entry, m, scene, [width]) {
   }
 }
 
+/** Today's headings and where its Start training link ends, measured at the top of the page. */
+function measureToday(t) {
+  const start = [...document.querySelectorAll('main a')].find((a) => a.textContent.trim() === t.todayStart);
+  return {
+    trainingCard: [...document.querySelectorAll('main h2')].some((h) => h.textContent.trim() === t.todayTraining),
+    startBottom: start ? start.getBoundingClientRect().bottom : null,
+    innerHeight,
+  };
+}
+
+/** The checks of Today, the first visit and the not-found pages. */
+async function checkPage(entry, scene, [width, height]) {
+  if (SINGLE_H1.has(scene)) {
+    const h1s = await call(() => document.querySelectorAll('h1').length);
+    check(entry, 'a single h1', 1, h1s, h1s === 1);
+  }
+  if (scene !== 'today') return;
+  const today = await call(measureToday, TEXT['pt-BR']);
+  entry.data.today = today;
+  check(entry, `card ${TEXT['pt-BR'].todayTraining}`, true, today.trainingCard, today.trainingCard);
+  if (width === MOBILE[0] && height === MOBILE[1]) {
+    check(entry, `${TEXT['pt-BR'].todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
+  }
+}
+
 async function captureMatrix() {
   for (const theme of THEMES) {
     for (const scene of Object.keys(SCENES)) {
@@ -867,6 +928,7 @@ async function captureMatrix() {
           entry.data.file = join(outDir, file);
           const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
           checkLayout(entry, m, scene, size);
+          await checkPage(entry, scene, size);
           await checkTheme(entry, theme);
         } catch (error) {
           check(entry, 'scene captured', file, String(error.message ?? error), false);

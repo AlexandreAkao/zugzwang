@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BoardProps } from '../../components/Board.tsx';
@@ -274,13 +274,49 @@ describe('workspace', () => {
   });
 
   it('keeps the filters when no puzzle matches', () => {
-    const m = tacticsMessages['pt-BR'];
+    localStorage.setItem(FILTERS_KEY, JSON.stringify({ theme: 'pin', difficulty: 'hard' }));
     trainer.saveStats(trainer.emptyStats());
-    vi.spyOn(trainer, 'pickPuzzle').mockReturnValue(null);
+    const pick = vi.spyOn(trainer, 'pickPuzzle').mockReturnValue(null);
     renderAt('/tactics');
-    expect(screen.getByText(m.noPuzzles)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Nenhum problema com esses filtros' })).toBeInTheDocument();
+    expect(screen.getByText('Escolha outro tema ou outra dificuldade.')).toBeInTheDocument();
     expect(themeSelect()).toBeInTheDocument();
     expect(props().interactive).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+    expect(JSON.parse(localStorage.getItem(FILTERS_KEY)!)).toEqual(trainer.DEFAULT_FILTERS);
+    expect(pick).toHaveBeenLastCalledWith(expect.anything(), trainer.DEFAULT_FILTERS, expect.anything(), undefined);
+    expect(themeSelect().value).toBe('all');
+  });
+
+  it('labels the puzzle actions without emoji', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 1) });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    trainer.saveStats(trainer.emptyStats());
+    vi.spyOn(trainer, 'pickPuzzle').mockReturnValueOnce(BACK_RANK);
+    renderAt('/tactics');
+    advance(700);
+    for (const name of ['Dica', 'Ver solução', 'Pular']) {
+      expect(screen.getByRole('button', { name }).querySelector('svg')).not.toBeNull();
+    }
+    expect(play('a1', 'a8')).toBe(true);
+    const next = screen.getByTestId('next-puzzle');
+    expect(next).toHaveAccessibleName('Próximo');
+    expect(next.querySelector('svg')).not.toBeNull();
+    expect(within(screen.getByTestId('puzzle-feedback')).getByText('Resolvido!')).toBeInTheDocument();
+  });
+
+  it('marks a streak of three', () => {
+    const streakValue = () => within(screen.getByText('Sequência').parentElement!.parentElement!).getByText(/^\d+$/);
+    trainer.saveStats({ ...trainer.emptyStats(), streak: 2, bestStreak: 2 });
+    const view = renderAt('/tactics');
+    expect(streakValue()).toHaveTextContent('2');
+    expect(streakValue()).not.toHaveClass('text-success');
+    view.unmount();
+    trainer.saveStats({ ...trainer.emptyStats(), streak: 3, bestStreak: 3 });
+    renderAt('/tactics');
+    expect(streakValue()).toHaveTextContent(/^3$/);
+    expect(streakValue()).toHaveClass('text-success');
+    expect(document.body.textContent).not.toContain('🔥');
   });
 });
 

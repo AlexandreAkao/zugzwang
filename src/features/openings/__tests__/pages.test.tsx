@@ -120,8 +120,11 @@ describe('missing opening', () => {
   it.each(['/openings/xyz', '/openings/xyz/study', '/openings/xyz/train'])('explains a missing opening at %s', (path) => {
     setLocale('pt-BR');
     renderAt(path);
-    expect(screen.getByRole('heading', { level: 1, name: 'Abertura não encontrada' })).toBeInTheDocument();
-    expect(screen.getByText('O endereço pode estar errado ou a abertura foi removida.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver todas as aberturas' })).toHaveAttribute('href', '/openings');
+    const heading = screen.getByRole('heading', { level: 1, name: 'Abertura não encontrada' });
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    const emptyState = heading.closest('.border-dashed') as HTMLElement;
+    expect(emptyState).not.toBeNull();
+    expect(within(emptyState).getByText('O endereço pode estar errado ou a abertura foi removida.')).toBeInTheDocument();
+    expect(within(emptyState).getByRole('link', { name: 'Ver todas as aberturas' })).toHaveAttribute('href', '/openings');
   });
 });

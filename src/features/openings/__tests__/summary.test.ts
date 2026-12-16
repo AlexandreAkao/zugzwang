@@ -18,7 +18,7 @@ describe('getOpeningsSummary', () => {
   });
 
   it('starts empty with the total number of lines', () => {
-    expect(getOpeningsSummary()).toEqual({ linesLearned: 0, linesTotal: total, dueForReview: 0 });
+    expect(getOpeningsSummary()).toEqual({ linesLearned: 0, linesTotal: total, dueForReview: 0, linesStarted: 0 });
     expect(total).toBeGreaterThanOrEqual(40);
   });
 
@@ -26,19 +26,20 @@ describe('getOpeningsSummary', () => {
     const [a, b] = getLines(OPENINGS[0]);
     recordLineResult(a.id, 0); // learned, due tomorrow
     recordLineResult(b.id, 3); // not learned, due today
-    expect(getOpeningsSummary()).toEqual({ linesLearned: 1, linesTotal: total, dueForReview: 1 });
+    expect(getOpeningsSummary()).toEqual({ linesLearned: 1, linesTotal: total, dueForReview: 1, linesStarted: 2 });
 
     vi.setSystemTime(new Date(2026, 11, 13, 9, 0, 0));
     expect(getOpeningsSummary().dueForReview).toBe(2);
 
     recordLineResult(a.id, 0); // box 2 → due in 3 days
     recordLineResult(b.id, 0); // box 1 → due tomorrow
-    expect(getOpeningsSummary()).toEqual({ linesLearned: 2, linesTotal: total, dueForReview: 0 });
+    expect(getOpeningsSummary()).toEqual({ linesLearned: 2, linesTotal: total, dueForReview: 0, linesStarted: 2 });
   });
 
   it('ignores progress for lines that no longer exist and tolerates corrupt storage', () => {
     recordLineResult('ghost:e4 e5', 0);
     expect(getOpeningsSummary().linesLearned).toBe(0);
+    expect(getOpeningsSummary().linesStarted).toBe(0);
     localStorage.setItem('zugzwang:openings:progress', '[1,2,3]');
     expect(loadProgress()).toEqual({});
     localStorage.setItem('zugzwang:openings:progress', '{oops');

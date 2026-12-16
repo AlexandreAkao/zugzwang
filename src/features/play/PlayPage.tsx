@@ -12,6 +12,7 @@ import {
   type FeedbackBoxProps,
   type SegmentedOption,
 } from '../../components/ui.tsx';
+import { UndoIcon } from '../../components/ui/icons.ts';
 import { getEngine } from '../../engine/index.ts';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
@@ -404,7 +405,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
         </>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={takeback} disabled={!undo} title={m.takebackHint}>
+        <Button size="sm" icon={UndoIcon} onClick={takeback} disabled={!undo} title={m.takebackHint}>
           {m.takeback}
         </Button>
         <Button size="sm" variant="danger" onClick={resign} disabled={game.moves.length < 2}>

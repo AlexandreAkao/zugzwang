@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Badge } from '../../components/ui.tsx';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
+import type { StoredGame } from '../../lib/games.ts';
 import { outcomeFor, outcomeLabel } from './format.ts';
 import { ClassGlyph } from './ClassGlyph.tsx';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
@@ -24,6 +25,19 @@ export function ResultBadge({ result, color }: { result: string; color: Color | 
       {label && <span>· {label}</span>}
     </Badge>
   );
+}
+
+/** Brand names (same in every locale). */
+const SOURCE_LABEL: Record<StoredGame['source'], string> = {
+  pgn: 'PGN',
+  lichess: 'Lichess',
+  chesscom: 'Chess.com',
+  bot: 'vs Stockfish',
+};
+
+/** Where a game came from: its source as a small badge. */
+export function SourceBadge({ game }: { game: StoredGame }) {
+  return <Badge size="sm">{SOURCE_LABEL[game.source]}</Badge>;
 }
 
 /** Classes of a text field in this feature. */

@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlertIcon,
-  Badge,
   Button,
   Card,
   DeleteIcon,
@@ -28,17 +27,9 @@ import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { deleteReview, loadIndex, loadProfile, saveProfile } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
-import { INPUT_CLASS, ResultBadge, TabIntro } from './ui.tsx';
+import { INPUT_CLASS, ResultBadge, SourceBadge, TabIntro } from './ui.tsx';
 
 type Filter = 'all' | 'pending' | 'reviewed';
-
-/** Brand names (same in every locale). */
-const SOURCE_LABEL: Record<StoredGame['source'], string> = {
-  pgn: 'PGN',
-  lichess: 'Lichess',
-  chesscom: 'Chess.com',
-  bot: 'vs Stockfish',
-};
 
 /** What a game's row or card shows and does: the table and the cards share it. */
 interface GameItemProps {
@@ -242,10 +233,6 @@ function gameDate(game: StoredGame, locale: Locale): string {
 
 function gameOpening(game: StoredGame, locale: Locale): string {
   return displayOpening(game.opening ?? null, locale);
-}
-
-function SourceBadge({ game }: { game: StoredGame }) {
-  return <Badge size="sm">{SOURCE_LABEL[game.source]}</Badge>;
 }
 
 /** "White × Black", the user's side in the accent. */

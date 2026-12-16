@@ -194,7 +194,7 @@ function VariationList({
                 size="sm"
                 icon={TacticsIcon}
               >
-                {isLeaf ? m.trainLine : m.trainVariation}
+                {isLeaf ? common.trainThisLine : m.trainVariation}
               </LinkButton>
             </div>
             {node.children.length > 0 && (

@@ -44,13 +44,15 @@ afterEach(() => {
 describe('DataSection', () => {
   it('exports the backup and the games', () => {
     render(<DataSection gameCount={1} onImported={() => {}} />);
-    expect(screen.getByText('Seus dados')).toBeInTheDocument();
+    // The section lives only in the data dialog, which carries the title.
+    expect(screen.queryByText('Seus dados')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar backup' }));
     expect(download.calls[0].fileName).toMatch(/^zugzwang-backup-\d{4}-\d{2}-\d{2}\.json$/);
     const parsed = parseBackup(download.calls[0].text);
     expect(parsed.ok && Object.keys(parsed.backup.data)).toContain('zugzwang:games');
     expect(screen.getByRole('status')).toHaveTextContent('Backup exportado.');
+    expect(screen.getByRole('status')).toHaveClass('bg-success-soft');
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar partidas (PGN)' }));
     expect(download.calls[1].fileName).toMatch(/^zugzwang-games-.*\.pgn$/);
@@ -92,7 +94,9 @@ describe('DataSection', () => {
   it('explains why a file is rejected, in the current language, without asking', async () => {
     renderSection({ gameCount: 1, onImported: () => {} });
     choose('{"app":"something-else","version":1,"data":{}}');
-    expect(await screen.findByRole('alert')).toHaveTextContent('Este arquivo não é um backup do Zugzwang.');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Este arquivo não é um backup do Zugzwang.');
+    expect(alert).toHaveClass('bg-danger-soft');
 
     act(() => setLocale('en'));
     choose('definitely not json');
