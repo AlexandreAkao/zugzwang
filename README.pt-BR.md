@@ -70,6 +70,12 @@ Os problemas de táticas ficam em `src/features/tactics/puzzles.json`, que é ge
 
 Os lances teóricos são consultados em `src/features/review/bookData.ts`, gerado por `node scripts/build-book.mjs` (passe uma pasta com `a.tsv` … `e.tsv` para não baixar). O script reproduz todas as linhas do conjunto `chess-openings` do Lichess e dos cursos do próprio app e guarda os hashes de 32 bits das posições alcançadas (cerca de 8.200 posições, 44 KB). O app carrega esse arquivo só quando precisa, num chunk separado.
 
+A curva por rating fica em `src/features/review/ratingCurveData.ts`, a tabela que deixa a revisão julgar os lances pelo rating (uma inclinação `k` menor da chance de vitória para ratings mais baixos). Ela é gerada por `node scripts/build-rating-curve.mjs` só na máquina de quem desenvolve: o build nunca baixa nem processa dados. O script precisa de `curl` e `zstd`. Ele lê os primeiros 300 MB de cada um dos quatro últimos meses do lichess (CC0, https://database.lichess.org), fica com as partidas que têm `[%eval]` e `[%clk]` e ajusta uma curva suave por ritmo (bullet, blitz, rápida) por máxima verossimilhança; o método é a §7.2 de `docs/superpowers/specs/2026-12-16-classificacao-por-rating-design.md` e mora em `src/features/review/ratingCalibration.ts`. Só os coeficientes vão para o repositório, nunca as partidas.
+
+Argumentos: `--months AAAA-MM,…` (padrão: os quatro meses anteriores ao corrente), `--bytes 300000000` por mês, `--files a.pgn,b.pgn.zst` (arquivos locais no lugar do download), `--out` (padrão: o arquivo de dados), `--seed 20261216` e `--engine-check <n>` com `--engine-depth <d>` (desligado por padrão; a rodada oficial usa `300` e `12`), que avalia n partidas sem `[%eval]` com o Stockfish do app e compara o `k` dele com o das avaliações do lichess. Os downloads e o `calibration-log.txt` (ajuste por faixa com intervalo de bootstrap, `k` por mês, tabela de confiabilidade e a conferência do pipeline) ficam em `<tmpdir>/zugzwang-rating-curve/`, nunca no repositório.
+
+Regerar a tabela exige subir `CLASSIFIER_VERSION` e `CLASSIFIER_VERSION_NO_BOOK` (`analyze.ts`) em 2: senão, as entradas do índice que já estão na versão atual não se refazem.
+
 O script `scripts/capture-redesign.mjs` conduz um Chrome headless (defina `CHROME_BIN` se ele não estiver no lugar de costume) pelo build de produção. Ele salva capturas nos dois temas e confere layout, teclado e a região ao vivo. São três passos, em dois terminais:
 
 ```bash
