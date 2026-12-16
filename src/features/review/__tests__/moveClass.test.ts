@@ -1,19 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Chess, type Square } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import type { Score } from '../../../engine/types';
 import { judgeMove } from '../classify';
+import { materialBalance } from '../explain';
 import {
   CLASS_THRESHOLDS,
   classifyMove,
   classifyPly,
   classifyWithoutEngine,
+  explainClass,
   isSacrifice,
   legalMoveCount,
+  materialLost,
+  passTurn,
   staticExchange,
   type ClassifyContext,
   type ClassifyLine,
 } from '../moveClass';
-import type { Color, PositionEval } from '../types';
+import { K0 } from '../ratingCurve.ts';
+import type { Color, MoveClass, PositionEval } from '../types';
 
 const cp = (value: number): Score => ({ type: 'cp', value });
 const mate = (value: number): Score => ({ type: 'mate', value });
@@ -34,11 +41,13 @@ function ctx(o: {
   lines: ClassifyLine[];
   replyPv?: string[];
   inBook?: boolean;
-  prevOpponentLoss?: number | null;
+  prevOpponentClass?: MoveClass | null;
+  /** Slope of the mover's rating curve (default: the objective `K0`). */
+  k?: number;
 }): ClassifyContext {
   const fa = fenAfter(o.fenBefore, o.uci);
   const best = o.lines[0]?.pv[0] ?? null;
-  const judgement = judgeMove({ score: o.before, fen: o.fenBefore }, { score: o.after, fen: fa }, o.mover, o.uci, best);
+  const judgement = judgeMove({ score: o.before, fen: o.fenBefore }, { score: o.after, fen: fa }, o.mover, o.uci, best, o.k);
   return {
     judgement,
     mover: o.mover,
@@ -48,7 +57,7 @@ function ctx(o: {
     inBook: o.inBook ?? false,
     lines: o.lines,
     replyPv: o.replyPv ?? [],
-    prevOpponentLoss: o.prevOpponentLoss ?? null,
+    prevOpponentClass: o.prevOpponentClass ?? null,
   };
 }
 
@@ -188,7 +197,7 @@ describe('great', () => {
 });
 
 describe('miss', () => {
-  const missCtx = (after: number, prevOpponentLoss: number | null) =>
+  const missCtx = (after: number, prevOpponentClass: MoveClass | null) =>
     ctx({
       fenBefore: QH4,
       uci: 'd2d3',
@@ -197,17 +206,17 @@ describe('miss', () => {
       after: cp(after),
       lines: [{ score: cp(900), pv: ['f3h4'] }, { score: cp(40), pv: ['d2d3'] }],
       replyPv: ['h4h5'],
-      prevOpponentLoss,
+      prevOpponentClass,
     });
 
   it('flags failing to punish an opponent blunder', () => {
-    expect(classifyMove(missCtx(50, 42))).toBe('miss');
+    expect(classifyMove(missCtx(50, 'blunder'))).toBe('miss');
   });
 
   it('stays a blunder without an opponent error, or when the mover ends up lost', () => {
-    expect(classifyMove(missCtx(50, 0))).toBe('blunder');
+    expect(classifyMove(missCtx(50, 'inaccuracy'))).toBe('blunder');
     expect(classifyMove(missCtx(50, null))).toBe('blunder');
-    expect(classifyMove(missCtx(-250, 42))).toBe('blunder');
+    expect(classifyMove(missCtx(-250, 'blunder'))).toBe('blunder');
   });
 
   it('flags a lost forced mate that leaves the game roughly level', () => {
@@ -218,10 +227,205 @@ describe('miss', () => {
       before: mate(3),
       after: cp(60),
       lines: [{ score: mate(3), pv: ['f3h4'] }],
-      prevOpponentLoss: null,
+      prevOpponentClass: null,
     });
     expect(c.judgement.missedMate).toBe(3);
     expect(classifyMove(c)).toBe('miss');
+  });
+
+  it('Miss does not fire after an opponent move shown as an Inaccuracy', () => {
+    expect(classifyMove(missCtx(50, 'inaccuracy'))).toBe('blunder');
+    expect(classifyMove(missCtx(50, 'mistake'))).toBe('miss');
+  });
+});
+
+/** FEN after the given SAN moves from the start position. */
+function fenAfterSan(...sans: string[]): string {
+  const c = new Chess();
+  for (const san of sans) c.move(san);
+  return c.fen();
+}
+
+describe('rated classes and the material floor', () => {
+  const E4E5 = fenAfterSan('e4', 'e5');
+  const ITALIAN = fenAfterSan('e4', 'e5', 'Nf3', 'Nc6', 'Bc4');
+
+  it('the rated band decides the plain classes', () => {
+    const c = ctx({
+      fenBefore: E4E5,
+      uci: 'g1f3',
+      mover: 'white',
+      before: cp(0),
+      after: cp(-120),
+      lines: [{ score: cp(0), pv: ['b1c3'] }],
+      replyPv: ['b8c6'],
+      k: 0.5 * K0,
+    });
+    expect(c.judgement.classification).toBe('mistake');
+    expect(classifyMove(c)).toBe('inaccuracy');
+  });
+
+  it('a hanging pawn in an equal position is an Inaccuracy, not Good', () => {
+    // 3...d5? 4.exd5: the pawn is simply lost (Qxd5 drops the queen to Bxd5).
+    const c = ctx({
+      fenBefore: ITALIAN,
+      uci: 'd7d5',
+      mover: 'black',
+      before: cp(0),
+      after: cp(60),
+      lines: [{ score: cp(0), pv: ['f8c5'] }],
+      replyPv: ['e4d5', 'c6a5'],
+      k: 0.5 * K0,
+    });
+    expect(materialLost(ITALIAN, 'd7d5', c.replyPv, 'black')).toBe(1);
+    expect(c.judgement.rated.classification).toBe('good');
+    expect(classifyMove(c)).toBe('inaccuracy');
+  });
+
+  it('a hanging piece is at least a Mistake', () => {
+    // 2.Ba6? bxa6: a whole bishop.
+    const c = ctx({
+      fenBefore: E4E5,
+      uci: 'f1a6',
+      mover: 'white',
+      before: cp(30),
+      after: cp(-300),
+      lines: [{ score: cp(30), pv: ['g1f3'] }],
+      replyPv: ['b7a6', 'g1f3'],
+      k: 0.3 * K0,
+    });
+    expect(materialLost(E4E5, 'f1a6', c.replyPv, 'white')).toBe(3);
+    expect(c.judgement.rated.classification).toBe('inaccuracy');
+    expect(classifyMove(c)).toBe('mistake');
+  });
+
+  it('a sound gambit is untouched', () => {
+    // 2.f4 exf4: a pawn down, but no objective loss, so no floor.
+    const c = ctx({
+      fenBefore: E4E5,
+      uci: 'f2f4',
+      mover: 'white',
+      before: cp(30),
+      after: cp(-10),
+      lines: [{ score: cp(30), pv: ['g1f3'] }],
+      replyPv: ['e5f4', 'g1f3'],
+      k: 0.5 * K0,
+    });
+    expect(materialLost(E4E5, 'f2f4', c.replyPv, 'white')).toBe(1);
+    expect(classifyMove(c)).toBe(c.judgement.rated.classification);
+    expect(classifyMove(c)).not.toBe('inaccuracy');
+  });
+
+  it('the floor never goes past the objective class', () => {
+    const c = ctx({
+      fenBefore: E4E5,
+      uci: 'f1a6',
+      mover: 'white',
+      before: cp(30),
+      after: cp(-50),
+      lines: [{ score: cp(30), pv: ['g1f3'] }],
+      replyPv: ['b7a6', 'g1f3'],
+      k: 0.3 * K0,
+    });
+    expect(c.judgement.classification).toBe('inaccuracy');
+    expect(c.judgement.rated.classification).toBe('good');
+    expect(classifyMove(c)).toBe('inaccuracy');
+  });
+
+  it('end of game and mating moves', () => {
+    // The last move of a game has no engine reply: a quiet move loses nothing.
+    expect(() => materialLost(E4E5, 'g1f3', [], 'white')).not.toThrow();
+    expect(materialLost(E4E5, 'g1f3', [], 'white')).toBeLessThanOrEqual(0);
+    const quiet = ctx({
+      fenBefore: E4E5,
+      uci: 'g1f3',
+      mover: 'white',
+      before: cp(0),
+      after: cp(-60),
+      lines: [{ score: cp(0), pv: ['b1c3'] }],
+      replyPv: [],
+      k: 0.5 * K0,
+    });
+    expect(quiet.judgement.classification).toBe('inaccuracy');
+    expect(classifyMove(quiet)).toBe(quiet.judgement.rated.classification);
+
+    // Opera Game, after 16.Qb8+ Nxb8: 17.Rd8# stays Best on the rated curve.
+    const fen = fenAfter(fenAfter(OPERA, 'b3b8'), 'd7b8');
+    const before: PositionEval = {
+      fen,
+      score: mate(1),
+      depth: 14,
+      bestMove: 'd1d8',
+      lines: [{ multipv: 1, depth: 14, score: mate(1), pv: ['d1d8'] }],
+    };
+    const mated: PositionEval = { fen: fenAfter(fen, 'd1d8'), terminal: 'checkmate', score: mate(1), depth: 0, bestMove: null, lines: [] };
+    expect(new Chess(mated.fen).isCheckmate()).toBe(true);
+    const r = classifyPly({ before, after: mated, uci: 'd1d8', mover: 'white', inBook: false, prevOpponentClass: 'brilliant', k: 0.5 * K0 });
+    expect(r.classification).toBe('best');
+  });
+});
+
+describe('explainClass', () => {
+  it('explains special classes by the objective class and the rest by the final one', () => {
+    expect(explainClass('book', 'best')).toBe('book');
+    expect(explainClass('miss', 'blunder')).toBe('blunder');
+    expect(explainClass('good', 'inaccuracy')).toBe('good');
+    expect(explainClass('brilliant', 'best')).toBe('best');
+  });
+});
+
+describe('tactical brilliant (sacrifice regained by a tactic)', () => {
+  const positions = JSON.parse(
+    readFileSync(join(process.cwd(), 'src/features/review/__tests__/fixtures/rated-game-d18.json'), 'utf8'),
+  ) as PositionEval[];
+  // 21.Rxa6 Rxa6 22.Bxb5+: the c6 rook was safe; the a4 bishop was already attacked by b5.
+  const before = positions[40];
+  const after = positions[41];
+  const args = { before, after, uci: 'c6a6', mover: 'white' as const, inBook: false, prevOpponentClass: null };
+
+  it('a sacrifice regained by a tactic is Brilliant', () => {
+    const passed = new Chess(passTurn(before.fen));
+    expect(passed.turn()).toBe('b');
+    expect(staticExchange(passed, 'c6')).toBe(0);
+    expect(staticExchange(passed, 'a4')).toBeGreaterThan(0);
+    expect(after.lines[0].pv.slice(0, 2)).toEqual(['a8a6', 'a4b5']);
+    const r = classifyPly(args);
+    expect(r.judgement.classification).toBe('best');
+    expect(r.classification).toBe('brilliant');
+  });
+
+  it('a sacrifice regained by a quiet move is not Brilliant', () => {
+    const quiet: PositionEval = { ...after, lines: [{ ...after.lines[0], pv: ['a8a6', 'a4b3'] }, ...after.lines.slice(1)] };
+    const r = classifyPly({ ...args, after: quiet });
+    expect(r.judgement.classification).toBe('best');
+    expect(r.classification).not.toBe('brilliant');
+  });
+
+  it('a desperado with an already attacked piece is not Brilliant', () => {
+    // The c4 bishop is attacked by the b5 pawn: 1.Bxf7+ Kxf7 2.Qb3+ only cashes in a piece that was lost anyway.
+    const fen = 'rnb1r1k1/p3qppp/8/1p6/2B5/2N5/PP3PPP/R2Q1RK1 w - - 0 1';
+    const replyPv = ['g8f7', 'd1b3'];
+    expect(staticExchange(new Chess(passTurn(fen)), 'c4')).toBeGreaterThan(0);
+    const line = new Chess(fenAfter(fen, 'c4f7'));
+    // 1. the reply captures;
+    expect(line.move({ from: 'g8', to: 'f7' }).captured).toBe('b');
+    // 2. the mover is then ≥ 2 down;
+    expect(materialBalance(line.fen(), 'white')).toBeLessThanOrEqual(materialBalance(fen, 'white') - 2);
+    // 3. the next move of the line gives check.
+    line.move({ from: 'd1', to: 'b3' });
+    expect(line.inCheck()).toBe(true);
+
+    const c = ctx({
+      fenBefore: fen,
+      uci: 'c4f7',
+      mover: 'white',
+      before: cp(0),
+      after: cp(0),
+      lines: [{ score: cp(0), pv: ['c4f7', ...replyPv] }],
+      replyPv,
+    });
+    expect(c.judgement.classification).toBe('best');
+    expect(classifyMove(c)).not.toBe('brilliant');
   });
 });
 
@@ -260,10 +464,10 @@ describe('classifyPly (analysis board path)', () => {
     };
     const fa = fenAfter(QH4, 'f3h4');
     const after: PositionEval = { fen: fa, score: cp(880), depth: 14, bestMove: 'g7g5', lines: [{ multipv: 1, depth: 14, score: cp(880), pv: ['g7g5'] }] };
-    expect(classifyPly({ before, after, uci: 'f3h4', mover: 'white', inBook: false, prevOpponentLoss: 40 }).classification).toBe('great');
+    expect(classifyPly({ before, after, uci: 'f3h4', mover: 'white', inBook: false, prevOpponentClass: 'blunder' }).classification).toBe('great');
 
     const fd = fenAfter(QH4, 'd2d3');
     const afterD3: PositionEval = { fen: fd, score: cp(50), depth: 14, bestMove: 'h4h5', lines: [{ multipv: 1, depth: 14, score: cp(50), pv: ['h4h5'] }] };
-    expect(classifyPly({ before, after: afterD3, uci: 'd2d3', mover: 'white', inBook: false, prevOpponentLoss: 40 }).classification).toBe('miss');
+    expect(classifyPly({ before, after: afterD3, uci: 'd2d3', mover: 'white', inBook: false, prevOpponentClass: 'blunder' }).classification).toBe('miss');
   });
 });

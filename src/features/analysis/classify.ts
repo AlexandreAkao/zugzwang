@@ -109,7 +109,7 @@ function signature(p: PositionEval): string {
 export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook | null): (LineMoveClass | null)[] {
   const out: (LineMoveClass | null)[] = [];
   let chain = startsInBook(line.startFen, book);
-  let prevLoss: number | null = null;
+  let prevClass: MoveClass | null = null;
   const terminals = lineTerminals(line);
   for (let i = 0; i < line.plies.length; i++) {
     const ply = line.plies[i];
@@ -119,10 +119,10 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
     const after = evalAt(ply.fen, cache, terminals[i + 1]);
     let result: LineMoveClass | null;
     if (before && after && !before.terminal) {
-      const key: string = `${evalKey(fenBefore)}|${ply.uci}|${signature(before)}|${signature(after)}|${inBook ? 1 : 0}|${prevLoss?.toFixed(1) ?? '-'}`;
+      const key: string = `${evalKey(fenBefore)}|${ply.uci}|${signature(before)}|${signature(after)}|${inBook ? 1 : 0}|${prevClass ?? '-'}`;
       result = plyMemo.get(key) ?? null;
       if (!result) {
-        const r = classifyPly({ before, after, uci: ply.uci, mover: fenTurn(fenBefore), inBook, prevOpponentLoss: prevLoss });
+        const r = classifyPly({ before, after, uci: ply.uci, mover: fenTurn(fenBefore), inBook, prevOpponentClass: prevClass });
         result = { classification: r.classification, winLoss: r.judgement.winLoss };
         if (plyMemo.size > 5000) plyMemo.clear();
         plyMemo.set(key, result);
@@ -132,7 +132,7 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
       result = cls ? { classification: cls, winLoss: null } : null;
     }
     chain = result?.classification === 'book';
-    prevLoss = result?.winLoss ?? null;
+    prevClass = result?.classification ?? null;
     out.push(result);
   }
   return out;

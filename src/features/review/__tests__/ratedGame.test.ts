@@ -19,7 +19,7 @@ const TODAY_CLASSES: string[] = [
   'best', 'excellent', 'excellent', 'inaccuracy', 'inaccuracy', 'best', 'great', 'best', 'mistake', 'best',
   'excellent', 'good', 'inaccuracy', 'excellent', 'best', 'blunder', 'miss', 'best', 'mistake', 'blunder',
   'miss', 'great', 'best', 'blunder', 'miss', 'blunder', 'best', 'good', 'excellent', 'best',
-  'best', 'best', 'great', 'best', 'excellent', 'inaccuracy', 'good', 'good', 'blunder', 'great',
+  'brilliant', 'best', 'great', 'best', 'excellent', 'inaccuracy', 'good', 'good', 'blunder', 'great',
 ];
 
 describe('rated game fixture', () => {

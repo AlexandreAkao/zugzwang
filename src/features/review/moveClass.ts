@@ -1,14 +1,17 @@
 import { Chess, type Move, type Square } from 'chess.js';
 import type { Score } from '../../engine/types';
-import { effectiveBefore, judgeMove, positionWinFor, sameMove, severity, type MoveJudgement } from './classify';
+import { effectiveBefore, judgeMove, positionWinFor, sameMove, severity, worse, type MoveJudgement } from './classify';
 import { materialBalance, replayUci } from './explain';
-import type { Color, MoveClass, PieceKind, PositionEval } from './types';
+import { SERIOUS_CLASSES, type Color, type MoveClass, type PieceKind, type PositionEval } from './types';
 
 /**
  * chess.com-style move classes on top of the lichess judgement (`judgeMove`).
  *
- * All win% values are lichess win% (0..100) for the side that moved; the
- * accuracy math is untouched. Precedence, first match wins:
+ * Win% values are lichess win% (0..100) for the side that moved; the accuracy
+ * math is untouched. A move is classified in three stages (spec §7.4):
+ *
+ * **1. Special classes**, on the objective judgement (`j.classification` and the
+ * objective win%), first match wins:
  *
  * 1. **Book** — the position after the move is in the opening book, every
  *    earlier move of the game was Book too (a contiguous prefix from move 1),
@@ -16,16 +19,24 @@ import type { Color, MoveClass, PieceKind, PositionEval } from './types';
  *    or allowed). A mistake or blunder in a book position ends the prefix
  *    (e.g. 2.g4?? in the "Fool's Mate" line of the Lichess dataset).
  * 2. **Forced** — the only legal move.
- * 3. **Brilliant** — a sound sacrifice (see `isSacrifice`): the move is Best or
- *    Excellent, gives up ≥ 2 pawns of material, the mover is not already
- *    completely winning without it and is not worse than roughly equal after.
+ * 3. **Brilliant** — a sound sacrifice (see `isSacrifice`, including one
+ *    regained by a tactic): the move is Best or Excellent, gives up ≥ 2 pawns
+ *    of material, the mover is not already completely winning without it and
+ *    is not worse than roughly equal after.
  * 4. **Great** — the engine's move, when the best alternative (2nd MultiPV
  *    line) is much worse: the only good move. Needs MultiPV ≥ 2; delivering
  *    mate is just Best.
  * 5. **Miss** — failed to punish: the best move kept a big advantage, the
- *    played move gave most of it away, right after an opponent's error (or
- *    while holding a forced mate), without leaving the mover lost.
- * 6. Otherwise the lichess bucket: Best, Excellent, Good, Inaccuracy, Mistake, Blunder.
+ *    played move gave most of it away, right after an opponent's move whose
+ *    final class is Mistake, Miss or Blunder (or while holding a forced mate),
+ *    without leaving the mover lost.
+ *
+ * **2. The loss band on the mover's rating curve** (`j.rated.classification`):
+ * Best, Excellent, Good, Inaccuracy, Mistake, Blunder.
+ *
+ * **3. Material floor** — only when the objective class is Inaccuracy or worse:
+ * a move that loses ≥ 1 pawn of material (see `materialLost`) is at least an
+ * Inaccuracy, ≥ 3 at least a Mistake, never worse than the objective class.
  */
 export const CLASS_THRESHOLDS = {
   /** Book: worst engine bucket still accepted as a book move. */
@@ -53,10 +64,14 @@ export const CLASS_THRESHOLDS = {
   missMinBestWin: 75,
   /** … the played move kept at most this share of the advantage over 50% … */
   missKeptShare: 0.5,
-  /** … without leaving the mover lost (40% ≈ −1.1; worse stays Mistake/Blunder) … */
+  /** … without leaving the mover lost (40% ≈ −1.1; worse stays Mistake/Blunder). */
   missMinWinAfter: 40,
-  /** … and the chance came from the opponent's previous move losing ≥ this win% (a mistake), or from a forced mate. */
-  missOpponentLoss: 10,
+  /** Floor: material lost (pawns, see `materialLost`) that makes a move at least an Inaccuracy … */
+  floorInaccuracy: 1,
+  /** … and at least a Mistake. */
+  floorMistake: 3,
+  /** Floor: plies replayed to measure the material lost (the move, the reply and the mover's next move). */
+  floorPlies: 3,
 } as const;
 
 /** One pre-move MultiPV line (White-POV score, UCI pv). */
@@ -79,8 +94,8 @@ export interface ClassifyContext {
   lines: ClassifyLine[];
   /** Engine's continuation after the played move (UCI, opponent to move first). */
   replyPv: string[];
-  /** Win% the opponent's previous move lost (their POV); null when unknown. */
-  prevOpponentLoss: number | null;
+  /** Final class of the opponent's previous move; null on the first move (or when unknown). */
+  prevOpponentClass: MoveClass | null;
 }
 
 const VALUE: Record<PieceKind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
@@ -159,7 +174,7 @@ function hangingPieces(chess: Chess, owner: 'w' | 'b'): Hanging[] {
 }
 
 /** `fen` with the other side to move (a "null move"; en passant cleared). */
-function passTurn(fen: string): string {
+export function passTurn(fen: string): string {
   const p = fen.split(' ');
   p[1] = p[1] === 'w' ? 'b' : 'w';
   p[3] = '-';
@@ -245,8 +260,54 @@ export function materialGivenUp(fenBefore: string, line: string[], mover: Color,
 }
 
 /**
+ * Material (pawns) the mover loses with the move, for the floor: the move, the
+ * opponent's best reply and the mover's next move from the engine line
+ * (`floorPlies`), read conservatively as in `materialGivenUp`. With no engine
+ * reply (last move of the game) a quiet move loses nothing.
+ */
+export function materialLost(fenBefore: string, uci: string, replyPv: readonly string[], mover: Color): number {
+  const { floorPlies } = CLASS_THRESHOLDS;
+  return materialGivenUp(fenBefore, [uci, ...replyPv.slice(0, floorPlies - 1)], mover, floorPlies);
+}
+
+/** Play a UCI move on `chess`; null when it is illegal. */
+function playUci(chess: Chess, uci: string): Move | null {
+  try {
+    return chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.length > 4 ? uci[4] : undefined });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Engine line: a sacrifice regained by a tactic (spec §7.6). The opponent's
+ * first reply captures, leaving the mover ≥ `sacrificeMin` pawns down against
+ * the position before the move (what the move itself captured included); the
+ * mover's next move is forcing — a check, or a capture elsewhere than on the
+ * square just taken; and the captured piece was safe before the move (static
+ * exchange 0 on the square it came from, with the turn passed), so a desperado
+ * cashing in a piece that was lost anyway does not count.
+ */
+function regainedByTactic(fenBefore: string, fenAfter: string, uci: string, mover: Color, replyPv: readonly string[]): boolean {
+  if (replyPv.length < 2) return false;
+  const line = safeChess(fenAfter);
+  if (!line) return false;
+  const take = playUci(line, replyPv[0]);
+  if (!take?.captured) return false;
+  if (materialBalance(line.fen(), mover) > materialBalance(fenBefore, mover) - CLASS_THRESHOLDS.sacrificeMin) return false;
+  const next = playUci(line, replyPv[1]);
+  if (!next) return false;
+  if (!line.inCheck() && !(next.captured && next.to !== take.to)) return false;
+  // The taken piece is the one that just moved (it came from `uci`'s origin), or one that stood there already.
+  const origin = (take.to === uci.slice(2, 4) ? uci.slice(0, 2) : take.to) as Square;
+  const passed = safeChess(passTurn(fenBefore));
+  return !!passed && staticExchange(passed, origin) === 0;
+}
+
+/**
  * Is the move a sacrifice (≥ `sacrificeMin` pawns given up)? Either:
- * - static: it leaves a piece en prise (see `leavesPieceEnPrise`); or
+ * - static: it leaves a piece en prise (see `leavesPieceEnPrise`);
+ * - regained by a tactic: see `regainedByTactic` (needs no alternative line); or
  * - engine line: the opponent's first reply captures, the line after the move
  *   ends ≥ `sacrificeMin` pawns down, and the best alternative line gives up at
  *   least `sacrificeMin` less — so the material is given up by choice, not lost anyway.
@@ -260,6 +321,7 @@ export function isSacrifice(
   alternative: ClassifyLine | null,
 ): boolean {
   if (leavesPieceEnPrise(fenBefore, fenAfter, uci, mover)) return true;
+  if (regainedByTactic(fenBefore, fenAfter, uci, mover, replyPv)) return true;
   if (!alternative || replyPv.length === 0) return false;
   const firstReply = replayUci(fenAfter, replyPv, 1);
   if (firstReply.fens.length < 2 || materialBalance(firstReply.fens[1], mover) >= materialBalance(fenAfter, mover)) return false;
@@ -307,14 +369,28 @@ function isMiss(ctx: ClassifyContext): boolean {
   const { judgement: j } = ctx;
   if (j.classification !== 'mistake' && j.classification !== 'blunder') return false;
   if (j.allowedMate !== null) return false;
-  const { missMinBestWin, missKeptShare, missMinWinAfter, missOpponentLoss } = CLASS_THRESHOLDS;
+  const { missMinBestWin, missKeptShare, missMinWinAfter } = CLASS_THRESHOLDS;
   if (j.winBefore < missMinBestWin || j.winAfter < missMinWinAfter) return false;
   if (j.winAfter - 50 > (j.winBefore - 50) * missKeptShare) return false;
-  const opponentErred = ctx.prevOpponentLoss !== null && ctx.prevOpponentLoss >= missOpponentLoss;
+  const opponentErred = ctx.prevOpponentClass !== null && SERIOUS_CLASSES.includes(ctx.prevOpponentClass);
   return opponentErred || (j.missedMate !== null && j.missedMate > 0);
 }
 
-/** Final (chess.com-style) class of a move. See the precedence above. */
+/** The less severe of two classes. */
+function milder(a: MoveClass, b: MoveClass): MoveClass {
+  return severity(a) <= severity(b) ? a : b;
+}
+
+/** Least class a move that loses material must get (null = no floor). See stage 3 above. */
+function materialFloor(ctx: ClassifyContext): MoveClass | null {
+  if (severity(ctx.judgement.classification) < severity('inaccuracy')) return null;
+  const lost = materialLost(ctx.fenBefore, ctx.uci, ctx.replyPv, ctx.mover);
+  if (lost >= CLASS_THRESHOLDS.floorMistake) return 'mistake';
+  if (lost >= CLASS_THRESHOLDS.floorInaccuracy) return 'inaccuracy';
+  return null;
+}
+
+/** Final (chess.com-style) class of a move, in the three stages above. */
 export function classifyMove(ctx: ClassifyContext): MoveClass {
   const j = ctx.judgement;
   if (ctx.inBook && bookAllowed(j)) return 'book';
@@ -322,7 +398,20 @@ export function classifyMove(ctx: ClassifyContext): MoveClass {
   if (isBrilliant(ctx)) return 'brilliant';
   if (isGreat(ctx)) return 'great';
   if (isMiss(ctx)) return 'miss';
-  return j.classification;
+  const cls = j.rated.classification;
+  const floor = materialFloor(ctx);
+  // The floor never goes past the objective class.
+  return floor ? worse(cls, milder(floor, j.classification)) : cls;
+}
+
+/**
+ * Class a move is explained as (`explainReasons`): the final one the user
+ * sees, except the special classes, still explained by the objective judgement.
+ */
+export function explainClass(final: MoveClass, objective: MoveClass): MoveClass {
+  if (final === 'book') return 'book';
+  if (final === 'brilliant' || final === 'great' || final === 'miss' || final === 'forced') return objective;
+  return final;
 }
 
 /** Can a move be labelled before any engine data exists? (Book or Forced, else null.) */
@@ -348,12 +437,15 @@ export function classifyPly(args: {
   uci: string;
   mover: Color;
   inBook: boolean;
-  prevOpponentLoss: number | null;
+  /** Final class of the opponent's previous move (null on the first move). */
+  prevOpponentClass: MoveClass | null;
+  /** Slope of the mover's rating curve (default: the objective `K0`). */
+  k?: number;
 }): PlyClassification {
   const { before, after, uci, mover } = args;
   const afterPv = after.lines[0]?.pv ?? [];
   const eff = effectiveBefore(before, after, afterPv, uci, mover);
-  const judgement = judgeMove(eff.pos, after, mover, uci, eff.bestMove);
+  const judgement = judgeMove(eff.pos, after, mover, uci, eff.bestMove, args.k);
   const classification = classifyMove({
     judgement,
     mover,
@@ -363,7 +455,7 @@ export function classifyPly(args: {
     inBook: args.inBook,
     lines: before.lines,
     replyPv: afterPv,
-    prevOpponentLoss: args.prevOpponentLoss,
+    prevOpponentClass: args.prevOpponentClass,
   });
   return { judgement, classification };
 }

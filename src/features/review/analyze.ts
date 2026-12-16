@@ -16,6 +16,7 @@ import {
   emptyPhaseCounts,
   type GameReview,
   type MistakeRecord,
+  type MoveClass,
   type MoveReview,
   type PositionEval,
   type ReviewIndexEntry,
@@ -228,7 +229,7 @@ export function buildGameReview(
   const recon = reconcileGame(evaluated, game.plies);
   const moveAccs: number[] = [];
   let inBookSoFar = startsInBook(game.startFen, book);
-  let prevLoss: number | null = null;
+  let prevClass: MoveClass | null = null;
   const moves: MoveReview[] = game.plies.map((p, i) => {
     const eff = recon.moves[i];
     const after = recon.values[i + 1];
@@ -251,10 +252,10 @@ export function buildGameReview(
       inBook: inBookSoFar && !!book?.has(p.fenAfter),
       lines: evaluated[i].lines,
       replyPv,
-      prevOpponentLoss: prevLoss,
+      prevOpponentClass: prevClass,
     });
     inBookSoFar = classification === 'book';
-    prevLoss = j.winLoss;
+    prevClass = classification;
 
     const isBest = j.classification === 'best' || (!!bestMove && sameMove(p.uci, bestMove));
     const expl = explainReasons({
