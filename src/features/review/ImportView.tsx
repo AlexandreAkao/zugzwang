@@ -260,7 +260,7 @@ function RemoteImport(props: {
           />
         </div>
         <Select label={t.recentGames} controlSize="sm" className="w-32" value={max} onChange={(e) => setMax(Number(e.target.value))}>
-          {[10, 20, 50].map((n) => (
+          {[1, 5, 10, 20, 50].map((n) => (
             <option key={n} value={n}>
               {n}
             </option>

@@ -110,3 +110,19 @@ it('labels the usernames field', () => {
   fireEvent.blur(field);
   expect(JSON.parse(localStorage.getItem('zugzwang:review:profile') ?? '{}')).toMatchObject({ usernames: ['Alex', 'alex99'] });
 });
+
+it.each([
+  ['Lichess', fetchLichessGames],
+  ['Chess.com', fetchChessComGames],
+] as const)('offers 1, 5, 10, 20 and 50 recent games on %s, 20 preselected, and fetches the chosen count', (site, fetcher) => {
+  vi.mocked(fetcher).mockResolvedValue([]);
+  const card = cardOf(screen.getByLabelText(`Nome de usuário no ${site}`));
+  const count = within(card).getByRole('combobox', { name: 'Partidas recentes' });
+  expect(within(count).getAllByRole('option').map((o) => o.textContent)).toEqual(['1', '5', '10', '20', '50']);
+  expect(count).toHaveValue('20');
+
+  fireEvent.change(count, { target: { value: '1' } });
+  fireEvent.change(within(card).getByLabelText(`Nome de usuário no ${site}`), { target: { value: 'Alex' } });
+  fireEvent.click(within(card).getByRole('button', { name: `Importar do ${site}` }));
+  expect(fetcher).toHaveBeenLastCalledWith('Alex', expect.objectContaining({ max: 1 }));
+});
