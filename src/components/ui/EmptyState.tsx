@@ -5,6 +5,8 @@ import type { LucideIcon } from './icons.ts';
 export interface EmptyStateProps {
   icon?: LucideIcon;
   title: string;
+  /** The title's heading level. A page that is only an empty state uses `'h1'`. */
+  titleAs?: 'h1' | 'h2' | 'h3';
   description?: ReactNode;
   action?: ReactNode;
   secondaryAction?: ReactNode;
@@ -16,6 +18,7 @@ export interface EmptyStateProps {
 export function EmptyState({
   icon: Icon,
   title,
+  titleAs: Title = 'h3',
   description,
   action,
   secondaryAction,
@@ -35,9 +38,11 @@ export function EmptyState({
           <Icon size={24} aria-hidden="true" />
         </span>
       )}
-      <h3 className="text-[15px] font-semibold">{title}</h3>
-      {description && <div className="max-w-md text-fg-muted">{description}</div>}
-      {(action || secondaryAction) && (
+      <Title className={Title === 'h1' ? 'text-2xl font-semibold tracking-tight' : 'text-[15px] font-semibold'}>
+        {title}
+      </Title>
+      {isShown(description) && <div className="max-w-md text-fg-muted">{description}</div>}
+      {(isShown(action) || isShown(secondaryAction)) && (
         <div className="flex flex-wrap justify-center gap-2">
           {action}
           {secondaryAction}
@@ -45,4 +50,9 @@ export function EmptyState({
       )}
     </div>
   );
+}
+
+/** A slot shows unless it is null, undefined or false, so a 0 is not dropped. */
+function isShown(node: ReactNode) {
+  return node !== null && node !== undefined && node !== false;
 }

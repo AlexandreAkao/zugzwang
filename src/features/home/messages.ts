@@ -45,7 +45,11 @@ export const homeMessages = defineMessages({
       emptyReview: 'Revise uma partida para ver onde você mais erra.',
       games: 'Ver minhas partidas',
     },
-    notFound: { title: 'Página não encontrada', back: 'Voltar ao início' },
+    notFound: {
+      title: 'Página não encontrada',
+      body: 'O endereço pode estar errado ou a página foi removida.',
+      back: 'Voltar ao início',
+    },
   },
   en: {
     title: 'Today',
@@ -91,6 +95,10 @@ export const homeMessages = defineMessages({
       emptyReview: 'Review a game to see where you go wrong most.',
       games: 'See my games',
     },
-    notFound: { title: 'Page not found', back: 'Back to home' },
+    notFound: {
+      title: 'Page not found',
+      body: 'The address may be wrong, or the page was removed.',
+      back: 'Back to home',
+    },
   },
 });

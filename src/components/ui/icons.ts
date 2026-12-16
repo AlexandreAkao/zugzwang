@@ -34,5 +34,6 @@ export {
   Database as DataIcon,
   ThumbsUp as ExcellentIcon,
   BookOpen as BookIcon,
+  SearchX as NotFoundIcon,
   type LucideIcon,
 } from 'lucide-react';
