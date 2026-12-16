@@ -883,8 +883,11 @@ async function checkTheme(entry, theme) {
  * element and its ancestors. The background composes each translucent `background-color` from the
  * element up to the first opaque one, an open dialog's own, or the `html` background over white;
  * a positioned element also gets the earlier absolutely positioned siblings under its centre.
- * A `background-image` on the way makes the case `unknown`: it counts and does not fail.
+ * A `background-image` on the way makes the case `unknown`: it is counted and listed with its text,
+ * path and whether it sits in a `.tabs-underline` list (`checkContrast` fails on any other).
  * Required: 4.5 below 24px (below 18.66px at weight 700 or more), 3 above that and for icons.
+ * `checked` counts every text and icon looked at: `texts` + `icons` (measured) + `unknown`.
+ * `boardExcluded` counts those left out by the board rule; `scope` is `dialog` when a modal was open.
  * `sample` (a selector) also returns the measure of the matching elements, pass or fail.
  */
 function measureContrast({ board, sample } = {}) {
@@ -1000,12 +1003,16 @@ function measureContrast({ board, sample } = {}) {
 
   const boards = board ? [...document.querySelectorAll(`[aria-label="${board}"]`)] : [];
   const scope = document.querySelector('dialog:modal') ?? document.body;
-  const result = { checked: 0, texts: 0, icons: 0, unknown: 0, failures: [], samples: [] };
+  const result = { scope: scope === document.body ? 'page' : 'dialog', checked: 0, texts: 0, icons: 0, unknown: 0, unknowns: [], boardExcluded: 0, failures: [], samples: [] };
   for (const el of scope.querySelectorAll('*')) {
-    if (SKIP.has(el.localName) || boards.some((b) => b.contains(el))) continue;
+    if (SKIP.has(el.localName)) continue;
     const icon = el.localName === 'svg' && !el.parentElement.closest('svg') && (el.matches(PAINT) || Boolean(el.querySelector(PAINT)));
     const own = icon ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && /\S/.test(n.textContent));
     if (!icon && own.length === 0) continue;
+    if (boards.some((b) => b.contains(el))) {
+      result.boardExcluded++;
+      continue;
+    }
     if (el.closest(':disabled, [aria-disabled="true"], [inert]')) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility !== 'visible') continue;
@@ -1024,14 +1031,16 @@ function measureContrast({ board, sample } = {}) {
     const opacity = opacityOf(el);
     if (opacity === 0) continue;
     result.checked++;
-    result[icon ? 'icons' : 'texts']++;
     const color = parse(el instanceof SVGElement && !icon ? cs.fill : cs.color);
     const back = background(el, box.left + box.width / 2, box.top + box.height / 2);
     const text = icon ? iconName(el) : own.map((n) => n.textContent).join(' ').trim().replace(/\s+/g, ' ').slice(0, 60);
     if (!back) {
       result.unknown++;
+      // The tab lists' edge shadows are the one known background image under text.
+      result.unknowns.push({ text, path: path(el), tabs: Boolean(el.closest('.tabs-underline')) });
       continue;
     }
+    result[icon ? 'icons' : 'texts']++;
     const size = parseFloat(cs.fontSize);
     const large = size >= 24 || (size >= 18.66 && parseFloat(cs.fontWeight) >= 700);
     const required = icon || large ? 3 : 4.5;
@@ -1044,13 +1053,24 @@ function measureContrast({ board, sample } = {}) {
   return result;
 }
 
+/** Matrix scenes that show a board (the insights page shows its drill's): only there may the board rule leave texts or icons out. */
+const BOARD_SCENES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'insights']);
+
 /**
- * One `contrast` check per capture: the counts go to `entry.data.contrast`, the failures to the check.
- * The measures of the elements matching `sample` (a selector), pass or fail, go to `entry.data.contrast.samples`.
+ * The `contrast` check of one capture, and the checks that it did not pass by measuring nothing:
+ * at least one text measured, every `unknown` inside a `.tabs-underline` list, the board rule
+ * excluding nothing unless the capture has a board (`board`), and the measure scoped to a modal
+ * dialog only when the capture opened one (`dialog`). Counts, unknowns and the board exclusions go
+ * to `entry.data.contrast`, with the measures of the elements matching `sample` (a selector).
  */
-async function checkContrast(entry, sample) {
+async function checkContrast(entry, { board = true, dialog = false, sample } = {}) {
   const c = await call(measureContrast, { board: TEXT[entry.context.locale ?? 'pt-BR'].board, sample });
-  entry.data.contrast = { checked: c.checked, texts: c.texts, icons: c.icons, unknown: c.unknown, ...(sample && { samples: c.samples }) };
+  entry.data.contrast = { scope: c.scope, checked: c.checked, texts: c.texts, icons: c.icons, unknown: c.unknown, boardExcluded: c.boardExcluded, unknowns: c.unknowns, ...(sample && { samples: c.samples }) };
+  const unexplained = c.unknowns.filter((u) => !u.tabs);
+  check(entry, 'contrast: texts measured', '> 0', c.texts, c.texts > 0);
+  check(entry, 'contrast: every unknown inside a tab list', [], unexplained, unexplained.length === 0);
+  if (!board) check(entry, 'contrast: nothing left out as board', 0, c.boardExcluded, c.boardExcluded === 0);
+  check(entry, 'contrast: measured scope', dialog ? 'dialog' : 'page', c.scope, c.scope === (dialog ? 'dialog' : 'page'));
   return check(entry, 'contrast', 'every text >= 4.5 (large >= 3), every icon >= 3', c.failures, c.failures.length === 0);
 }
 
@@ -1263,7 +1283,7 @@ async function captureMatrix() {
           checkLayout(entry, m, scene, size);
           checkOutline(entry, scene, await call(measureOutline));
           await checkPage(entry, scene, size);
-          await checkContrast(entry);
+          await checkContrast(entry, { board: BOARD_SCENES.has(scene) });
           await checkTheme(entry, theme);
         } catch (error) {
           check(entry, 'scene captured', file, String(error.message ?? error), false);
@@ -2010,14 +2030,14 @@ async function contrastOverlays() {
     await clickAt(t.data, namedButton, ['aside', t.data]);
     await waitFor('data dialog', () => document.querySelector('dialog[open]'));
     await settle();
-    await checkContrast(dialog);
+    await checkContrast(dialog, { board: false, dialog: true });
 
     const sheet = newEntry(report.captures, { step: 'phase', scene: 'contrast: More sheet', theme, locale: 'pt-BR', size: MOBILE.join('x') });
     await openScene('today', theme, 'pt-BR', MOBILE);
     await clickAt(t.more, namedButton, ['header', t.more]);
     await waitFor('More sheet open', () => document.querySelector('dialog[open]'));
     await settle();
-    await checkContrast(sheet);
+    await checkContrast(sheet, { board: false, dialog: true });
 
     for (const cls of ['excellent', 'inaccuracy']) {
       const entry = newEntry(report.captures, { step: 'phase', scene: `contrast: review list, ${cls} selected`, theme, locale: 'pt-BR', size: DESKTOP.join('x') });
@@ -2039,7 +2059,7 @@ async function contrastOverlays() {
       entry.data.ply = Number(ply);
       const selected = await call(selectedMove, cls);
       check(entry, `the ${cls} move selected in the list`, true, selected, selected);
-      await checkContrast(entry, 'main [data-ply][aria-current="step"] *');
+      await checkContrast(entry, { sample: 'main [data-ply][aria-current="step"] *' });
     }
   }
 }
