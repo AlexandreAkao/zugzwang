@@ -3,7 +3,7 @@ import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
 import { isMistakeMove } from './analyze.ts';
-import { formatScore } from './classify.ts';
+import { displayLoss, formatScore } from './classify.ts';
 import { renderReasons } from './explain.ts';
 import { fig, figLine, fixed, moveLabel, percent, playedBest } from './format.ts';
 import { LABELS } from './labels.ts';
@@ -79,11 +79,9 @@ export function MoveDetails(props: {
         </dd>
         <dt className="text-fg-muted">{t.winChance}</dt>
         <dd className="text-right text-fg tabular-nums">
-          {percent(move.winBefore, 0, locale)} → {percent(move.winAfter, 0, locale)}
-          {move.winLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(move.winLoss, 1, locale)})</span>}
+          {percent(move.ratedWinBefore, 0, locale)} → {percent(move.ratedWinAfter, 0, locale)}
+          {move.ratedWinLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(displayLoss(move.ratedWinLoss, 1), 1, locale)})</span>}
         </dd>
-        <dt className="text-fg-muted">{t.moveAccuracy}</dt>
-        <dd className="text-right text-fg tabular-nums">{percent(move.accuracy, 0, locale)}</dd>
       </dl>
       {!best && move.bestLineSan.length > 0 && (
         <FeedbackBox tone="success" title={t.bestLine}>

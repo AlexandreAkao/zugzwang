@@ -2,6 +2,7 @@ import type { AnalysisResult, PositionHistory } from '../../engine/types';
 import { terminalOf, terminalPosition, terminalsAlong } from '../review/analyze';
 import { startsInBook, type OpeningBook } from '../review/book';
 import { fenTurn } from '../review/classify';
+import { gameCurve, type GameCurve } from '../review/ratingCurve';
 import { classifyPly, classifyWithoutEngine } from '../review/moveClass';
 import type { MoveClass, PositionEval, ReviewSettings, TerminalKind } from '../review/types';
 import type { MoveLine, Ply } from './line';
@@ -98,18 +99,24 @@ export interface LineMoveClass {
 
 const plyMemo = new Map<string, LineMoveClass>();
 
+/** Memo key of a position's engine result: depth, and every line's score and whole PV (the tactical Brilliant reads past the first move). */
 function signature(p: PositionEval): string {
-  return `${p.depth}:${p.lines.map((l) => `${l.score.type}${l.score.value}${l.pv[0] ?? ''}`).join(',')}`;
+  return `${p.depth}:${p.lines.map((l) => `${l.score.type}${l.score.value}:${l.pv.join(' ')}`).join(',')}`;
 }
 
 /**
  * Class of every move of `line` (null = not enough engine data yet). Book is a
  * contiguous prefix from the first move (or from a book start position).
  */
-export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook | null): (LineMoveClass | null)[] {
+export function classifyLine(
+  line: MoveLine,
+  cache: EvalCache,
+  book: OpeningBook | null,
+  curve: GameCurve = gameCurve(line.headers ?? {}),
+): (LineMoveClass | null)[] {
   const out: (LineMoveClass | null)[] = [];
   let chain = startsInBook(line.startFen, book);
-  let prevLoss: number | null = null;
+  let prevClass: MoveClass | null = null;
   const terminals = lineTerminals(line);
   for (let i = 0; i < line.plies.length; i++) {
     const ply = line.plies[i];
@@ -119,11 +126,13 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
     const after = evalAt(ply.fen, cache, terminals[i + 1]);
     let result: LineMoveClass | null;
     if (before && after && !before.terminal) {
-      const key: string = `${evalKey(fenBefore)}|${ply.uci}|${signature(before)}|${signature(after)}|${inBook ? 1 : 0}|${prevLoss?.toFixed(1) ?? '-'}`;
+      const mover = fenTurn(fenBefore);
+      const k = curve[mover];
+      const key: string = `${evalKey(fenBefore)}|${ply.uci}|${signature(before)}|${signature(after)}|${inBook ? 1 : 0}|${prevClass ?? '-'}|${k}`;
       result = plyMemo.get(key) ?? null;
       if (!result) {
-        const r = classifyPly({ before, after, uci: ply.uci, mover: fenTurn(fenBefore), inBook, prevOpponentLoss: prevLoss });
-        result = { classification: r.classification, winLoss: r.judgement.winLoss };
+        const r = classifyPly({ before, after, uci: ply.uci, mover, inBook, prevOpponentClass: prevClass, k });
+        result = { classification: r.classification, winLoss: r.judgement.rated.winLoss };
         if (plyMemo.size > 5000) plyMemo.clear();
         plyMemo.set(key, result);
       }
@@ -132,7 +141,7 @@ export function classifyLine(line: MoveLine, cache: EvalCache, book: OpeningBook
       result = cls ? { classification: cls, winLoss: null } : null;
     }
     chain = result?.classification === 'book';
-    prevLoss = result?.winLoss ?? null;
+    prevClass = result?.classification ?? null;
     out.push(result);
   }
   return out;

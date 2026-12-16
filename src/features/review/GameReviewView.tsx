@@ -29,7 +29,7 @@ import { QUERY, paths } from '../../lib/paths.ts';
 import { AnalysisStrip } from './AnalysisStrip.tsx';
 import { isMistakeMove } from './analyze.ts';
 import { ClassGlyph } from './ClassGlyph.tsx';
-import { fenTurn, formatScore, opposite, positionWhiteWin } from './classify.ts';
+import { fenTurn, formatScore, opposite, positionWhiteWin, ratedWhiteWin } from './classify.ts';
 import { formatClock, replayClocks } from './clocks.ts';
 import { EvalGraph, type GraphMarker } from './EvalGraph.tsx';
 import { renderReasons } from './explain.ts';
@@ -39,6 +39,7 @@ import { COMMON, GAME } from './messages.ts';
 import { MoveDetails } from './MoveDetails.tsx';
 import { displayOpening } from './openings.ts';
 import { parseGame, type ParsedGame } from './pgn.ts';
+import { gameCurve } from './ratingCurve.ts';
 import { ReviewMoveList } from './ReviewMoveList.tsx';
 import { ReviewSummary } from './ReviewSummary.tsx';
 import { loadSettings, saveSettings } from './store.ts';
@@ -180,7 +181,14 @@ function GameReview({ game: savedGame }: { game: StoredGame }) {
   if (!parsed) return <ReviewError kind="pgnUnreadable" />;
 
   const positions = review?.evals ?? runner.partial;
-  const values = review ? review.whiteWins : parsed.fens.map((_, i) => (positions[i] ? positionWhiteWin(positions[i]) : null));
+  // Before the review is done the graph already follows the curve the headers give.
+  const curve = review ? review.curve : gameCurve(parsed.headers);
+  const values = review
+    ? review.graphWins
+    : parsed.fens.map((_, i) => {
+        const pos = positions[i];
+        return pos ? (curve.rated ? ratedWhiteWin(pos, curve.average) : positionWhiteWin(pos)) : null;
+      });
   const plyInfo = ply > 0 ? parsed.plies[ply - 1] : undefined;
   const fen = parsed.fens[shownPly];
   const evalPos = positions[shownPly];
@@ -310,6 +318,7 @@ function GameReview({ game: savedGame }: { game: StoredGame }) {
         markers={markers}
         phaseStart={review?.phaseStart}
       />
+      {curve.rated && <p className="text-xs text-fg-muted">{t.graphRated}</p>}
       <p className="text-xs text-fg-muted">{t.graphHelp}</p>
     </div>
   );

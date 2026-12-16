@@ -53,6 +53,14 @@ describe('classification and domain labels (en)', () => {
     expect(classLabel('mistake')).toBe('Mistake');
   });
 
+  it('the legend note says moves with a forced mate follow the mate rule, with the classes the UI names', () => {
+    for (const locale of ['pt-BR', 'en'] as const) {
+      const note = LABELS[locale].classNote;
+      expect(note).toMatch(locale === 'en' ? /forced mate.*mate rule/ : /mate forçado.*regra do mate/);
+      for (const c of ['inaccuracy', 'mistake', 'miss', 'blunder'] as const) expect(note).toContain(classLabel(c, locale));
+    }
+  });
+
   it('translates phases, pieces, motifs and colors', () => {
     const en = LABELS.en;
     expect(en.phase).toEqual({ opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' });

@@ -164,6 +164,24 @@ describe('drills', () => {
     expect(p).toMatchObject({ color: 'black', bestMove: 'e2e4', opponent: 'x', playedSan: 'Nf3' });
   });
 
+  it('an objective mistake that gives up material stays a drill', () => {
+    const idx = (m: Partial<MistakeRecord>) => ({ a: entry('a', { white: 60, black: 90 }, [mistake({ ply: 9, classification: 'inaccuracy', winLoss: 11, judged: 'mistake', ...m })]) });
+    expect(buildPuzzles([GAMES[0]], idx({ materialLost: 1 })).map((p) => p.id)).toEqual(['a:9']);
+    expect(buildPuzzles([GAMES[0]], idx({ materialLost: 0 }))).toEqual([]);
+  });
+
+  it('old index entries build drills by the old rule', () => {
+    const old = { ...entry('a', { white: 60, black: 90 }, [mistake({ ply: 9 }), mistake({ ply: 11, classification: 'inaccuracy', winLoss: 6 })]), classifier: 4 };
+    expect(buildPuzzles([GAMES[0]], { a: old }).map((p) => p.id)).toEqual(['a:9']);
+  });
+
+  it('puzzles carry the rated loss', () => {
+    const idx = { a: entry('a', { white: 60, black: 90 }, [mistake({ ply: 9, winLoss: 30, ratedWinLoss: 12 }), mistake({ ply: 11, winLoss: 30 })]) };
+    const [rated, legacy] = buildPuzzles([GAMES[0]], idx);
+    expect(rated.ratedWinLoss).toBe(12);
+    expect(legacy.ratedWinLoss).toBe(30);
+  });
+
   it('schedules with Leitner boxes', () => {
     const now = new Date(2024, 4, 1, 23, 59);
     const s1 = gradeDrill(undefined, true, now);

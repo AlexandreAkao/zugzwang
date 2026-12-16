@@ -4,13 +4,15 @@ import { loadJSON, saveJSON } from '../../lib/storage';
 import { terminalOf } from './analyze';
 import { positionWinFor, sameMove, THRESHOLDS } from './classify';
 import { KEYS } from './store';
-import { SERIOUS_CLASSES, type Color, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
+import { SERIOUS_CLASSES, type Color, type MistakeRecord, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
 import type { Score } from '../../engine/types';
 
 /**
  * "Treinar meus erros": every Erro, Perdeu (miss) or Blunder (or missed/allowed
  * mate) the user made becomes a "find the best move" puzzle, scheduled with a
- * Leitner system.
+ * Leitner system. A move the objective curve judged a Mistake or Blunder that
+ * gives up at least a pawn of material (`isDrillMove`) is a drill too, even when
+ * the player's rating curve rated it lower.
  */
 
 export interface Puzzle {
@@ -28,6 +30,8 @@ export interface Puzzle {
   goodMoves: string[];
   classification: MoveClass;
   winLoss: number;
+  /** Loss on the mover's rating curve, shown next to the class (`winLoss` stays objective and drives the check). */
+  ratedWinLoss: number;
   winBefore: number;
   evalBefore: Score;
   phase: Phase;
@@ -65,6 +69,19 @@ export function puzzleId(gameId: string, ply: number): string {
   return `${gameId}:${ply}`;
 }
 
+/**
+ * A mistake worth a drill: a serious final class, a lost mate, or an objective
+ * mistake/blunder that gives up material even when the rating curve softened it.
+ * Entries older than classifier 5 lack `judged` and `materialLost`: the old rule.
+ */
+export function isDrillMove(m: Pick<MistakeRecord, 'classification' | 'missedMate' | 'judged' | 'materialLost'>): boolean {
+  return (
+    SERIOUS_CLASSES.includes(m.classification) ||
+    m.missedMate !== null ||
+    ((m.judged === 'mistake' || m.judged === 'blunder') && (m.materialLost ?? 0) >= 1)
+  );
+}
+
 /** Build puzzles from the user's serious mistakes in reviewed games. */
 export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIndexEntry>): Puzzle[] {
   const out: Puzzle[] = [];
@@ -73,8 +90,7 @@ export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIn
     if (!entry || !g.playerColor) continue;
     for (const m of entry.mistakes) {
       if (m.color !== g.playerColor || !m.bestMove) continue;
-      const serious = SERIOUS_CLASSES.includes(m.classification) || m.missedMate !== null;
-      if (!serious) continue;
+      if (!isDrillMove(m)) continue;
       out.push({
         id: puzzleId(g.id, m.ply),
         gameId: g.id,
@@ -90,6 +106,7 @@ export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIn
         goodMoves: m.goodMoves.length ? m.goodMoves : [m.bestMove],
         classification: m.classification,
         winLoss: m.winLoss,
+        ratedWinLoss: m.ratedWinLoss ?? m.winLoss,
         winBefore: m.winBefore,
         evalBefore: m.evalBefore,
         phase: m.phase,

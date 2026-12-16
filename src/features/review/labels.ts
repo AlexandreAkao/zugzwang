@@ -56,6 +56,8 @@ interface LabelSet {
   classSentence: Record<MoveClass, (san: string) => string>;
   /** One-line meaning of each class (legend tooltips). */
   classHelp: Record<MoveClass, string>;
+  /** Note under the legend: classes follow the players' ratings. */
+  classNote: string;
   phase: Record<Phase, string>;
   /** "na abertura" / "in the opening". */
   phaseIn: Record<Phase, string>;
@@ -116,12 +118,14 @@ export const LABELS = defineMessages<LabelSet>({
       best: 'O lance escolhido pelo motor.',
       excellent: 'Quase igual ao melhor (perde menos de 2% de chance de vitória).',
       good: 'Perde de 2% a 5% de chance de vitória.',
-      inaccuracy: 'Perde de 5% a 10% de chance de vitória.',
-      mistake: 'Perde de 10% a 15% de chance de vitória.',
+      inaccuracy: 'Perde de 5% a 10% de chance de vitória, ou entrega material.',
+      mistake: 'Perde de 10% a 15% de chance de vitória, ou entrega uma peça.',
       miss: 'Não aproveitou a chance (em geral um erro do adversário) e a vantagem escapou.',
       blunder: 'Perde 15% ou mais de chance de vitória.',
       forced: 'O único lance legal.',
     },
+    classNote:
+      'Quando a partida traz o rating dos jogadores, a chance de vitória é a de jogadores daquele nível. Um lance que entrega material é no mínimo Imprecisão. Um lance que permite mate forçado, ou que deixa escapar o próprio mate, é julgado pela regra do mate (Imprecisão, Erro, Perdeu ou Blunder), seja qual for a perda mostrada.',
     phase: { opening: 'Abertura', middlegame: 'Meio-jogo', endgame: 'Final' },
     phaseIn: { opening: 'na abertura', middlegame: 'no meio-jogo', endgame: 'no final' },
     motif: {
@@ -189,12 +193,14 @@ export const LABELS = defineMessages<LabelSet>({
       best: 'The engine’s choice.',
       excellent: 'Almost as good as the best (loses under 2% winning chances).',
       good: 'Loses 2% to 5% winning chances.',
-      inaccuracy: 'Loses 5% to 10% winning chances.',
-      mistake: 'Loses 10% to 15% winning chances.',
+      inaccuracy: 'Loses 5% to 10% winning chances, or gives away material.',
+      mistake: 'Loses 10% to 15% winning chances, or gives away a piece.',
       miss: 'Failed to punish (usually an opponent’s error) and let the advantage slip.',
       blunder: 'Loses 15% or more winning chances.',
       forced: 'The only legal move.',
     },
+    classNote:
+      "When the game has the players' ratings, winning chances are those of players at that level. A move that gives away material is at least an Inaccuracy. A move that allows a forced mate, or lets one's own forced mate slip, is judged by the mate rule (Inaccuracy, Mistake, Miss or Blunder), whatever loss is shown.",
     phase: { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
     phaseIn: { opening: 'in the opening', middlegame: 'in the middlegame', endgame: 'in the endgame' },
     motif: {

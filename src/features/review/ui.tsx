@@ -81,6 +81,7 @@ export function ClassLegend() {
           {l.classLabel[c]}
         </span>
       ))}
+      <p className="mt-1">{l.classNote}</p>
     </div>
   );
 }

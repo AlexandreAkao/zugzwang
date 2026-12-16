@@ -304,6 +304,7 @@ export const GAME = defineMessages({
     clockUnavailable: 'Tempo restante indisponível',
     graphHelp:
       'Gráfico da chance de vitória das Brancas. Clique para ir ao lance; pontos = lances brilhantes, ótimos, erros, chances perdidas e blunders. Teclas ← → navegam.',
+    graphRated: 'Chance de vitória para jogadores deste nível.',
     graphAria: 'Gráfico de avaliação — clique para ir ao lance',
     presetQuick: 'Rápida (profundidade 10)',
     presetBalanced: 'Equilibrada (profundidade 12)',
@@ -329,7 +330,9 @@ export const GAME = defineMessages({
       'O armazenamento do navegador está cheio: o resumo foi salvo, mas a análise completa precisará ser refeita ao reabrir.',
     summary: 'Resumo',
     summaryPending: 'A precisão e a contagem de lances aparecem quando a análise terminar.',
-    accuracy: 'Precisão',
+    accuracy: 'Precisão (fórmula do lichess)',
+    ratedClasses: (white: string, black: string, site: string) =>
+      `Classes ajustadas ao rating dos jogadores (${white} e ${black}, ${site})`,
     move: 'Lance',
     startPosition: 'Posição inicial. Use → ou clique em um lance para começar.',
     evaluation: (text: string) => `Avaliação: ${text}`,
@@ -338,7 +341,6 @@ export const GAME = defineMessages({
     missedMate: (n: number) => `Lance perdido: mate${n > 0 ? ` em ${n}` : ''}`,
     evalBeforeAfter: 'Avaliação antes → depois',
     winChance: 'Chance de vitória',
-    moveAccuracy: 'Precisão do lance',
     bestLine: 'Melhor linha',
     after: (san: string) => `Depois de ${san}`,
     showBefore: 'Ver posição antes do lance',
@@ -370,6 +372,7 @@ export const GAME = defineMessages({
     clockUnavailable: 'Remaining time unavailable',
     graphHelp:
       'White’s winning chances over the game. Click to jump to a move; dots = brilliant and great moves, mistakes, misses and blunders. ← → keys navigate.',
+    graphRated: 'Winning chances for players of this level.',
     graphAria: 'Evaluation graph — click to jump to a move',
     presetQuick: 'Quick (depth 10)',
     presetBalanced: 'Balanced (depth 12)',
@@ -395,7 +398,9 @@ export const GAME = defineMessages({
       'Browser storage is full: the summary was saved, but the full analysis will have to be redone when you reopen the game.',
     summary: 'Summary',
     summaryPending: 'Accuracy and move counts appear when the analysis ends.',
-    accuracy: 'Accuracy',
+    accuracy: 'Accuracy (lichess formula)',
+    ratedClasses: (white: string, black: string, site: string) =>
+      `Classes adjusted to the players' ratings (${white} and ${black}, ${site})`,
     move: 'Move',
     startPosition: 'Starting position. Press → or click a move to begin.',
     evaluation: (text: string) => `Evaluation: ${text}`,
@@ -404,7 +409,6 @@ export const GAME = defineMessages({
     missedMate: (n: number) => `Missed mate${n > 0 ? ` in ${n}` : ''}`,
     evalBeforeAfter: 'Evaluation before → after',
     winChance: 'Winning chances',
-    moveAccuracy: 'Move accuracy',
     bestLine: 'Best line',
     after: (san: string) => `After ${san}`,
     showBefore: 'Show position before the move',

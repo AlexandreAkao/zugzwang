@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { analyzePositions, buildGameReview, hashPgn, terminalOf, terminalsAlong, toIndexEntry } from '../analyze';
+import {
+  analyzePositions,
+  buildGameReview,
+  CLASSIFIER_VERSION,
+  CLASSIFIER_VERSION_NO_BOOK,
+  hashPgn,
+  terminalOf,
+  terminalsAlong,
+  toIndexEntry,
+} from '../analyze';
+import { K0, OBJECTIVE_CURVE, type GameCurve } from '../ratingCurve';
 import { explainMove } from '../explain';
 import { parseGame } from '../pgn';
-import { DEFAULT_SETTINGS, ERROR_CLASSES } from '../types';
+import { DEFAULT_SETTINGS, ERROR_CLASSES, type PositionEval } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
 const FENS = fensOf(SCHOLAR_SANS);
@@ -284,5 +294,50 @@ describe('explanation heuristics', () => {
     expect(e.text[0]).toBe('Não viu o mate em 1 (Qxf7#).');
     const quiet = explainMove({ ...base, mover: 'white', classification: 'good', fenBefore: FENS[0], fenAfter: FENS[1], san: 'e4', to: 'e4', bestSan: 'd4', bestPv: [], replyPv: [] });
     expect(quiet).toEqual({ motifs: [], text: [] });
+  });
+});
+
+describe('rated review', () => {
+  const HALF: GameCurve = {
+    white: 0.5 * K0,
+    black: 0.5 * K0,
+    average: 0.5 * K0,
+    rated: true,
+    site: 'chesscom',
+    ratings: { white: 676, black: 707 },
+  };
+  const fens = fensOf(['e4', 'e5']);
+  const positions: PositionEval[] = [
+    { fen: fens[0], score: { type: 'cp', value: 0 }, depth: 10, bestMove: 'd2d4', lines: [{ multipv: 1, depth: 10, score: { type: 'cp', value: 0 }, pv: ['d2d4'] }] },
+    { fen: fens[1], score: { type: 'cp', value: -60 }, depth: 10, bestMove: 'e7e5', lines: [{ multipv: 1, depth: 10, score: { type: 'cp', value: -60 }, pv: ['e7e5'] }] },
+    { fen: fens[2], score: { type: 'cp', value: -60 }, depth: 10, bestMove: null, lines: [] },
+  ];
+  const pgn = '[Event "x"]\n\n1. e4 e5 *';
+  const build = (curve: GameCurve) =>
+    buildGameReview('g', pgn, positions, DEFAULT_SETTINGS, '2026-12-16T00:00:00Z', { book: null, curve });
+
+  it('explains a move by its final class', () => {
+    const rated = build(HALF).moves[0];
+    expect(rated.judged).toBe('inaccuracy');
+    expect(rated.classification).toBe('good');
+    expect(rated.reasons).toEqual([]);
+    const objective = build(OBJECTIVE_CURVE).moves[0];
+    expect(objective.judged).toBe('inaccuracy');
+    expect(objective.reasons.map((r) => r.code)).toContain('best_was');
+  });
+
+  it('index entries carry the new fields and generation', () => {
+    expect(toIndexEntry(build(OBJECTIVE_CURVE)).classifier).toBe(CLASSIFIER_VERSION_NO_BOOK);
+    expect(CLASSIFIER_VERSION).toBe(6);
+    expect(CLASSIFIER_VERSION_NO_BOOK).toBe(5);
+    const withBook = buildGameReview('g', pgn, positions, DEFAULT_SETTINGS, 'x', { book: { has: () => false } as never, curve: OBJECTIVE_CURVE });
+    expect(toIndexEntry(withBook).classifier).toBe(CLASSIFIER_VERSION);
+    const entry = toIndexEntry(build(OBJECTIVE_CURVE));
+    expect(entry.mistakes.length).toBeGreaterThan(0);
+    for (const m of entry.mistakes) {
+      expect(m.judged).toBeDefined();
+      expect(m.materialLost).toBeDefined();
+      expect(m.ratedWinLoss).toBeDefined();
+    }
   });
 });

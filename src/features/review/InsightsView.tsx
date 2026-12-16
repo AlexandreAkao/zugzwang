@@ -20,7 +20,7 @@ import { paths } from '../../lib/paths.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import type { Opening } from '../openings/model/types.ts';
 import { tacticsThemeUrl, themeLabel } from '../tactics/themes.ts';
-import { formatScore } from './classify.ts';
+import { displayLoss, formatScore } from './classify.ts';
 import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFilter, type Puzzle } from './drills.ts';
 import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, moveLabel, percent, playerName } from './format.ts';
@@ -395,7 +395,7 @@ function WorstCard({ w }: { w: WorstPosition }) {
         {t.best}
         <span className="font-semibold text-success-text">{w.bestSan ? fig(w.bestSan) : '—'}</span>
         <span className="ml-2 text-xs tabular-nums text-fg-muted">
-          {formatScore(w.evalBefore)} → {formatScore(w.evalAfter)} · −{percent(w.winLoss, 0, locale)}
+          {formatScore(w.evalBefore)} → {formatScore(w.evalAfter)} · −{percent(displayLoss(w.ratedWinLoss ?? w.winLoss, 0), 0, locale)}
         </span>
       </p>
       {firstReason && <p className="text-xs text-fg-muted">{fig(renderReason(firstReason, locale))}</p>}

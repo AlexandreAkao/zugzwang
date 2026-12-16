@@ -95,6 +95,38 @@ describe('InsightsView', () => {
     expect(screen.getByRole('heading', { level: 2, name: /Piores posições/ }).closest('section')).not.toHaveClass('border');
   });
 
+  it('shows the rated win loss next to the class in the worst positions, and the objective one without it', () => {
+    const game = seedMistakes(2);
+    const seeded = loadIndex();
+    const [first, second] = seeded[game.id].mistakes;
+    saveJSON(KEYS.index, {
+      [game.id]: {
+        ...seeded[game.id],
+        mistakes: [
+          { ...first, winLoss: 21.7, ratedWinLoss: 13.0 },
+          { ...second, winLoss: 17.4, ratedWinLoss: undefined },
+        ],
+      },
+    });
+    renderView();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('−13%');
+    expect(text).not.toContain('−22%');
+    expect(text).toContain('−17%');
+  });
+
+  it('never rounds the loss in the worst positions up across the band of its class', () => {
+    const game = seedMistakes(1);
+    const seeded = loadIndex();
+    const [first] = seeded[game.id].mistakes;
+    // A Mistake 0.05 short of the Blunder band must not read as 15.
+    saveJSON(KEYS.index, { [game.id]: { ...seeded[game.id], mistakes: [{ ...first, winLoss: 21.7, ratedWinLoss: 14.95 }] } });
+    renderView();
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('−14%');
+    expect(text).not.toContain('−15%');
+  });
+
   /** Adds a won, mistake-free Italian game to the review index `seedMistakes` saved: a second opening. */
   function seedItalian() {
     const game = saveGame({

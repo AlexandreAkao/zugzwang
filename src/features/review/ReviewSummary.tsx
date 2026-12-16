@@ -49,6 +49,7 @@ export function ReviewSummary({ game, review, settings, status, onSettings, onSt
     <div className="flex flex-col gap-4">
       <p className="font-semibold text-fg">{displayOpening(game.opening ?? null, locale)}</p>
       {review ? (
+        <>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-fg-muted">
@@ -89,6 +90,16 @@ export function ReviewSummary({ game, review, settings, status, onSettings, onSt
             ))}
           </tbody>
         </table>
+        {review.curve.rated && review.curve.ratings && (
+          <p className="text-xs text-fg-muted">
+            {t.ratedClasses(
+              String(review.curve.ratings.white),
+              String(review.curve.ratings.black),
+              review.curve.site === 'lichess' ? 'lichess' : 'chess.com',
+            )}
+          </p>
+        )}
+        </>
       ) : (
         <p className="text-sm text-fg-muted">{t.summaryPending}</p>
       )}

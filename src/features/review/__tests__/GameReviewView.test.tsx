@@ -8,13 +8,26 @@ import { saveGame, type StoredGame } from '../../../lib/games.ts';
 import { paths } from '../../../lib/paths.ts';
 import { REDUCED_MOTION_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
+import { displayLoss } from '../classify.ts';
 import GameReviewView from '../GameReviewView.tsx';
 import { LABELS } from '../labels.ts';
+import { MoveDetails } from '../MoveDetails.tsx';
 import { COMMON, GAME } from '../messages.ts';
 import { displayOpening } from '../openings.ts';
 import { openingOfPgn, parseGame } from '../pgn.ts';
 import * as store from '../store.ts';
-import { fakeEngine, SCHOLAR_PGN } from './testUtils.ts';
+import { fakeEngine, SCHOLAR_PGN, type FakeEval } from './testUtils.ts';
+import { fixed, percent } from '../format.ts';
+
+// A calibrated blitz curve for the rated tests; games without ratings ignore it.
+vi.mock('../ratingCurveData.ts', () => ({
+  RATING_CURVE: {
+    source: 'test',
+    blitz: { a: Math.log(0.5 * 0.00368208), b: 0.3, c: 0, rmin: 800, rmax: 2400 },
+    rapid: null,
+    bullet: 'blitz',
+  },
+}));
 
 const DESKTOP = '(min-width: 64rem)';
 
@@ -26,12 +39,14 @@ function openGame(id: string, ply?: number) {
   );
 }
 
-/** The engine of `sounds mistake jumps…`: 3...Nf6 lets White mate at once. */
-function scholarEngine() {
+/** The engine of `sounds mistake jumps…`: 3...Nf6 lets White mate at once. `extra` adds evaluations by ply. */
+function scholarEngine(extra: Record<number, FakeEval> = {}) {
   const { fens } = parseGame(SCHOLAR_PGN);
+  const more = Object.fromEntries(Object.entries(extra).map(([ply, e]) => [fens[Number(ply)], e]));
   vi.spyOn(engine, 'createEngine').mockImplementation(() => fakeEngine({
     [fens[5]]: { score: { type: 'cp', value: 10 }, pv: ['g7g6'] },
     [fens[6]]: { score: { type: 'mate', value: 1 }, pv: ['h5f7'] },
+    ...more,
   }));
 }
 
@@ -67,6 +82,21 @@ function gatedEngine() {
   };
   hold();
   return { hold, release: () => open() };
+}
+
+const RATED_PGN = SCHOLAR_PGN.replace(
+  '[Result "1-0"]',
+  '[Site "Chess.com"]\n[TimeControl "180"]\n[WhiteElo "676"]\n[BlackElo "707"]\n[Result "1-0"]',
+);
+
+/** Saves the Scholar's mate game and its finished review, rated or not. */
+async function reviewedScholarWith(locale: Locale, pgn: string, extra: Record<number, FakeEval> = {}): Promise<StoredGame> {
+  scholarEngine(extra);
+  const game = saveGame({ pgn, white: 'Alice', black: 'Bob', source: 'pgn', playedAt: null, result: '1-0', playerColor: 'black' })!;
+  const view = openGame(game.id);
+  await screen.findByText(GAME[locale].done);
+  view.unmount();
+  return game;
 }
 
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -227,6 +257,74 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     expect(screen.getByRole('link', { name: c.myGames })).toHaveAttribute('href', '/review');
     expect(screen.getByText(kind === 'notFound' ? t.notFoundHelp : t.pgnUnreadableHelp)).toBeInTheDocument();
     expect(document.title).toBe(`${t[kind]} · Zugzwang`);
+  });
+});
+
+describe.each<Locale>(['pt-BR', 'en'])('the rating-aware review (%s)', (locale) => {
+  const t = GAME[locale];
+
+  it("move details show the mover's rated chances and no move accuracy", async () => {
+    setLocale(locale);
+    // 3.Qh5 drops White from +1.00 to +0.10: a loss without a mate, so the rated curve applies.
+    const game = await reviewedScholarWith(locale, RATED_PGN, { 4: { score: { type: 'cp', value: 100 }, pv: ['b1c3'] } });
+    const review = store.loadReview(game)!;
+    const move = review.moves[4]; // 3.Qh5
+    expect(move.ratedWinLoss).not.toBeCloseTo(move.winLoss, 3);
+    // 3...Nf6 allows Qxf7#: a move with a forced mate shows the objective numbers.
+    expect(review.moves[5].allowedMate).toBe(1);
+    expect(review.moves[5].ratedWinLoss).toBe(review.moves[5].winLoss);
+    openGame(game.id, 5);
+
+    const row = screen.getByText(t.winChance).nextElementSibling!;
+    expect(row).toHaveTextContent(`${percent(move.ratedWinBefore, 0, locale)} → ${percent(move.ratedWinAfter, 0, locale)}`);
+    expect(row).toHaveTextContent(`(−${fixed(displayLoss(move.ratedWinLoss, 1), 1, locale)})`);
+    expect(screen.queryByText(locale === 'en' ? 'Move accuracy' : 'Precisão do lance')).toBeNull();
+  });
+
+  it('the loss next to the class never rounds up across its band', async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, RATED_PGN);
+    // A Mistake 0.05 short of the Blunder band must not read as 15.0.
+    const move = { ...store.loadReview(game)!.moves[4], classification: 'mistake' as const, ratedWinLoss: 14.95 };
+    render(
+      <MemoryRouter>
+        <MoveDetails ply={5} move={move} san={move.san} evalText={null} showBefore={false} onToggleBefore={() => {}} analyzing={false} playerColor="white" />
+      </MemoryRouter>,
+    );
+    const row = screen.getByText(t.winChance).nextElementSibling!;
+    expect(row).toHaveTextContent(`(−${fixed(14.9, 1, locale)})`);
+    expect(row).not.toHaveTextContent(`(−${fixed(15, 1, locale)})`);
+  });
+
+  it('the summary names the accuracy formula and the rated players', async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, RATED_PGN);
+    openGame(game.id);
+    expect(screen.getByText(t.accuracy)).toBeInTheDocument();
+    expect(t.accuracy).toBe(locale === 'en' ? 'Accuracy (lichess formula)' : 'Precisão (fórmula do lichess)');
+    expect(screen.getByText(t.ratedClasses('676', '707', 'chess.com'))).toBeInTheDocument();
+  });
+
+  it('leaves out the rated line without ratings', async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, SCHOLAR_PGN);
+    openGame(game.id);
+    expect(screen.getByText(t.accuracy)).toBeInTheDocument();
+    expect(screen.queryByText(/676/)).toBeNull();
+    expect(screen.queryByText(t.ratedClasses('676', '707', 'chess.com'))).toBeNull();
+  });
+
+  it('the graph says the chances are for players of this level', async () => {
+    setLocale(locale);
+    const rated = await reviewedScholarWith(locale, RATED_PGN);
+    openGame(rated.id);
+    expect(screen.getByText(t.graphRated)).toBeInTheDocument();
+    cleanup();
+
+    const plain = await reviewedScholarWith(locale, SCHOLAR_PGN);
+    openGame(plain.id);
+    expect(screen.getByText(t.graphHelp)).toBeInTheDocument();
+    expect(screen.queryByText(t.graphRated)).toBeNull();
   });
 });
 

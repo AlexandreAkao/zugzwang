@@ -1,4 +1,5 @@
 import type { EngineLine, Score } from '../../engine/types';
+import type { GameCurve } from './ratingCurve.ts';
 
 export type Color = 'white' | 'black';
 export type ByColor<T> = { white: T; black: T };
@@ -127,6 +128,12 @@ export interface MoveReview {
   winBefore: number;
   winAfter: number;
   winLoss: number;
+  /** Win% before/after and the loss on the mover's rating curve (equal to the objective ones without ratings). */
+  ratedWinBefore: number;
+  ratedWinAfter: number;
+  ratedWinLoss: number;
+  /** Pawn-unit material the move gives up (`materialLost` in moveClass.ts). */
+  materialLost: number;
   accuracy: number;
   classification: MoveClass;
   /** Engine-only (lichess) bucket before the book/forced/brilliant/great/miss refinements. */
@@ -160,6 +167,10 @@ export interface GameReview {
   evals: Pick<PositionEval, 'score' | 'terminal' | 'fen'>[];
   /** White win% per position from `evals`. */
   whiteWins: number[];
+  /** White win% per position on the game's average rating curve; the eval graph reads this. Accuracy stays on `whiteWins`. */
+  graphWins: number[];
+  /** Rating curve the review was built on. */
+  curve: GameCurve;
   moves: MoveReview[];
   accuracy: ByColor<number | null>;
   counts: ByColor<Record<MoveClass, number>>;
@@ -185,6 +196,12 @@ export interface MistakeRecord {
   winLoss: number;
   winBefore: number;
   winAfter: number;
+  /** Objective engine-only bucket (`MoveReview.judged`). Absent on entries older than classifier 5. */
+  judged?: MoveClass;
+  /** Material the move gives up. Absent on entries older than classifier 5. */
+  materialLost?: number;
+  /** Win% loss on the mover's rating curve. Absent on entries older than classifier 5. */
+  ratedWinLoss?: number;
   fenBefore: string;
   evalBefore: Score;
   evalAfter: Score;
@@ -214,7 +231,8 @@ export interface ReviewIndexEntry {
    * Classifier generation the entry was built with (see `CLASSIFIER_VERSION` in
    * `analyze.ts`): missing = six lichess buckets only, 1 = chess.com classes
    * without the opening book, 2 = with the book, 3 and 4 = the same (without /
-   * with the book) once threefold repetition became a terminal draw. Older
+   * with the book) once threefold repetition became a terminal draw, 5 and 6
+   * = the classes by rating (without / with the book). Older
    * entries are rebuilt from the cached evaluations (no re-analysis).
    */
   classifier?: number;
