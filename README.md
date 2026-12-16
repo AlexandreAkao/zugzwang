@@ -38,6 +38,7 @@ Next to the language switch is the theme setting: **System** (the default, follo
   - Load a FEN or PGN, or pass `?fen=` or `?pgn=` in the URL.
   - Each move you play gets the same classification as the game review (icon in the move list and on the board) once Stockfish has searched both positions to depth 12. Book and forced moves show up right away.
   - **Classify moves** runs a quick depth-12 pass over a loaded game, with progress and cancel. **Full game review** saves the line to My games and opens its review.
+  - A game opened from its review (**Open in analysis**, `?pgn=…&game=<id>`) shows the review's classes for the game's moves, so both screens agree; moves you play off the game are classified on the board, and the engine panel stays live and independent.
 - **Games** (`/review`): find out what you get wrong, and in which positions.
   - The review uses one to four workers depending on the device. For long games with spare capacity, a preview lets you explore moves while Stockfish finishes a Normal, Deep or timed analysis. Only completed reviews feed statistics and drills.
   - Use **Pause** and **Resume analysis** to continue in the same browser with the same settings. **Balanced** (depth 12) sits between **Quick** (10) and **Normal** (14, the default). When you reanalyze, the previous review stays available until the new one finishes.

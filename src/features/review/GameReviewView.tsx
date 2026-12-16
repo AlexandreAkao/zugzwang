@@ -301,7 +301,7 @@ function GameReview({ game: savedGame }: { game: StoredGame }) {
         {t.nextMistake}
         <NextIcon size={16} aria-hidden="true" />
       </Button>
-      <LinkButton to={paths.analysis({ pgn: game.pgn })} variant="ghost" size="sm">
+      <LinkButton to={paths.analysis({ pgn: game.pgn, game: game.id })} variant="ghost" size="sm">
         {t.openInAnalysis}
       </LinkButton>
     </>

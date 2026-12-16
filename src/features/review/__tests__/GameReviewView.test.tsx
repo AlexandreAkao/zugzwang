@@ -305,6 +305,14 @@ describe.each<Locale>(['pt-BR', 'en'])('the rating-aware review (%s)', (locale) 
     expect(screen.getByText(t.ratedClasses('676', '707', 'chess.com'))).toBeInTheDocument();
   });
 
+  it("opens the analysis with the game's id, so the board shows the review's classes", async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, SCHOLAR_PGN);
+    openGame(game.id);
+    const link = screen.getByRole('link', { name: GAME[locale].openInAnalysis });
+    expect(link).toHaveAttribute('href', paths.analysis({ pgn: game.pgn, game: game.id }));
+  });
+
   it('leaves out the rated line without ratings', async () => {
     setLocale(locale);
     const game = await reviewedScholarWith(locale, SCHOLAR_PGN);

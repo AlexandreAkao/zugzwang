@@ -25,23 +25,26 @@ import { createEngine, formatScore, getEngine, type AnalysisResult, type ChessEn
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displaySan, formatSanLine, gameOverReason, pvToSan, uciToMove } from '../../lib/chess.ts';
-import { saveGame } from '../../lib/games.ts';
+import { getGame, saveGame, type StoredGame } from '../../lib/games.ts';
 import { keepInView } from '../../lib/keepInView.ts';
 import { playMoveSound } from '../../lib/moveSound.ts';
 import { ownsKeys } from '../../lib/ownsKeys.ts';
 import { QUERY, paths } from '../../lib/paths.ts';
-import { analyzePositions } from '../review/analyze.ts';
+import { analyzePositions, buildGameReview, hashPgn } from '../review/analyze.ts';
 import { ClassGlyph } from '../review/ClassGlyph.tsx';
 import { asSentence } from '../review/format.ts';
 import { CLASS_COLOR, CLASS_TEXT, hasCompactGlyph, LABELS } from '../review/labels.ts';
 import { candidateFromParsed, detectPlayerColor, parseGame } from '../review/pgn.ts';
-import { loadProfile } from '../review/store.ts';
+import { loadAnalysis, loadProfile } from '../review/store.ts';
+import type { OpeningBook } from '../review/book.ts';
+import type { GameReview, StoredAnalysis } from '../review/types.ts';
 import { GAME } from '../review/messages.ts';
 import { ClassLegend } from '../review/ui.tsx';
 import { useBook } from '../review/useBook.ts';
 import {
   BATCH_SETTINGS,
   MIN_CLASSIFY_DEPTH,
+  classesFromReview,
   classifyLine,
   positionsToAnalyze,
   rememberEval,
@@ -76,9 +79,32 @@ function initialLine(params: URLSearchParams): { line: MoveLine; error: boolean 
   return parsed ? { line: parsed, error: false } : { line: newLine(), error: true };
 }
 
+/** A stored game and its review analysis, when the game still exists and its analysis matches its PGN. */
+type ReviewLink = { game: StoredGame; analysis: StoredAnalysis };
+
+function reviewLink(gameId: string | null): ReviewLink | null {
+  const game = gameId ? getGame(gameId) : undefined;
+  const analysis = game ? loadAnalysis(game.id) : null;
+  return game && analysis && analysis.pgnHash === hashPgn(game.pgn) ? { game, analysis } : null;
+}
+
+/**
+ * The review of a linked game, built the way the review page builds it (the book changes the
+ * classes: Book moves). Pure: unlike `loadReview`, it writes nothing, so it can run during render.
+ */
+function linkedReview(link: ReviewLink | null, book: OpeningBook | null): GameReview | null {
+  if (!link) return null;
+  const { game, analysis } = link;
+  try {
+    return buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt, { book });
+  } catch {
+    return null;
+  }
+}
+
 export default function AnalysisPage() {
   const [params] = useSearchParams();
-  const key = `${params.get(QUERY.fen) ?? ''}|${params.get(QUERY.pgn) ?? ''}`;
+  const key = `${params.get(QUERY.fen) ?? ''}|${params.get(QUERY.pgn) ?? ''}|${params.get(QUERY.game) ?? ''}`;
   // Remount when the URL position changes so state re-initializes from it.
   return <AnalysisBoard key={key} params={params} />;
 }
@@ -90,8 +116,17 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   const g = useMessages(GAME);
   const navigate = useNavigate();
   const book = useBook();
-  /** Engine results per position, for move classification (live analysis + batch). */
-  const [evals, setEvals] = useState<EvalCache>({});
+  /**
+   * The game this board was opened from, with its review analysis (`?game=`). Its review's classes
+   * label the moves the line shares with it; loading or starting another line drops the link.
+   */
+  const [link, setLink] = useState(() => reviewLink(params.get(QUERY.game)));
+  /**
+   * Engine results per position, for move classification (live analysis + batch). A game opened
+   * from its review starts with the review's raw evaluations (those deep enough to keep), so the
+   * batch does not search those positions again.
+   */
+  const [evals, setEvals] = useState<EvalCache>(() => link?.analysis.positions.reduce(rememberEval, {}) ?? {});
   const [batch, setBatch] = useState<{ done: number; total: number } | null>(null);
   const batchRun = useRef<{ ctrl: AbortController; engine: ChessEngine } | null>(null);
   const [init] = useState(() => initialLine(params));
@@ -199,10 +234,18 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
       });
   }, [current, showArrows]);
 
+  // A game opened from its review shows the review's classes for the moves it shares with it.
+  const reviewed = useMemo(() => linkedReview(link, book), [link, book]);
+
   const lastPly = line.index > 0 ? line.plies[line.index - 1] : null;
   const { startFen, plies, headers } = line;
-  const classes = useMemo(() => classifyLine({ startFen, plies, index: plies.length, headers }, evals, book), [startFen, plies, headers, evals, book]);
+  const fixed = useMemo(() => (reviewed ? classesFromReview(reviewed.moves, { startFen, plies }) : []), [reviewed, startFen, plies]);
+  const classes = useMemo(
+    () => classifyLine({ startFen, plies, index: plies.length, headers }, evals, book, undefined, fixed),
+    [startFen, plies, headers, evals, book, fixed],
+  );
   const lastClass = line.index > 0 ? classes[line.index - 1] : null;
+  const lastFromReview = line.index > 0 && line.index <= fixed.length;
   const badge =
     lastPly && lastClass
       ? {
@@ -228,7 +271,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   /** "Classificar lances": quick batch analysis of every position of the line with a dedicated engine. */
   function classifyAll() {
     stopBatch();
-    const targets = positionsToAnalyze(line, evals);
+    const targets = positionsToAnalyze(line, evals, undefined, fixed.length);
     if (targets.length === 0) {
       setBatchNote({ text: (t) => t.classifyDone, tone: 'ok' });
       return;
@@ -269,6 +312,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
   /** A whole new line: the old one's notes and any classification still running go with it. */
   function replaceLine(next: MoveLine) {
     stopBatch();
+    setLink(null);
     setBatch(null);
     setBatchNote(null);
     setCopyError(null);
@@ -372,6 +416,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
           <span>{l.classSentence[cls](displaySan(lastPly.san))}</span>
         </p>
         <p className="text-xs text-fg-muted">{l.classHelp[cls]}</p>
+        {lastFromReview && <p className="text-xs text-fg-muted">{m.fromReview}</p>}
       </div>
     );
   } else if (lastPly) {
@@ -485,6 +530,7 @@ function AnalysisBoard({ params }: { params: URLSearchParams }) {
             ))}
         </div>
       )}
+      {fixed.length > 0 && <p className="text-xs text-fg-muted">{m.reviewNote}</p>}
       <MoveList line={line} classes={classes} shown={section === 'moves'} onSelect={(i) => setLine((l) => goTo(l, i))} />
       {line.plies.length > 0 && (
         <details className="text-sm">

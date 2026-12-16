@@ -38,6 +38,7 @@ Ao lado da chave de idioma fica a configuração de tema: **Sistema** (o padrão
   - Aceita os parâmetros `?fen=` e `?pgn=` na URL.
   - Cada lance que você joga recebe a mesma classificação da revisão (ícone na lista de lances e no tabuleiro) assim que o Stockfish analisa as duas posições até a profundidade 12. Lances teóricos e forçados aparecem na hora.
   - **Classificar lances** faz uma passada rápida (profundidade 12) por uma partida carregada, com progresso e cancelamento. **Revisar partida completa** salva a linha em Minhas partidas e abre a revisão.
+  - Uma partida aberta pela revisão (**Abrir na análise**, `?pgn=…&game=<id>`) mostra as classes da revisão nos lances da partida, e as duas telas concordam. Os lances que você joga fora da partida são classificados no tabuleiro, e o painel do motor continua ao vivo e independente.
 - **Partidas** (`/review`): importação de partidas (PGN, arquivo `.pgn`, ou usuário do Lichess ou do Chess.com) e análise lance a lance com o Stockfish.
   - A revisão usa de um a quatro workers conforme o aparelho. Em partidas longas, se houver capacidade, uma prévia permite explorar os lances enquanto o Stockfish termina a análise Normal, Profunda ou por tempo. Só a revisão concluída alimenta as estatísticas e os exercícios.
   - Use **Pausar** e **Retomar análise** para continuar no mesmo navegador com a mesma configuração. A opção **Equilibrada** (profundidade 12) fica entre **Rápida** (10) e **Normal** (14, padrão). Ao reanalisar, a revisão anterior continua disponível até a nova terminar.

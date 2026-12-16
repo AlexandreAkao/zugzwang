@@ -5,9 +5,9 @@ import type { Score } from '../../engine/types';
 import { loadBook } from '../review/book';
 import { classifyPly } from '../review/moveClass';
 import { parseGame } from '../review/pgn';
-import type { PositionEval } from '../review/types';
+import type { MoveClass, PositionEval } from '../review/types';
 import { K0, OBJECTIVE_CURVE, type GameCurve } from '../review/ratingCurve';
-import { classifyLine, evalKey, MIN_CLASSIFY_DEPTH, positionsToAnalyze, rememberEval, toPositionEval, type EvalCache } from './classify';
+import { classesFromReview, classifyLine, evalKey, MIN_CLASSIFY_DEPTH, positionsToAnalyze, rememberEval, toPositionEval, type EvalCache } from './classify';
 import { newLine, parseInput, playMove, reviewPgn, type MoveLine } from './line';
 
 function play(sans: string[]): MoveLine {
@@ -150,6 +150,98 @@ describe("classification on the players' rating curve", () => {
     const full = classifyLine(line, cache, null, curveOf(K0, K0)).map((c) => c?.classification);
     expect(full[1]).toBe('blunder');
     expect(full[2]).toBe('miss');
+  });
+});
+
+describe('classes taken from the review', () => {
+  const cp = (value: number): Score => ({ type: 'cp', value });
+  const review = (line: MoveLine, classes: MoveClass[], losses: number[] = classes.map(() => 0)) =>
+    line.plies.map((p, i) => ({
+      fenBefore: i === 0 ? line.startFen : line.plies[i - 1].fen,
+      fenAfter: p.fen,
+      classification: classes[i],
+      ratedWinLoss: losses[i],
+    }));
+
+  // 1.Nf3 f6?! 2.e4: Black goes 0 -> +320 (White), then White drops +320 -> +40.
+  function missLine(): { line: MoveLine; cache: EvalCache } {
+    const line = play(['Nf3', 'f6', 'e4']);
+    const [p0, p1, p2] = line.plies;
+    let cache: EvalCache = {};
+    cache = rememberEval(cache, evalOf(line.startFen, cp(0), ['g1f3'], 14, [{ score: cp(-10), pv: ['d2d4'] }]));
+    cache = rememberEval(cache, evalOf(p0.fen, cp(0), ['e7e5'], 14, [{ score: cp(5), pv: ['d7d5'] }]));
+    cache = rememberEval(cache, evalOf(p1.fen, cp(320), ['f3e5'], 14, [{ score: cp(300), pv: ['d2d4'] }]));
+    cache = rememberEval(cache, evalOf(p2.fen, cp(40), ['e7e5'], 14, [{ score: cp(50), pv: ['d7d5'] }]));
+    return { line, cache };
+  }
+
+  it('takes the matching prefix of the reviewed moves', () => {
+    const game = play(['e4', 'e5', 'Nf3', 'Nc6']);
+    const moves = review(game, ['book', 'book', 'best', 'inaccuracy'], [0, 0, 0, 6.5]);
+    expect(classesFromReview(moves, game)).toEqual([
+      { classification: 'book', winLoss: 0 },
+      { classification: 'book', winLoss: 0 },
+      { classification: 'best', winLoss: 0 },
+      { classification: 'inaccuracy', winLoss: 6.5 },
+    ]);
+    // The board left the game at the third move: only the first two plies are the review's.
+    expect(classesFromReview(moves, play(['e4', 'e5', 'd4']))).toHaveLength(2);
+    // A shorter line keeps what it has; a line from another position has nothing.
+    expect(classesFromReview(moves, play(['e4']))).toHaveLength(1);
+    expect(classesFromReview(moves, play(['d4', 'd5']))).toEqual([]);
+    const fromFen = parseInput('rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1')!;
+    expect(classesFromReview(moves.slice(1), playMove(fromFen, 'e5')!)).toHaveLength(1);
+    expect(classesFromReview(moves, playMove(fromFen, 'e5')!)).toEqual([]);
+    expect(classesFromReview([], game)).toEqual([]);
+  });
+
+  it('matches moves by the position they reach, so a rook move is never a castle', () => {
+    const start = parseInput('4k3/8/8/8/8/8/8/4K2R w K - 0 1')!;
+    const castled = playMove(start, 'O-O')!;
+    expect(classesFromReview(review(castled, ['best']), castled)).toHaveLength(1);
+    // A rook on e1: the review's game played Re1-h1 (e1h1, castling's king-takes-rook spelling) and
+    // the board plays Re1-g1 (e1g1, castling's usual spelling). Different moves, different classes.
+    const rookOnE1 = parseInput('3k4/8/8/8/8/8/8/K3R3 w - - 0 1')!;
+    const toH1 = playMove(rookOnE1, 'Rh1')!;
+    const toG1 = playMove(rookOnE1, 'Rg1')!;
+    expect(toH1.plies[0].uci).toBe('e1h1');
+    expect(classesFromReview(review(toH1, ['blunder']), toG1)).toEqual([]);
+    expect(classesFromReview(review(toG1, ['best']), toH1)).toEqual([]);
+  });
+
+  it('uses the fixed classes verbatim and carries the last one into the next move', () => {
+    const { line, cache } = missLine();
+    const full = classifyLine(line, cache, null, OBJECTIVE_CURVE).map((c) => c?.classification);
+    expect(full).toEqual([expect.any(String), 'blunder', 'miss']);
+
+    // The review says Black's 1...f6 was only Good: 2.e4 punishes nothing, so it is no Miss.
+    const fixed = [{ classification: 'best' as MoveClass, winLoss: 0 }, { classification: 'good' as MoveClass, winLoss: 3 }];
+    const classes = classifyLine(line, cache, null, OBJECTIVE_CURVE, fixed);
+    expect(classes.slice(0, 2)).toEqual(fixed);
+    expect(classes[2]?.classification).not.toBe('miss');
+
+    // And the other way round: a review Blunder makes 2.e4 a Miss even on a soft curve.
+    const soft = { white: K0, black: 0.2 * K0, average: 0.6 * K0, rated: true, site: 'chesscom' as const, ratings: { white: 1200, black: 800 } };
+    expect(classifyLine(line, cache, null, soft)[2]?.classification).not.toBe('miss');
+    const blunder = [fixed[0], { classification: 'blunder' as MoveClass, winLoss: 30 }];
+    expect(classifyLine(line, cache, null, soft, blunder)[2]?.classification).toBe('miss');
+  });
+
+  it('continues the book chain from a fixed Book move', async () => {
+    const book = await loadBook();
+    const line = play(['e4', 'e5', 'Nf3']);
+    const fixed = [{ classification: 'book' as MoveClass, winLoss: 0 }, { classification: 'book' as MoveClass, winLoss: 0 }];
+    expect(classifyLine(line, {}, book, OBJECTIVE_CURVE, fixed)[2]?.classification).toBe('book');
+    const notBook = [fixed[0], { classification: 'best' as MoveClass, winLoss: 0 }];
+    expect(classifyLine(line, {}, book, OBJECTIVE_CURVE, notBook)[2]).toBeNull();
+  });
+
+  it('the batch skips the positions of the fixed moves', () => {
+    const line = play(['e4', 'e5', 'Nf3', 'Nc6']);
+    expect(positionsToAnalyze(line, {}, undefined, 2).map((t) => t.fen)).toEqual(line.plies.slice(1).map((p) => p.fen));
+    expect(positionsToAnalyze(line, {}, undefined, 3).map((t) => t.fen)).toEqual([line.plies[2].fen, line.plies[3].fen]);
+    // Every move known: no position is needed, not even the last one.
+    expect(positionsToAnalyze(line, {}, undefined, 4)).toEqual([]);
   });
 });
 
