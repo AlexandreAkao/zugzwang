@@ -60,9 +60,9 @@ function GameRow({ game }: { game: StoredGame }) {
     <li>
       <Link
         to={paths.reviewGame(game.id)}
-        className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2.5 transition-colors duration-150 hover:bg-surface-2"
+        className="-mx-2 flex items-center gap-2 rounded-control px-2 py-2.5 transition-colors duration-150 hover:bg-surface-2 sm:gap-3"
       >
-        <span className="min-w-[7rem] shrink-0">
+        <span className="shrink-0 sm:min-w-[7rem]">
           <ResultBadge result={game.result} color={game.playerColor} />
         </span>
         <span className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ function GameRow({ game }: { game: StoredGame }) {
         <span className="hidden shrink-0 sm:inline-flex">
           <SourceBadge game={game} />
         </span>
-        <span className="w-24 shrink-0 text-right text-xs tabular-nums text-fg-muted">
+        <span className="shrink-0 text-right text-xs tabular-nums text-fg-muted sm:w-24">
           {formatDate(game.playedAt ?? game.importedAt, locale)}
         </span>
       </Link>

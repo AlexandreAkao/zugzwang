@@ -10,6 +10,8 @@ export interface StatProps {
   icon?: LucideIcon;
   /** `inset` sits inside a card: surface-2 fill, no border, tighter padding. */
   variant?: 'default' | 'inset';
+  /** Compact padding and value on phones, for a row of three; only the `default` variant. */
+  dense?: boolean;
   className?: string;
 }
 
@@ -24,6 +26,7 @@ const VARIANT_CLASSES: Record<NonNullable<StatProps['variant']>, string> = {
   default: 'border border-line bg-surface p-4',
   inset: 'bg-surface-2 p-3',
 };
+const DENSE_CLASSES = 'border border-line bg-surface p-3 sm:p-4';
 
 export function Stat({
   label,
@@ -32,17 +35,25 @@ export function Stat({
   hint,
   icon: Icon,
   variant = 'default',
+  dense = false,
   className,
 }: StatProps) {
+  const compact = dense && variant === 'default';
   return (
-    <div className={cn('rounded-card', VARIANT_CLASSES[variant], className)}>
+    <div className={cn('rounded-card', compact ? DENSE_CLASSES : VARIANT_CLASSES[variant], className)}>
       <div className="flex items-center gap-1.5">
         {Icon && <Icon size={14} aria-hidden="true" className="text-fg-muted" />}
         <span className="text-label font-semibold uppercase tracking-wide text-fg-muted">
           {label}
         </span>
       </div>
-      <span className={cn('block text-2xl font-semibold tabular-nums', VALUE_TONE[tone])}>
+      <span
+        className={cn(
+          'block font-semibold tabular-nums',
+          compact ? 'text-xl sm:text-2xl' : 'text-2xl',
+          VALUE_TONE[tone],
+        )}
+      >
         {value}
       </span>
       {hint != null && <div className="mt-1 block text-xs text-fg-muted">{hint}</div>}

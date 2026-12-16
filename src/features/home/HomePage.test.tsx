@@ -142,15 +142,60 @@ describe('HomePage', () => {
     names.forEach((name, i) => expect(links[i]).toHaveAccessibleName(name));
     // Each block is one tile: the title reads as a link, the description describes it.
     const play = within(card).getByRole('link', { name: 'Jogar contra o Stockfish' });
-    expect(play).toHaveClass('rounded-control', 'hover:bg-surface-2');
     expect(play).toHaveAccessibleDescription('Enfrente o motor em 8 níveis.');
-    expect(within(play).getByText('Jogar contra o Stockfish')).toHaveClass('text-accent-text', 'font-semibold');
+    expect(within(play).getByText('Jogar contra o Stockfish')).toHaveClass('text-fg', 'font-semibold');
     expect(within(play).getByText('Enfrente o motor em 8 níveis.')).toHaveClass('text-fg-muted');
 
     expect(screen.queryByText('Treino do dia')).not.toBeInTheDocument();
     expect(screen.queryByText('Precisão média')).not.toBeInTheDocument();
     expect(screen.queryByText('Rating tático')).not.toBeInTheDocument();
     expect(screen.queryByText('Erros graves por partida')).not.toBeInTheDocument();
+  });
+
+  it('first visit shows each shortcut as a block with a start cue', () => {
+    renderHome();
+    const card = cardOf('Comece por aqui');
+    for (const name of ['Importar partidas', 'Jogar contra o Stockfish', 'Aprender a primeira linha']) {
+      const link = within(card).getByRole('link', { name });
+      // A filled block, no border of its own inside the card.
+      expect(link).toHaveClass('rounded-card', 'bg-surface-2', 'hover:bg-line', 'flex', 'flex-col');
+      expect(link).not.toHaveClass('border');
+      expect(within(link).getByText('Começar')).toHaveClass('text-accent-text');
+    }
+    // The cue is visual: the name stays the title and the description stays the text.
+    expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAccessibleDescription(
+      'Traga suas partidas do Lichess, do Chess.com ou de um PGN.',
+    );
+
+    act(() => setLocale('en'));
+    const en = cardOf('Start here');
+    expect(within(within(en).getByRole('link', { name: 'Import games' })).getByText('Start')).toBeInTheDocument();
+  });
+
+  it('shows the three stats in one row on every width', () => {
+    startOpeningLine();
+    renderHome();
+    const stats = ['Precisão média', 'Rating tático', 'Erros graves por partida'].map(statOf);
+    const row = stats[0].parentElement!;
+    expect(stats.every((s) => s.parentElement === row)).toBe(true);
+    expect(row).toHaveClass('grid', 'grid-cols-3', 'gap-2', 'sm:gap-4');
+    expect(row.className).not.toMatch(/\b\w+:grid-cols-/);
+    for (const stat of stats) expect(stat).toHaveClass('p-3', 'sm:p-4');
+  });
+
+  it('recent games keep their fixed widths only from sm up', () => {
+    saveGame({ pgn: '1. e4 *', white: 'Ana', black: 'Bia', result: '1-0', playerColor: 'white', source: 'pgn', playedAt: '2026.01.31' });
+    renderHome();
+    const row = within(cardOf('Últimas partidas')).getByRole('link');
+    // A tighter gap on phones leaves the players at least 150px at 390px.
+    expect(row).toHaveClass('gap-2', 'sm:gap-3');
+    expect(row).not.toHaveClass('gap-3');
+    const result = within(row).getByText(/1-0/).closest('a > span')!;
+    expect(result).toHaveClass('sm:min-w-[7rem]');
+    expect(result).not.toHaveClass('min-w-[7rem]');
+    const date = within(row).getByText('31/01/2026');
+    expect(date).toHaveClass('sm:w-24');
+    expect(date).not.toHaveClass('w-24');
   });
 
   it('flags more than one serious error per game', () => {

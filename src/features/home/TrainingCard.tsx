@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { Card, ImportIcon, LinkButton, OpeningsIcon, PlayIcon, type LucideIcon } from '../../components/ui/index.ts';
+import { Card, ImportIcon, LinkButton, NextIcon, OpeningsIcon, PlayIcon, type LucideIcon } from '../../components/ui/index.ts';
 import { useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
 import { homeMessages } from './messages.ts';
@@ -54,21 +54,27 @@ function StartHere() {
   ];
   return (
     <Card title={m.title}>
-      <div className="grid gap-6 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-3">
         {steps.map(({ key, to, icon: Icon }) => (
           <Link
             key={key}
             to={to}
             aria-labelledby={`${id}-${key}-title`}
             aria-describedby={`${id}-${key}-text`}
-            className="-m-3 block rounded-control p-3 transition-colors duration-150 hover:bg-surface-2"
+            className="flex flex-col rounded-card bg-surface-2 p-5 transition-colors duration-150 hover:bg-line"
           >
-            <Icon size={20} aria-hidden="true" className="text-accent-text" />
-            <span id={`${id}-${key}-title`} className="mt-2 block font-semibold text-accent-text">
+            <span className="flex self-start rounded-full bg-accent-soft p-2.5 text-accent-text">
+              <Icon size={20} aria-hidden="true" />
+            </span>
+            <span id={`${id}-${key}-title`} className="mt-3 block text-[15px] font-semibold text-fg">
               {m[key].title}
             </span>
             <span id={`${id}-${key}-text`} className="mt-1 block text-fg-muted">
               {m[key].text}
+            </span>
+            <span className="mt-auto flex items-center gap-1 pt-3 font-medium text-accent-text">
+              {m.go}
+              <NextIcon size={16} aria-hidden="true" />
             </span>
           </Link>
         ))}

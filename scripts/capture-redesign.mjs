@@ -98,6 +98,8 @@ const TEXT = {
     todayTraining: 'Treino do dia',
     todayStart: 'Começar treino',
     startHere: 'Comece por aqui',
+    statLabels: ['Precisão média', 'Rating tático', 'Erros graves por partida'],
+    recentGames: 'Últimas partidas',
     nothingDue: 'Nenhuma linha pendente para hoje.',
   },
   en: {
@@ -152,6 +154,8 @@ const TEXT = {
     todayTraining: "Today's training",
     todayStart: 'Start training',
     startHere: 'Start here',
+    statLabels: ['Average accuracy', 'Tactics rating', 'Serious errors per game'],
+    recentGames: 'Recent games',
     nothingDue: 'No lines due today.',
   },
 };
@@ -897,18 +901,81 @@ function measureToday(t) {
   };
 }
 
+/** Today on a phone: each Stat's top and label widths, and the width left for the players in the first recent game. */
+function measureTodayPhone(t) {
+  const stats = t.statLabels.map((label) => {
+    const el = [...document.querySelectorAll('main span')].find((s) => s.textContent.trim() === label);
+    const card = el?.closest('.rounded-card');
+    if (!el || !card) return { label, missing: true };
+    // The label is a flex item: its own box and its row both have to hold the text.
+    const row = el.parentElement;
+    return {
+      label,
+      top: +card.getBoundingClientRect().top.toFixed(1),
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      rowScrollWidth: row.scrollWidth,
+      rowClientWidth: row.clientWidth,
+    };
+  });
+  const recent = [...document.querySelectorAll('main h2')].find((h) => h.textContent.trim() === t.recentGames)?.closest('section');
+  const players = recent?.querySelector('li a span.truncate');
+  return { stats, playersWidth: players ? +players.getBoundingClientRect().width.toFixed(1) : null };
+}
+
+function checkTodayPhone(entry, phone) {
+  entry.data.todayPhone = phone;
+  const found = phone.stats.every((s) => !s.missing);
+  const tops = phone.stats.map((s) => s.top);
+  check(entry, 'three stats on one row', 'same top', tops, found && tops.every((top) => Math.abs(top - tops[0]) <= 0.5));
+  for (const s of phone.stats) {
+    check(
+      entry,
+      `stat label ${s.label} whole`,
+      'scrollWidth <= clientWidth',
+      s.missing ? 'missing' : { label: [s.scrollWidth, s.clientWidth], row: [s.rowScrollWidth, s.rowClientWidth] },
+      !s.missing && s.scrollWidth <= s.clientWidth && s.rowScrollWidth <= s.rowClientWidth,
+    );
+  }
+  check(entry, 'players of the first recent game at least 150px wide', '>= 150', phone.playersWidth, phone.playersWidth !== null && phone.playersWidth >= 150);
+}
+
+/** Whether any element's own text contains `text`. */
+function hasText(text) {
+  return [...document.querySelectorAll('body *')].some((el) =>
+    [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes(text)),
+  );
+}
+
 /** The checks of Today, the first visit and the not-found pages. */
 async function checkPage(entry, scene, [width, height]) {
   if (SINGLE_H1.has(scene)) {
     const h1s = await call(() => document.querySelectorAll('h1').length);
     check(entry, 'a single h1', 1, h1s, h1s === 1);
   }
+  if (scene === 'welcome') {
+    const training = await call(hasText, TEXT['pt-BR'].todayTraining);
+    check(entry, `no ${TEXT['pt-BR'].todayTraining} on a first visit`, false, training, !training);
+  }
   if (scene !== 'today') return;
+  if (width === MOBILE[0]) checkTodayPhone(entry, await call(measureTodayPhone, TEXT['pt-BR']));
   const today = await call(measureToday, TEXT['pt-BR']);
   entry.data.today = today;
   check(entry, `card ${TEXT['pt-BR'].todayTraining}`, true, today.trainingCard, today.trainingCard);
   if (width === MOBILE[0] && height === MOBILE[1]) {
     check(entry, `${TEXT['pt-BR'].todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
+  }
+}
+
+/** Today at 390×844 in English, in both themes: the Stats row and the recent games hold the English copy too. */
+async function todayPhoneEn() {
+  for (const theme of THEMES) {
+    const file = `${theme}-today-en-390.png`;
+    const entry = newEntry(report.captures, { step: 'phase', scene: 'today phone (en)', theme, locale: 'en', size: MOBILE.join('x'), file });
+    await openScene('today', theme, 'en', MOBILE);
+    await screenshot(file);
+    entry.data.file = join(outDir, file);
+    checkTodayPhone(entry, await call(measureTodayPhone, TEXT.en));
   }
 }
 
@@ -2077,6 +2144,7 @@ async function main() {
 
     await captureMatrix();
     for (const [label, run] of [
+      ['today phone (en)', todayPhoneEn],
       ['drills phone', drillsPhone],
       ['review phone', reviewPhone],
       ['review fit', reviewFit],
