@@ -72,6 +72,17 @@ it('retries the failed bot move in the same game and clears the error', async ()
   expect(retry).not.toBeInTheDocument();
 });
 
+it('turn-status stays on screen when the engine fails', async () => {
+  // The bot plays White and its first move fails.
+  saveJSON('play:current', { playerColor: 'black', levelId: 3, moves: [], startedAt: '2026-12-13T12:00:00.000Z' });
+  engine.bestMove.mockRejectedValueOnce(new Error('offline'));
+  renderPage();
+  await advance(0);
+  expect(screen.getByRole('alert')).toHaveTextContent('offline');
+  expect(screen.getByTestId('turn-status')).toHaveTextContent('offline');
+  expect(screen.getByTestId('turn-status')).not.toHaveTextContent(playMessages['pt-BR'].thinking);
+});
+
 describe('PlayPage confirmations', () => {
   describe.each(LOCALES)('in %s', (locale) => {
     const m = playMessages[locale];
@@ -324,7 +335,8 @@ describe('PlayPage workspace', () => {
     expect(live()).toHaveTextContent(m.lost);
     expect(live()).toHaveTextContent('Desistência');
     expect(live()).not.toHaveTextContent('Qh4');
-    expect(screen.getByTestId('game-verdict').closest('.bg-danger-soft')).not.toBeNull();
+    // The verdict's title takes the loss tone.
+    expect(screen.getByTestId('game-verdict').closest('p')).toHaveClass('text-danger-text');
   });
 });
 

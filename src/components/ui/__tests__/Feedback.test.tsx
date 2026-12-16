@@ -99,9 +99,10 @@ describe('Feedback', () => {
 
   it('EmptyState renders without an action or description wrapper', () => {
     const { container } = render(<EmptyState title="Vazio" />);
-    expect(screen.getByRole('heading', { level: 3, name: 'Vazio' })).toBeInTheDocument();
-    expect(container.querySelector('.flex-wrap')).toBeNull();
-    expect(container.querySelector('.text-fg-muted')).toBeNull();
+    const title = screen.getByRole('heading', { level: 3, name: 'Vazio' });
+    // The title is all there is: no description box and no action row.
+    expect(container.firstElementChild!.children).toHaveLength(1);
+    expect(container.firstElementChild).toContainElement(title);
   });
 
   it('titles the empty state at the requested level', () => {
@@ -113,10 +114,31 @@ describe('Feedback', () => {
     expect(h1).toHaveClass('text-2xl', 'font-semibold', 'tracking-tight');
   });
 
+  it('EmptyState focusOnMount focuses its title', () => {
+    render(<EmptyState title="Sessão concluída" titleAs="h2" focusOnMount />);
+    const title = screen.getByRole('heading', { level: 2, name: 'Sessão concluída' });
+    expect(title).toHaveFocus();
+    expect(title).toHaveAttribute('tabindex', '-1');
+  });
+
+  it('EmptyState leaves focus alone by default', () => {
+    render(<EmptyState title="Vazio" />);
+    expect(screen.getByRole('heading', { name: 'Vazio' })).not.toHaveAttribute('tabindex');
+    expect(document.body).toHaveFocus();
+  });
+
   it('keeps a zero description and action', () => {
     const { container } = render(<EmptyState title="Vazio" description={0} action={0} />);
-    expect(container.querySelector('.text-fg-muted')).toHaveTextContent(/^0$/);
-    expect(container.querySelector('.flex-wrap')).toHaveTextContent(/^0$/);
+    // The title, the description box and the action row, each zero in its own box.
+    expect(container.firstElementChild!.children).toHaveLength(3);
+    expect(screen.getAllByText('0')).toHaveLength(2);
+  });
+
+  it('EmptyState hides true and empty-string slots', () => {
+    const { container } = render(<EmptyState title="Vazio" description="" action={true} secondaryAction="" />);
+    // Only the title: no empty description box and no empty action row.
+    expect(container.firstElementChild!.children).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Vazio' })).toBe(container.firstElementChild!.firstElementChild);
   });
 
   it('EmptyState drops the border when bare', () => {

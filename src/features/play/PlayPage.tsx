@@ -6,7 +6,7 @@ import {
   Button,
   FeedbackBox,
   PageHeader,
-  Radio,
+  RadioTile,
   requestConfirm,
   SegmentedControl,
   type FeedbackBoxProps,
@@ -129,30 +129,17 @@ function Setup({ onStart }: { onStart: (game: BotGame) => void }) {
       <div className="flex flex-col gap-1">
         <p className="text-sm text-fg-muted">{m.level}</p>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={m.level}>
-          {BOT_LEVELS.map((l) => {
-            const selected = prefs.levelId === l.id;
-            const select = () => setPrefs((p) => ({ ...p, levelId: l.id }));
-            return (
-              // The whole tile takes a pointer click; the radio inside stays the only keyboard and screen reader control.
-              <div
-                key={l.id}
-                onClick={select}
-                className={cn(
-                  'cursor-pointer rounded-control border px-3 py-2 transition-colors duration-150',
-                  selected ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
-                )}
-              >
-                <Radio
-                  name="level"
-                  value={l.id}
-                  checked={selected}
-                  onChange={select}
-                  label={`${l.id}. ${tx(l.name, locale)}`}
-                  description={<span className="tabular-nums">{l.rating}</span>}
-                />
-              </div>
-            );
-          })}
+          {BOT_LEVELS.map((l) => (
+            <RadioTile
+              key={l.id}
+              name="level"
+              value={String(l.id)}
+              checked={prefs.levelId === l.id}
+              onSelect={() => setPrefs((p) => ({ ...p, levelId: l.id }))}
+              label={`${l.id}. ${tx(l.name, locale)}`}
+              description={<span className="tabular-nums">{l.rating}</span>}
+            />
+          ))}
         </div>
       </div>
       {/* On a phone, Start follows the choices it confirms; on desktop it sits in the panel footer. */}
@@ -319,12 +306,13 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
 
   const sans = history.map((h) => displaySan(h.san));
   const turnText = botTurn ? m.thinking : `${m.yourTurn}${chess.inCheck() ? m.check : ''}`;
+  const engineFailureTitle = engineError ? engineError.message || m.engineError : null;
   /** The last committed move, said by whoever played it: plain SAN for screen readers, figurines on screen. */
   const moveText = (san: string) => (last?.color === game.playerColor[0] ? m.played(san) : m.botPlayed(san));
 
   // The live line reads the last move and whose turn it is, or the result; a resignation adds no move.
   let announcement: string;
-  let feedback: ReactNode = null;
+  let feedback: ReactNode;
   // Once the game is over, the next steps go in the workspace's actions: the panel footer on
   // desktop, visible on every tab, and right under the verdict on phones.
   let actions: ReactNode;
@@ -364,16 +352,16 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
     );
   } else {
     announcement = last ? `${moveText(last.san)} ${turnText}` : turnText;
-    // While the engine has failed, the alert in the Game section speaks for the bot's turn.
     // The turn is said here only, once: the title before the first move, the line under the last move after it.
-    const turn = engineError ? null : turnText;
+    // While the engine has failed, the line carries the failure instead; the alert in the Game section offers the retry.
+    const turn = engineFailureTitle ?? turnText;
     if (last) {
       feedback = (
         <FeedbackBox tone="neutral" title={moveText(displaySan(last.san))} className="tabular-nums">
-          {turn && <p data-testid="turn-status">{turn}</p>}
+          <p data-testid="turn-status">{turn}</p>
         </FeedbackBox>
       );
-    } else if (turn) {
+    } else {
       feedback = (
         <FeedbackBox tone="neutral" title={<span data-testid="turn-status">{turn}</span>} className="tabular-nums" />
       );
@@ -401,7 +389,7 @@ function Match({ game, finished, onChange, onFinish, onNewGame }: MatchProps) {
               {m.retry}
             </Button>
           </div>
-          <FeedbackBox tone="danger" role="alert" title={engineError.message || m.engineError} />
+          <FeedbackBox tone="danger" role="alert" title={engineFailureTitle} />
         </>
       )}
       <div className="flex flex-wrap gap-2">

@@ -115,6 +115,7 @@ export default function GamesView() {
           <EmptyState
             icon={GamesIcon}
             title={t.empty}
+            titleAs="h2"
             description={t.emptyHint}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">
@@ -137,7 +138,7 @@ export default function GamesView() {
               className="self-start"
             />
             {shown.length === 0 ? (
-              <EmptyState title={t.noneInFilter} />
+              <EmptyState title={t.noneInFilter} titleAs="h2" />
             ) : desktop ? (
               <GamesTable items={items} />
             ) : (
@@ -164,7 +165,9 @@ function GamesTable({ items }: { items: GameItemProps[] }) {
             <th className="px-3 py-2 font-medium">{t.colOpening}</th>
             <th className="px-3 py-2 font-medium">{t.colYou}</th>
             <th className="px-3 py-2 font-medium">{t.colStatus}</th>
-            <th className="px-3 py-2" />
+            <th className="px-3 py-2">
+              <span className="sr-only">{t.colActions}</span>
+            </th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -247,8 +250,6 @@ function Players({ game }: { game: StoredGame }) {
   );
 }
 
-const STATUS_PART = "whitespace-nowrap before:inline-block before:w-3 before:text-center before:content-['·']";
-
 function ReviewStatus({ game, entry }: GameItemProps) {
   const t = useMessages(GAMES);
   const locale = useLocale();
@@ -261,10 +262,25 @@ function ReviewStatus({ game, entry }: GameItemProps) {
     // that starts a line, the first one included, shows none.
     <span className="block overflow-hidden text-success-text">
       <span className="-ml-3 flex flex-wrap">
-        <span className={STATUS_PART}>{t.reviewed}</span>
-        {accuracy !== null && <span className={cn(STATUS_PART, 'tabular-nums text-fg')}>{percent(accuracy, 1, locale)}</span>}
-        {blunders > 0 && <span className={cn(STATUS_PART, 'tabular-nums text-danger-text')}>{t.blunders(blunders)}</span>}
+        <StatusPart>{t.reviewed}</StatusPart>
+        {accuracy !== null && <StatusPart className="tabular-nums text-fg">{percent(accuracy, 1, locale)}</StatusPart>}
+        {blunders > 0 && <StatusPart className="tabular-nums text-danger-text">{t.blunders(blunders)}</StatusPart>}
       </span>
+    </span>
+  );
+}
+
+/**
+ * One part of the review status, after its "·", which screen readers skip. `data-clip-separator`
+ * tells the capture script's "labels whole" check that this glyph is clipped out of view on purpose.
+ */
+function StatusPart({ className, children }: { className?: string; children: string }) {
+  return (
+    <span className={cn('whitespace-nowrap', className)}>
+      <span aria-hidden="true" data-clip-separator="" className="inline-block w-3 text-center">
+        ·
+      </span>
+      {children}
     </span>
   );
 }

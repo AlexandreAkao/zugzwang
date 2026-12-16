@@ -5,9 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardArrow } from '../../../components/Board.tsx';
 import { BOARD_ARROW, SQUARE_STYLES } from '../../../components/boardTheme.ts';
 import { setLocale } from '../../../i18n/index.ts';
+import { paths } from '../../../lib/paths.ts';
+import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
+import { setMediaQuery } from '../../../test/matchMedia.ts';
 import { getOpening } from '../data/index.ts';
 import { STANDARD_START_FEN, getLines } from '../model/lines.ts';
-import { computePositions } from '../model/position.ts';
+import { computePositions, sanSquares } from '../model/position.ts';
 import { loadProgress } from '../progressStore.ts';
 import OpeningsPage from '../OpeningsPage.tsx';
 import TrainerSession from '../ui/TrainerSession.tsx';
@@ -91,6 +95,28 @@ function play(move: Move): boolean {
     accepted = board.props!.onMove!(move);
   });
   return accepted;
+}
+
+/** Plays every user move of `sans` as the board asks for it, letting the opponent's pauses run. */
+function finishLine(sans: readonly string[]) {
+  const fens = computePositions(STANDARD_START_FEN, [...sans]).map((p) => p.fen);
+  for (let i = 0; i < sans.length * 2 && !screen.queryByRole('button', { name: 'Next line' }); i++) {
+    act(() => vi.advanceTimersByTime(700));
+    const ply = fens.indexOf(board.props!.fen);
+    if (board.props!.interactive) expect(play(sanSquares(board.props!.fen, sans[ply])!)).toBe(true);
+  }
+  expect(screen.getByRole('button', { name: 'Next line' })).toBeInTheDocument();
+}
+
+/** A one-session TrainerSession over a two-ply line, so the user's single move ends it. */
+function renderShortSession() {
+  setLocale('en');
+  const line = { ...getLines(getOpening('italian')!)[0], id: 'test-line', sans: ['e4', 'e5'] };
+  render(
+    <MemoryRouter>
+      <TrainerSession initialLine={line} pickNext={() => null} exitLabel="Exit" onExit={() => {}} />
+    </MemoryRouter>,
+  );
 }
 
 describe('openings trainer', () => {
@@ -245,5 +271,67 @@ describe('openings trainer', () => {
     expect(screen.queryByText('Your turn')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next line' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Study this line' })).toBeInTheDocument();
+  });
+
+  it('finishing the session moves focus to its heading', async () => {
+    renderShortSession();
+    play({ from: 'e2', to: 'e4' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Next line' }, { timeout: 3000 }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Session complete' })).toHaveFocus();
+    cleanup();
+
+    renderShortSession();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip line' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Session complete' })).toHaveFocus();
+  });
+
+  it('does not take focus when it starts without an opening', () => {
+    setLocale('en');
+    const line = { ...getLines(getOpening('italian')!)[0], openingId: 'missing' };
+    render(
+      <MemoryRouter>
+        <TrainerSession initialLine={line} pickNext={() => null} exitLabel="Exit" onExit={() => {}} />
+      </MemoryRouter>,
+    );
+    const title = screen.getByRole('heading', { level: 2, name: 'Session complete' });
+    expect(title).not.toHaveFocus();
+    expect(title).not.toHaveAttribute('tabindex');
+  });
+
+  it('the line result actions sit in a grid of equal columns, two where they fit and one below', async () => {
+    renderShortSession();
+    play({ from: 'e2', to: 'e4' });
+    const next = await screen.findByRole('button', { name: 'Next line' }, { timeout: 3000 });
+    const actions = [
+      next,
+      screen.getByRole('button', { name: 'Repeat this line' }),
+      screen.getByRole('link', { name: 'Study this line' }),
+      screen.getByRole('button', { name: 'Exit' }),
+    ];
+    const grid = next.parentElement!;
+    // Each column is at least 10rem and at least half the row, so there are never more than two.
+    expect(grid).toHaveClass('grid', 'w-full', 'gap-2', 'grid-cols-[repeat(auto-fit,minmax(max(10rem,calc(50%_-_0.5rem)),1fr))]');
+    for (const action of actions) {
+      expect(action.parentElement).toBe(grid);
+      expect(action).toHaveClass('w-full');
+    }
+  });
+
+  it('keeps heading levels in order on desktop, before and after the line result', () => {
+    vi.useFakeTimers();
+    setMediaQuery(DESKTOP_QUERY, true);
+    setLocale('en');
+    const line = getLines(getOpening('italian')!).find((l) => l.sans.length === 9)!;
+    render(
+      <MemoryRouter initialEntries={[paths.openingTrain('italian', { line: line.id })]}>
+        <Routes>
+          <Route path="/openings/*" element={<OpeningsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Start training/ }));
+    expectHeadingOrder();
+    finishLine(line.sans);
+    expectHeadingOrder();
   });
 });

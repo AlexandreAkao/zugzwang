@@ -1,8 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Button, Card, Checkbox, PageHeader, Radio, Select, TacticsIcon } from '../../../components/ui.tsx';
+import { Button, Card, Checkbox, PageHeader, RadioTile, Select, TacticsIcon } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
-import { cn } from '../../../lib/cn.ts';
 import { QUERY, paths } from '../../../lib/paths.ts';
 import { getOpening } from '../data/index.ts';
 import { openingsMessages } from '../messages.ts';
@@ -98,11 +97,12 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
         <p className="mb-4 text-fg-muted">{m.intro(opening.side)}</p>
 
         <div className="flex flex-col gap-2" role="radiogroup" aria-label={m.modeLabel}>
-          <ModeTile
+          <RadioTile
+            name="opponent-mode"
             value="variation"
-            current={mode}
-            onSelect={setMode}
-            title={m.specificTitle}
+            checked={mode === 'variation'}
+            onSelect={() => setMode('variation')}
+            label={<span className="font-medium">{m.specificTitle}</span>}
             description={m.specificDescription(opening.side)}
           >
             <Select
@@ -120,13 +120,14 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
                 </option>
               ))}
             </Select>
-          </ModeTile>
+          </RadioTile>
 
-          <ModeTile
+          <RadioTile
+            name="opponent-mode"
             value="custom"
-            current={mode}
-            onSelect={setMode}
-            title={m.customTitle}
+            checked={mode === 'custom'}
+            onSelect={() => setMode('custom')}
+            label={<span className="font-medium">{m.customTitle}</span>}
             description={m.customDescription}
           >
             <div className="mb-2 flex gap-1">
@@ -167,13 +168,14 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
                 });
               }}
             />
-          </ModeTile>
+          </RadioTile>
 
-          <ModeTile
+          <RadioTile
+            name="opponent-mode"
             value="random"
-            current={mode}
-            onSelect={setMode}
-            title={m.randomTitle}
+            checked={mode === 'random'}
+            onSelect={() => setMode('random')}
+            label={<span className="font-medium">{m.randomTitle}</span>}
             description={m.randomDescription(opening.side)}
           />
         </div>
@@ -195,45 +197,6 @@ function Train({ opening, variation, line }: { opening: Opening; variation: stri
           </ul>
         )}
       </Card>
-    </div>
-  );
-}
-
-/** A mode as a tile, like Play's levels: the whole tile takes a pointer click, the radio is the only keyboard stop. */
-function ModeTile({
-  value,
-  current,
-  onSelect,
-  title,
-  description,
-  children,
-}: {
-  value: Mode;
-  current: Mode;
-  onSelect: (m: Mode) => void;
-  title: string;
-  description: string;
-  children?: ReactNode;
-}) {
-  const active = value === current;
-  const select = () => onSelect(value);
-  return (
-    <div
-      onClick={select}
-      className={cn(
-        'cursor-pointer rounded-control border px-3 py-2 transition-colors duration-150 motion-reduce:transition-none',
-        active ? 'border-accent bg-accent-soft' : 'border-line hover:border-line-strong',
-      )}
-    >
-      <Radio
-        name="opponent-mode"
-        value={value}
-        checked={active}
-        onChange={select}
-        label={<span className="font-medium">{title}</span>}
-        description={description}
-      />
-      {children && <div className="mt-2 pl-6">{children}</div>}
     </div>
   );
 }

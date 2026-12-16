@@ -24,8 +24,16 @@ interface ActiveRun {
   flush: () => void;
 }
 
-/** The view is keyed by game id. Only a completed, full-depth review enters the index. */
-export function useReviewRunner(game: StoredGame, parsed: ParsedGame | null, settings: ReviewSettings) {
+/**
+ * The view is keyed by game id. Only a completed, full-depth review enters the index. When that
+ * review finds the opening of a game saved without one, it stores it and passes it to `onOpening`.
+ */
+export function useReviewRunner(
+  game: StoredGame,
+  parsed: ParsedGame | null,
+  settings: ReviewSettings,
+  onOpening?: (opening: string) => void,
+) {
   const [built, setReview] = useState<GameReview | null>(() => loadReview(game));
   const [preview, setPreview] = useState<GameReview | null>(null);
   const [draft, setDraft] = useState(() => parsed && loadDraft(game, parsed.fens));
@@ -133,7 +141,7 @@ export function useReviewRunner(game: StoredGame, parsed: ParsedGame | null, set
         setStatus('done');
         if (!game.opening) {
           const opening = openingOfPgn(game.pgn);
-          if (opening) updateGame(game.id, { opening });
+          if (opening && updateGame(game.id, { opening })) onOpening?.(opening);
         }
       })
       .catch((e: unknown) => {
@@ -142,7 +150,7 @@ export function useReviewRunner(game: StoredGame, parsed: ParsedGame | null, set
         setError(e instanceof Error ? e.message : String(e));
         setStatus('error');
       });
-  }, [built, canResume, draft, game, parsed, settings, stopRun]);
+  }, [built, canResume, draft, game, parsed, settings, stopRun, onOpening]);
 
   const cancel = useCallback(() => {
     stopRun();

@@ -1,16 +1,18 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Chess } from 'chess.js';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardProps } from '../../../components/Board.tsx';
 import { BOARD_ARROW, SQUARE_STYLES } from '../../../components/boardTheme.ts';
 import type { Score } from '../../../engine/types';
 import { setLocale, type Locale } from '../../../i18n/index.ts';
 import { REDUCED_MOTION_QUERY } from '../../../lib/useMediaQuery.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import { loadDrillStates, puzzleId, recordDrillResult } from '../drills.ts';
 import DrillsView from '../DrillsView.tsx';
 import InsightsView from '../InsightsView.tsx';
+import ReviewPage from '../ReviewPage.tsx';
 import { DRILLS } from '../messages.ts';
 import { seedMistakes } from './testUtils.ts';
 
@@ -316,4 +318,33 @@ it('cannot introduce an eleventh drill by skipping and switching filters', () =>
   fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }));
   expect(screen.getByText('Faltam 10 exercícios nesta sessão.')).toBeInTheDocument();
   expect(Object.values(loadDrillStates()).every((s) => s.attempts === 0)).toBe(true);
+});
+
+describe('headings under the games page', () => {
+  function renderPage(path: string) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/review/*" element={<ReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('keeps heading levels in order when no drill matches the filters', () => {
+    seedMistakes(1);
+    renderPage('/review/train?phase=endgame');
+    expect(screen.getByRole('heading', { level: 2, name: 'Nenhum exercício corresponde aos filtros.' })).toBeInTheDocument();
+    expectHeadingOrder();
+  });
+
+  it('keeps heading levels in order once every drill is done', () => {
+    seedMistakes(1);
+    renderPage('/review/train');
+    play('e2', 'e4');
+    cleanup();
+    renderPage('/review/train');
+    expect(screen.getByRole('heading', { level: 2, name: 'Tudo em dia!' })).toBeInTheDocument();
+    expectHeadingOrder();
+  });
 });

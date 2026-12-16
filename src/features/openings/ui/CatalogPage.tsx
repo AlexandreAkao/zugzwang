@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { paths } from '../../../lib/paths.ts';
-import { Badge, LinkButton, PageHeader, ProgressBar, SegmentedControl, Stat } from '../../../components/ui.tsx';
+import { Badge, LinkButton, PageHeader, ProgressBar, SectionTitle, SegmentedControl, Stat } from '../../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../../i18n/index.ts';
 import { cn } from '../../../lib/cn.ts';
 import { OPENINGS } from '../data/index.ts';
@@ -108,7 +108,7 @@ export default function CatalogPage() {
 function Section({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (
     <section className="mb-6">
-      <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+      <SectionTitle>{title}</SectionTitle>
       <p className="mb-4 text-sm text-fg-muted">{subtitle}</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
@@ -128,7 +128,7 @@ function OpeningCard({ opening, progress, today }: { opening: Opening; progress:
     >
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-[15px] font-semibold text-fg">{name}</h3>
+          <SectionTitle as="h3">{name}</SectionTitle>
           <p className="text-xs text-fg-muted">{locale === 'pt-BR' ? `${opening.name.en} · ${opening.eco}` : opening.eco}</p>
         </div>
         <SideBadge side={opening.side} />

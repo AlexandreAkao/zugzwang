@@ -290,6 +290,24 @@ describe('keeps the active tab whole inside a list that overflows', () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
+
+  it('LinkTabs brings a link Tab reaches, focus ring included, whole into view', () => {
+    fakeLayout(160);
+    const routes = [
+      { to: '/review', label: 'Partidas', end: true },
+      { to: '/review/import', label: 'Importar' },
+      { to: '/review/insights', label: 'Desempenho' },
+    ];
+    render(<MemoryRouter initialEntries={['/review']}><LinkTabs aria-label="Seções" items={routes} /></MemoryRouter>);
+    const nav = screen.getByRole('navigation', { name: 'Seções' });
+    expect(nav.scrollLeft).toBe(0);
+    // Every link is a Tab stop; the last one ends at 312px plus the 4px focus slack.
+    screen.getByRole('link', { name: 'Desempenho' }).focus();
+    expect(nav.scrollLeft).toBe(156);
+    screen.getByRole('link', { name: 'Partidas' }).focus();
+    expect(nav.scrollLeft).toBe(0);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
 });
 
 it('fades the underline bar in and out with the colour transition', () => {

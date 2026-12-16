@@ -76,12 +76,14 @@ function RouteError() {
   }
 
   return (
+    // It takes the whole page's place, so its title is the page's h1.
     <EmptyState
       title={m.title}
+      titleAs="h1"
       description={
         <>
           <p>{m.description}</p>
-          {exportFailed && <p role="alert" className="mt-2 text-danger">{data.errors.export}</p>}
+          {exportFailed && <p role="alert" className="mt-2 text-danger-text">{data.errors.export}</p>}
         </>
       }
       action={

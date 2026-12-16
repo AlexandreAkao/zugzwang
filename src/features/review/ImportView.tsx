@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Button, Card, FeedbackBox, ImportIcon, LinkButton, Select } from '../../components/ui.tsx';
+import { buttonClass } from '../../components/ui/buttonClasses.ts';
+import { cn } from '../../lib/cn.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
@@ -123,7 +125,7 @@ export default function ImportView() {
       </div>
 
       {report && (
-        <section ref={reportRef} tabIndex={-1} aria-label={t.resultTitle(report.source)} className="mt-6 scroll-mt-16">
+        <section ref={reportRef} tabIndex={-1} aria-label={t.resultTitle(report.source)} className="mt-6 lg:scroll-mt-16">
           <ImportReport report={report} />
         </section>
       )}
@@ -140,11 +142,11 @@ const PGN_FIELD_CLASS =
   'w-full resize-y rounded-control border border-line bg-surface px-3 py-2 font-mono text-xs text-fg placeholder:text-fg-muted ' +
   'focus:border-line-strong lg:min-h-40 lg:grow lg:basis-40';
 
-/** A file input dressed as a small secondary button; the ring shows while the hidden input has focus. */
-const FILE_BUTTON_CLASS =
-  'inline-flex h-8 w-fit cursor-pointer items-center gap-2 rounded-control border border-line bg-surface-2 px-3 text-sm ' +
-  'font-medium text-fg transition-colors duration-150 hover:border-line-strong ' +
-  'focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent';
+/** A file input dressed as a small secondary button; the ring shows on the label while the hidden input has focus. */
+const FILE_BUTTON_CLASS = cn(
+  buttonClass('secondary', 'sm'),
+  'w-fit cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent',
+);
 
 function PgnImport({ onImported, getUsernames }: { onImported: (o: ImportOutcome, errors: string[]) => void; getUsernames: () => string[] }) {
   const t = useMessages(IMPORT);

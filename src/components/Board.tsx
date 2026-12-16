@@ -224,7 +224,16 @@ export function Board({
   return (
     <div className={cn('relative w-full select-none', className)}>
       {/* Only the library host is named and locked: the badge and the promotion picker stay outside. */}
-      <div ref={host} role={canInteract ? 'group' : 'img'} aria-label={m.label} tabIndex={-1}>
+      {/* Pieces tile the board edge to edge and the board clips its edges, so a focused piece's
+          ring goes 2px inside its square (dnd-kit's draggable) instead of 2px out. Important: the
+          global :focus-visible outline is unlayered and would beat a plain utility. */}
+      <div
+        ref={host}
+        role={canInteract ? 'group' : 'img'}
+        aria-label={m.label}
+        tabIndex={-1}
+        className="[&_[aria-roledescription=draggable]:focus-visible]:-outline-offset-2!"
+      >
         <Chessboard
           options={{
             id: `board-${id.replace(/:/g, '')}`,

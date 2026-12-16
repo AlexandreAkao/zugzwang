@@ -31,6 +31,8 @@ export const shellMessages = defineMessages({
     data: {
       title: 'Seus dados',
       local: 'Seus dados ficam apenas neste navegador.',
+      warning:
+        'Seu progresso fica só neste navegador: limpar os dados do navegador apaga tudo. Exporte um backup para guardar ou levar para outro computador.',
       engine: 'Motor Stockfish, licença GPLv3.',
       exportBackup: 'Exportar backup',
       exportBackupHint: 'Arquivo .json com aberturas, táticas, partidas e revisões.',
@@ -89,6 +91,8 @@ export const shellMessages = defineMessages({
     data: {
       title: 'Your data',
       local: 'Your data stays in this browser only.',
+      warning:
+        'Your progress lives only in this browser: clearing the browser data erases it. Export a backup to keep it safe or move it to another computer.',
       engine: 'Stockfish engine, GPLv3 license.',
       exportBackup: 'Export backup',
       exportBackupHint: 'A .json file with your openings, tactics, games and reviews.',

@@ -45,8 +45,9 @@ export function PageHeader({
         <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 text-fg-muted">{subtitle}</p>}
       </div>
-      {/* The title gives way to the actions, so a button never wraps its own label. */}
-      {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+      {/* The actions wrap among themselves; a button never wraps its own label (see BUTTON_VARIANTS), and the box
+          never gets narrower than its widest button. */}
+      {actions && <div className="flex flex-wrap gap-2 sm:justify-end">{actions}</div>}
     </div>
   );
 }

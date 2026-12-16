@@ -9,6 +9,14 @@ afterEach(cleanup);
 
 type Key = 'a' | 'b';
 
+/** The desktop panel card: the nearest element that holds both the tabs and `panel`. */
+function panelCard(panel: HTMLElement): HTMLElement {
+  const range = document.createRange();
+  range.setStartBefore(screen.getByRole('tablist'));
+  range.setEndAfter(panel);
+  return range.commonAncestorContainer as HTMLElement;
+}
+
 function sections(draft = '', onDraft: (text: string) => void = () => {}): WorkspaceSection<Key>[] {
   return [
     { key: 'a', label: 'A', content: <p>conteúdo A</p> },
@@ -100,8 +108,8 @@ describe('BoardWorkspace', () => {
     expect(boardColumn).toContainElement(screen.getByText('tabuleiro'));
     expect(boardColumn).toContainElement(below);
     expectInDocumentOrder([screen.getByText('controles'), below]);
-    const panel = screen.getByRole('tabpanel', { name: 'A' }).closest('.rounded-card');
-    expect(panel).not.toBeNull();
+    const panel = panelCard(screen.getByRole('tabpanel', { name: 'A' }));
+    expect(boardColumn).not.toContainElement(panel);
     expect(panel).not.toContainElement(below);
     expect(liveNodes(container)).toHaveLength(1);
     expect(liveNodes(container)[0]).toBe(live);
@@ -160,6 +168,31 @@ describe('BoardWorkspace', () => {
     expect(body).toHaveTextContent('conteúdo A');
   });
 
+  it('leaves room inside the clipped panel for the focus ring of its scrolling body', () => {
+    setMediaQuery(DESKTOP_QUERY, true);
+    const view = render(<Harness />);
+    // 4px of margin for the 2px ring and its 2px offset; 12px of padding keep the content at 16px.
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('tabindex', '0');
+    expect(panel).toHaveClass('m-1', 'p-3');
+    view.unmount();
+    render(<BoardWorkspace board={<div />} announcement="" panelLabel="Painel" sections={[sections()[0]]} active="a" onChange={() => {}} />);
+    expect(screen.getByRole('region', { name: 'A' })).toHaveClass('m-1', 'p-3');
+  });
+
+  it('each desktop tab panel starts with a screen-reader h2 named like its tab', () => {
+    setMediaQuery(DESKTOP_QUERY, true);
+    render(<Harness />);
+
+    for (const name of ['A', 'B']) {
+      const panel = document.getElementById(screen.getByRole('tab', { name }).getAttribute('aria-controls')!)!;
+      const first = panel.firstElementChild!;
+      expect(first.tagName).toBe('H2');
+      expect(first).toHaveTextContent(name);
+      expect(first).toHaveClass('sr-only');
+    }
+  });
+
   it('renders the board, controls and actions once on desktop, with the actions on every tab', () => {
     setMediaQuery(DESKTOP_QUERY, true);
     render(<Harness />);
@@ -212,7 +245,7 @@ describe('BoardWorkspace', () => {
     expect(grid.style.gridTemplateColumns).toBe(`min(${side}, 100% - 344px) minmax(320px, 440px)`);
     expect(grid.style.maxWidth).toBe(`calc(${side} + 464px)`);
     expect(grid.style.columnGap).toBe('24px');
-    const panel = screen.getByRole('tablist').closest<HTMLElement>('.rounded-card');
-    expect(panel?.style.maxHeight).toBe('clamp(320px, 100vh - 220px, 640px)');
+    const panel = panelCard(screen.getByRole('tabpanel'));
+    expect(panel.style.maxHeight).toBe('clamp(320px, 100vh - 220px, 640px)');
   });
 });

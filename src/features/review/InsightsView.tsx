@@ -10,6 +10,7 @@ import {
   FeedbackBox,
   LinkButton,
   ProgressBar,
+  SectionTitle,
   Stat,
 } from '../../components/ui.tsx';
 import { tx, useLocale, useMessages } from '../../i18n/index.ts';
@@ -25,6 +26,7 @@ import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, moveLabel, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
 import { computeInsights, type Insights, type WorstPosition } from './insights.ts';
+import { BarLabel, PhaseBar } from './PhaseBar.tsx';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
 import { MOVE_CLASSES } from './types.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
@@ -92,6 +94,7 @@ export default function InsightsView() {
           <EmptyState
             icon={AnalysisIcon}
             title={t.none}
+            titleAs="h2"
             description={t.noneHelp}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">
@@ -168,17 +171,15 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
           <ul className="flex flex-col gap-4">
             {ins.byPhase.map((p) => (
               <li key={p.phase}>
-                <BarLabel label={l.phase[p.phase]}>
-                  {p.seriousPer100 === null ? t.noMoves : t.seriousPer100(fixed(p.seriousPer100, 1, locale))}
-                </BarLabel>
-                <ProgressBar size="sm" tone="danger" value={p.seriousPer100 ?? 0} max={maxPhase} aria-label={l.phase[p.phase]} />
-                <p className="mt-1 text-xs text-fg-muted">
-                  <span style={{ color: CLASS_TEXT.blunder }}>{t.nBlunders(p.blunders)}</span> ·{' '}
-                  <span style={{ color: CLASS_TEXT.miss }}>{t.nMisses(p.misses)}</span> ·{' '}
-                  <span style={{ color: CLASS_TEXT.mistake }}>{t.nMistakes(p.mistakes)}</span> ·{' '}
-                  <span style={{ color: CLASS_TEXT.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> · {t.nMoves(p.moves)}
-                </p>
-                <RedoLink puzzles={puzzles} filter={{ phase: p.phase }} />
+                <PhaseBar phase={p.phase} seriousPer100={p.seriousPer100} max={maxPhase}>
+                  <p className="mt-1 text-xs text-fg-muted">
+                    <span style={{ color: CLASS_TEXT.blunder }}>{t.nBlunders(p.blunders)}</span> ·{' '}
+                    <span style={{ color: CLASS_TEXT.miss }}>{t.nMisses(p.misses)}</span> ·{' '}
+                    <span style={{ color: CLASS_TEXT.mistake }}>{t.nMistakes(p.mistakes)}</span> ·{' '}
+                    <span style={{ color: CLASS_TEXT.inaccuracy }}>{t.nInaccuracies(p.inaccuracies)}</span> · {t.nMoves(p.moves)}
+                  </p>
+                  <RedoLink puzzles={puzzles} filter={{ phase: p.phase }} />
+                </PhaseBar>
               </li>
             ))}
           </ul>
@@ -253,7 +254,7 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
       </Card>
 
       <section>
-        <h2 className="mb-3 text-[15px] font-semibold">{t.worst}</h2>
+        <SectionTitle className="mb-3">{t.worst}</SectionTitle>
         {ins.worst.length === 0 ? (
           <p className="text-fg-muted">{t.noWorst}</p>
         ) : (
@@ -303,9 +304,7 @@ function OpeningBreakdown({ ins, courses }: { ins: Insights; courses: Map<string
                 <th className="pb-2 pl-3 text-right font-medium">{t.colGames}</th>
                 <th className="pb-2 pl-3 text-right font-medium">{t.colWdl}</th>
                 <th className="pb-2 pl-3 text-right font-medium">{t.colAccuracy}</th>
-                <th className="pb-2 pl-3 text-right font-medium" title={t.colSeriousTitle}>
-                  {t.colSerious}
-                </th>
+                <th className="pb-2 pl-3 text-right font-medium">{t.colSerious}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line border-t border-line">
@@ -344,7 +343,7 @@ function OpeningBreakdown({ ins, courses }: { ins: Insights; courses: Map<string
                 <OpeningFigure label={t.colAccuracy}>
                   <span className="tabular-nums">{percent(o.avgAccuracy, 0, locale)}</span>
                 </OpeningFigure>
-                <OpeningFigure label={t.colSerious} title={t.colSeriousTitle}>
+                <OpeningFigure label={t.colSerious}>
                   <span className={serious(o.seriousPerGame)}>{fixed(o.seriousPerGame, 1, locale)}</span>
                 </OpeningFigure>
               </dl>
@@ -352,28 +351,17 @@ function OpeningBreakdown({ ins, courses }: { ins: Insights; courses: Map<string
           ))}
         </ul>
       )}
+      <p className="mt-3 text-xs text-fg-muted">{t.seriousNote}</p>
     </Card>
   );
 }
 
 /** One figure of an opening's item: its muted label over the value. */
-function OpeningFigure({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+function OpeningFigure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs text-fg-muted" title={title}>
-        {label}
-      </dt>
+      <dt className="text-xs text-fg-muted">{label}</dt>
       <dd>{children}</dd>
-    </div>
-  );
-}
-
-/** A bar's item name and its figures, on the line above the bar. */
-function BarLabel({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="mb-1 flex items-baseline justify-between gap-2">
-      <span className="font-medium">{label}</span>
-      <span className="text-right text-fg-muted tabular-nums">{children}</span>
     </div>
   );
 }

@@ -278,12 +278,13 @@ function DrillSession({ motif, phase }: DrillFilter) {
   } else {
     let empty: ReactNode;
     if (puzzles.length === 0 && filters) {
-      empty = <EmptyState title={t.noMatches} />;
+      empty = <EmptyState title={t.noMatches} titleAs="h2" />;
     } else if (puzzles.length === 0) {
       empty = (
         <EmptyState
           icon={GamesIcon}
           title={t.none}
+          titleAs="h2"
           description={t.noneHelp}
           action={
             <LinkButton to={paths.review()} variant="primary">
@@ -298,6 +299,7 @@ function DrillSession({ motif, phase }: DrillFilter) {
         <EmptyState
           icon={CheckIcon}
           title={t.allDone}
+          titleAs="h2"
           description={
             <>
               <p>

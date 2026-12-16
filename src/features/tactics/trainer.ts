@@ -83,9 +83,16 @@ export function emptyStats(rating = INITIAL_RATING): TacticsStats {
   return { rating, played: 0, solved: 0, streak: 0, bestStreak: 0, themes: {}, recent: [] };
 }
 
+/** The saved stats over the defaults; a field whose default is a number keeps it unless the saved value is a finite number. */
 export function loadSavedStats(): TacticsStats | null {
   const s = loadJSON<Partial<TacticsStats> | null>(STATS_KEY, null);
-  return s ? { ...emptyStats(), ...s } : null;
+  if (!s) return null;
+  const defaults = emptyStats();
+  const stats: TacticsStats = { ...defaults, ...s };
+  for (const key of Object.keys(defaults) as (keyof TacticsStats)[]) {
+    if (typeof defaults[key] === 'number' && !Number.isFinite(stats[key])) Object.assign(stats, { [key]: defaults[key] });
+  }
+  return stats;
 }
 
 export function loadStats(): TacticsStats {

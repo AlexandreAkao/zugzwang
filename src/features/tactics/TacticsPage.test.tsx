@@ -8,6 +8,7 @@ import { displaySan } from '../../lib/chess.ts';
 import { STORAGE_PREFIX } from '../../lib/storage.ts';
 import { REDUCED_MOTION_QUERY } from '../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../test/matchMedia.ts';
+import { expectHeadingOrder } from '../../test/headings.ts';
 import { tacticsMessages } from './messages.ts';
 import { PUZZLES, type Puzzle } from './puzzles.ts';
 import TacticsPage from './TacticsPage.tsx';
@@ -120,6 +121,14 @@ describe('starting rating', () => {
     expect(screen.queryByText('Qual é o seu nível?')).toBeNull();
     expect(screen.getByTestId('tactics-rating')).toHaveTextContent('1412');
     expect(screen.getByTestId('puzzle-feedback')).toBeInTheDocument();
+  });
+
+  it('shows the default rating for saved stats whose rating is not a number', () => {
+    localStorage.setItem(STORAGE_PREFIX + trainer.STATS_KEY, JSON.stringify({ rating: null, played: 3 }));
+    renderAt('/tactics');
+    expect(screen.queryByText('Qual é o seu nível?')).toBeNull();
+    expect(screen.getByTestId('tactics-rating')).toHaveTextContent(String(trainer.INITIAL_RATING));
+    expect(screen.getByTestId('tactics-rating')).not.toHaveTextContent('null');
   });
 });
 
@@ -258,6 +267,18 @@ describe('workspace', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent(m.source);
   });
 
+  it('the problem tab shows the rating and the active filter', () => {
+    setMediaQuery(DESKTOP, true);
+    trainer.saveStats({ ...trainer.emptyStats(), rating: 1620 });
+    renderAt('/tactics');
+    const panel = within(screen.getByRole('tabpanel', { name: 'Problema' }));
+    const figure = (label: string) => panel.getByText(label, { selector: 'dt' }).nextElementSibling;
+    expect(figure('Seu rating')).toHaveTextContent('1620');
+    expect(figure('Seu rating')).toHaveClass('tabular-nums');
+    expect(figure('Tema')).toHaveTextContent('Todos');
+    expect(figure('Dificuldade')).toHaveTextContent('Automático');
+  });
+
   it('hides Performance until there are stats and keeps the level choice in Problem', () => {
     const m = tacticsMessages.en;
     setLocale('en');
@@ -284,7 +305,7 @@ describe('workspace', () => {
     expect(props().interactive).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
     expect(JSON.parse(localStorage.getItem(FILTERS_KEY)!)).toEqual(trainer.DEFAULT_FILTERS);
-    expect(pick).toHaveBeenLastCalledWith(expect.anything(), trainer.DEFAULT_FILTERS, expect.anything(), undefined);
+    expect(pick.mock.lastCall?.[1]).toEqual(trainer.DEFAULT_FILTERS);
     expect(themeSelect().value).toBe('all');
   });
 
@@ -306,7 +327,7 @@ describe('workspace', () => {
   });
 
   it('marks a streak of three', () => {
-    const streakValue = () => within(screen.getByText('Sequência').parentElement!.parentElement!).getByText(/^\d+$/);
+    const streakValue = () => within(screen.getByRole('group', { name: 'Sequência' })).getByText(/^\d+$/);
     trainer.saveStats({ ...trainer.emptyStats(), streak: 2, bestStreak: 2 });
     const view = renderAt('/tactics');
     expect(streakValue()).toHaveTextContent('2');
@@ -442,5 +463,28 @@ describe('mistake reviews', () => {
     expect(screen.getByTestId('puzzle-feedback')).not.toHaveTextContent(m.feedback.yourRating);
     fireEvent.click(screen.getByRole('tab', { name: m.performance }));
     expect(screen.getByRole('tabpanel', { name: m.performance })).toHaveTextContent(m.stats.due(1));
+  });
+});
+
+describe('headings', () => {
+  it('keeps heading levels in order on desktop with a puzzle', () => {
+    setMediaQuery(DESKTOP, true);
+    trainer.saveStats({ ...trainer.emptyStats(), rating: 1620 });
+    renderAt('/tactics');
+    expect(screen.getByTestId('board')).toBeInTheDocument();
+    expectHeadingOrder();
+  });
+
+  it.each([
+    ['desktop', true],
+    ['phone', false],
+  ])('keeps heading levels in order without puzzles for the filters, on %s', (_, desktop) => {
+    setMediaQuery(DESKTOP, desktop);
+    localStorage.setItem(FILTERS_KEY, JSON.stringify({ theme: 'pin', difficulty: 'hard' }));
+    trainer.saveStats(trainer.emptyStats());
+    vi.spyOn(trainer, 'pickPuzzle').mockReturnValue(null);
+    renderAt('/tactics');
+    expect(screen.getByRole('heading', { level: 3, name: 'Nenhum problema com esses filtros' })).toBeInTheDocument();
+    expectHeadingOrder();
   });
 });

@@ -30,12 +30,40 @@ describe('DataDisplay', () => {
     expect(stat).toHaveClass('bg-surface-2', 'p-3');
     expect(within(stat).getByText('0').tagName).toBe('DIV');
   });
+  it('a dense Stat uses the compact padding and value size', () => {
+    const { container } = render(<Stat dense label="Rating tático" value={1620} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveClass('border', 'p-3', 'sm:p-4');
+    expect(root).not.toHaveClass('p-4');
+    const value = screen.getByText('1620');
+    expect(value).toHaveClass('text-xl', 'sm:text-2xl');
+    expect(value).not.toHaveClass('text-2xl');
+  });
+  it('a default Stat keeps the roomy padding and value size', () => {
+    const { container } = render(<Stat label="Rating tático" value={1620} />);
+    expect(container.firstElementChild).toHaveClass('p-4');
+    expect(screen.getByText('1620')).toHaveClass('text-2xl');
+  });
   it('Stat holds block content in its hint', () => {
     render(<Stat label="Revisadas" value="3/5" hint={<ProgressBar aria-label="Progresso do dia" value={3} max={5} />} />);
     const hint = screen.getByRole('progressbar', { name: 'Progresso do dia' }).closest<HTMLElement>('.mt-1')!;
     // A div, so the bar's div is valid inside it; the hint keeps its look.
     expect(hint.tagName).toBe('DIV');
     expect(hint).toHaveClass('mt-1', 'block', 'text-xs', 'text-fg-muted');
+  });
+  it('a Stat is a group named by its label', () => {
+    render(
+      <>
+        <Stat label="Rating tático" value={1620} />
+        <Stat dense label="Sequência" value={4} />
+        <Stat variant="inset" label="Erros" value={2} />
+      </>,
+    );
+    for (const [label, value] of [['Rating tático', '1620'], ['Sequência', '4'], ['Erros', '2']]) {
+      const group = screen.getByRole('group', { name: label });
+      expect(within(group).getByText(value)).toBeInTheDocument();
+      expect(group).toHaveAttribute('aria-labelledby', within(group).getByText(label).id);
+    }
   });
   it('Badge with an arbitrary color sets inline styles', () => {
     render(<Badge color="#ef4444">??</Badge>);

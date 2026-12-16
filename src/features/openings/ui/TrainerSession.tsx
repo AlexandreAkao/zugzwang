@@ -11,6 +11,7 @@ import {
   FeedbackBox,
   HintIcon,
   LinkButton,
+  SectionTitle,
   SkipIcon,
   SolutionIcon,
   Spinner,
@@ -42,7 +43,6 @@ import { dLabel, dMoves, dText } from './notation.ts';
 
 const OPPONENT_DELAY_MS = 650;
 const ENGINE_DEPTH = 12;
-const SECTION_TITLE = 'text-[15px] font-semibold text-fg';
 
 type Section = 'training' | 'line';
 
@@ -154,9 +154,12 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
 
   if (finished || !opening) {
     return (
+      // Once the session ends, the button that ended it is gone, so focus moves to the title, which is read out.
       <EmptyState
         icon={CheckIcon}
         title={m.sessionDone}
+        titleAs="h2"
+        focusOnMount={finished}
         description={
           <>
             <p>{finishedMessage ?? m.noMoreLines}</p>
@@ -270,21 +273,23 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
   );
   const announcement = spokenText ? `${sentence(spokenTitle)} ${sentence(spokenText)}` : spokenTitle;
 
+  // Four actions of equal width: a 2×2 grid where two 10rem columns fit, one column below. Each column
+  // is also at least half the row, so a wide phone row never spreads them over three or four columns.
   const actions = run.result ? (
-    <>
-      <Button size="sm" variant="primary" onClick={goNext}>
+    <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(max(10rem,calc(50%_-_0.5rem)),1fr))] gap-2">
+      <Button size="sm" variant="primary" onClick={goNext} className="w-full">
         {m.nextLine}
       </Button>
-      <Button size="sm" onClick={() => start(line)}>
+      <Button size="sm" onClick={() => start(line)} className="w-full">
         {m.repeat}
       </Button>
-      <LinkButton to={paths.openingStudy(opening.id, line.id)} variant="ghost" size="sm" icon={BookIcon}>
+      <LinkButton to={paths.openingStudy(opening.id, line.id)} variant="ghost" size="sm" icon={BookIcon} className="w-full">
         {m.studyLine}
       </LinkButton>
-      <Button size="sm" variant="ghost" onClick={onExit}>
+      <Button size="sm" variant="ghost" onClick={onExit} className="w-full">
         {exitLabel}
       </Button>
-    </>
+    </div>
   ) : (
     <>
       <Button size="sm" icon={HintIcon} onClick={() => help(revealHint)} disabled={!userTurn || state.hintShown || state.solutionShown}>
@@ -327,7 +332,7 @@ export default function TrainerSession({ initialLine, pickNext, exitLabel, onExi
 
   const lineSection = (
     <div className="flex flex-col gap-3 text-sm">
-      {run.result && <h3 className={SECTION_TITLE}>{dText(line.name, locale)}</h3>}
+      {run.result && <SectionTitle as="h3">{dText(line.name, locale)}</SectionTitle>}
       <p className="tabular-nums text-fg">{played.length > 0 ? dMoves(opening, played) : m.startPosition}</p>
       {lastNode?.comment && (
         <FeedbackBox tone="neutral" title={<span className="tabular-nums">{m.about(dLabel(opening, state.ply - 1, lastNode.san))}</span>}>

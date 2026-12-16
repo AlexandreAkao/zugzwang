@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from 'react';
 import { useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
+import { popDialog, pushDialog, subscribeDialogs, topDialog } from './dialogStack.ts';
 import { IconButton } from './IconButton.tsx';
 import { CloseIcon } from './icons.ts';
 import { uiMessages } from './messages.ts';
+import { ToastView } from './ToastHost.tsx';
 
 export interface DialogProps {
   open: boolean;
@@ -73,6 +75,8 @@ export function Dialog({
   const descriptionId = useId();
 
   const openerRef = useRef<Element | null>(null);
+  // On top, this dialog shows the toast itself: the page under a modal is inert.
+  const isTop = useSyncExternalStore(subscribeDialogs, () => ref.current !== null && topDialog() === ref.current);
 
   useEffect(() => {
     const el = ref.current;
@@ -80,11 +84,13 @@ export function Dialog({
     if (open && !el.open) {
       openerRef.current = document.activeElement;
       el.showModal();
+      pushDialog(el);
       el.querySelector<HTMLElement>('[data-autofocus]')?.focus();
     } else if (!open && el.open) {
       el.close();
       focusIfConnected(openerRef.current);
     }
+    if (!open) popDialog(el);
   }, [open]);
 
   // Unmounting while open never reaches the branch above. `isConnected` tells a real unmount
@@ -92,14 +98,18 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current;
     return () => {
-      if (el && !el.isConnected && el.open) focusIfConnected(openerRef.current);
+      if (!el || el.isConnected) return;
+      popDialog(el);
+      if (el.open) focusIfConnected(openerRef.current);
     };
   }, []);
 
   // The browser closed it. A `close` we caused ourselves finds `open` false, and one that
   // arrives late (browsers queue it) finds the dialog already shown again.
   function handleClose(e: SyntheticEvent<HTMLDialogElement>) {
-    if (e.target === e.currentTarget && open && !e.currentTarget.open) onClose();
+    if (e.target !== e.currentTarget || e.currentTarget.open) return;
+    popDialog(e.currentTarget);
+    if (open) onClose();
   }
 
   // Escape. The target check skips `cancel` bubbling up from content, e.g. a file input.
@@ -149,6 +159,11 @@ export function Dialog({
         className,
       )}
     >
+      {/* Toasts said while this dialog is on top: present before they come, so they are announced.
+          Rendered here, not through a portal, so the key handling above covers the toast's button. */}
+      <div aria-live="polite" aria-atomic="true">
+        {isTop && <ToastView floating />}
+      </div>
       {open && (
         <>
           <div className="flex items-start justify-between gap-4 px-5 pt-4">

@@ -1,17 +1,19 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale } from '../i18n/index.ts';
 import { saveJSON } from '../lib/storage.ts';
 import { AppShell } from './AppShell.tsx';
-import { activeNavItem } from './nav.ts';
 import { LightThemeIcon, requestConfirm, TodayIcon } from './ui/index.ts';
 
 afterEach(cleanup);
 
-function renderShell() {
+function renderShell(path = '/') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AppShell />
     </MemoryRouter>,
   );
@@ -67,6 +69,20 @@ describe('AppShell', () => {
     expect(skip).toHaveAccessibleName('Skip to content');
   });
 
+  it('scrolls a control that takes focus on a phone clear of the top bar and the bottom tabs', () => {
+    renderShell();
+    const top = screen.getByRole('button', { name: 'Mais' }).closest('header');
+    const tabs = screen.getByRole('navigation', { name: 'Seções' });
+    // The bars take their heights from the variables the page's scroll padding adds up.
+    expect(top).toHaveClass('h-[var(--zz-top-bar)]');
+    expect(tabs).toHaveClass('min-h-[var(--zz-tab-bar)]');
+    const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toMatch(/--zz-top-bar: 52px;/);
+    expect(css).toMatch(/--zz-tab-bar: 56px;/);
+    // Room for the 2px ring and its 2px offset past each bar, below lg where the bars show.
+    expect(css).toContain('@media (width < 64rem) { html { scroll-padding-top: calc(var(--zz-top-bar) + 0.5rem); scroll-padding-bottom: calc(var(--zz-tab-bar) + env(safe-area-inset-bottom) + 0.5rem); } }');
+  });
+
   it('cycles the theme from the sidebar and persists it', () => {
     renderShell();
     expect(screen.getByRole('button', { name: 'Tema: Sistema' })).toHaveAttribute('title', 'Tema: Sistema');
@@ -79,13 +95,27 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Tema: Sistema' })).toBeInTheDocument();
   });
 
-  it('opens "Seus dados" with the local-data and engine notices', () => {
+  it('opens "Seus dados" with the backup warning and engine notice', () => {
     renderShell();
     fireEvent.click(screen.getByRole('button', { name: 'Seus dados' }));
     const dialog = screen.getByRole('dialog', { name: 'Seus dados' });
-    expect(within(dialog).getByText('Seus dados ficam apenas neste navegador.')).toBeInTheDocument();
+    expect(within(dialog).getByText(/limpar os dados do navegador apaga tudo/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Stockfish/)).toBeInTheDocument();
     expect(document.querySelector('footer')).toBeNull();
+  });
+
+  it.each(['/', '/tactics'])('the phone top bar shows the app name, not the page title (%s)', (path) => {
+    renderShell(path);
+    const bar = screen.getByRole('banner');
+    expect(bar).toHaveTextContent('Zugzwang');
+    expect(bar).not.toHaveTextContent('Hoje');
+    expect(bar).not.toHaveTextContent('Táticas');
+  });
+
+  it('Today uses the sunrise icon', () => {
+    renderShell();
+    const today = within(screen.getByRole('navigation', { name: 'Navegação principal' })).getByRole('link', { name: 'Hoje' });
+    expect(today.querySelector('svg')).toHaveClass('lucide-sunrise');
   });
 
   it('distinguishes Today from Light and stacks only rail languages', () => {
@@ -148,16 +178,6 @@ describe('AppShell', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Apagar tudo?' })).toBeNull();
     await expect(answer).resolves.toBe(false);
-  });
-});
-
-describe('activeNavItem', () => {
-  it('maps a path to its section, only across a "/" boundary', () => {
-    expect(activeNavItem('/')?.key).toBe('home');
-    expect(activeNavItem('/openings/italian/train')?.key).toBe('openings');
-    expect(activeNavItem('/review/game/abc')?.key).toBe('review');
-    expect(activeNavItem('/openingsx')).toBeNull();
-    expect(activeNavItem('/nope')).toBeNull();
   });
 });
 

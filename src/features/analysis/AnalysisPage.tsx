@@ -636,7 +636,7 @@ function MoveList({
   };
 
   return (
-    <ol ref={ref} className="grid max-h-64 grid-cols-[2.5rem_1fr_1fr] gap-y-0.5 overflow-y-auto lg:max-h-none lg:overflow-visible">
+    <ol ref={ref} className="-m-1 grid max-h-64 scroll-py-1 grid-cols-[2.5rem_1fr_1fr] gap-y-0.5 overflow-y-auto p-1 lg:max-h-none lg:overflow-visible">
       {rows.map((r) => (
         <li key={r.no} className="contents">
           <span className="py-0.5 text-right text-sm text-fg-muted tabular-nums">{r.no}.</span>

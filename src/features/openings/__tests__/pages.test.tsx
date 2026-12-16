@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '../../../i18n/index.ts';
+import { expectHeadingOrder } from '../../../test/headings.ts';
 import { getOpening } from '../data/index.ts';
 import { getLines } from '../model/lines.ts';
 import { recordLineResult } from '../progressStore.ts';
@@ -116,15 +117,32 @@ describe('daily review queue', () => {
   });
 });
 
+describe('headings', () => {
+  it('keeps heading levels in order on the empty review queue', () => {
+    setLocale('pt-BR');
+    renderAt('/openings/review');
+    expect(screen.getByRole('heading', { level: 2, name: 'Nenhuma linha pendente para hoje.' })).toBeInTheDocument();
+    expectHeadingOrder();
+  });
+
+  it('keeps heading levels in order once the review session is over', () => {
+    setLocale('pt-BR');
+    const [line] = getLines(getOpening('caro-kann')!);
+    recordLineResult(line.id, 1, new Date(2026, 0, 5));
+    renderAt('/openings/review');
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar 1 linha' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pular linha' }));
+    expect(screen.getByRole('heading', { level: 2, name: 'Sessão concluída' })).toHaveFocus();
+    expectHeadingOrder();
+  });
+});
+
 describe('missing opening', () => {
   it.each(['/openings/xyz', '/openings/xyz/study', '/openings/xyz/train'])('explains a missing opening at %s', (path) => {
     setLocale('pt-BR');
     renderAt(path);
-    const heading = screen.getByRole('heading', { level: 1, name: 'Abertura não encontrada' });
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    const emptyState = heading.closest('.border-dashed') as HTMLElement;
-    expect(emptyState).not.toBeNull();
-    expect(within(emptyState).getByText('O endereço pode estar errado ou a abertura foi removida.')).toBeInTheDocument();
-    expect(within(emptyState).getByRole('link', { name: 'Ver todas as aberturas' })).toHaveAttribute('href', '/openings');
+    expect(screen.getAllByRole('heading', { level: 1 })).toEqual([screen.getByRole('heading', { name: 'Abertura não encontrada' })]);
+    expect(screen.getByText('O endereço pode estar errado ou a abertura foi removida.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver todas as aberturas' })).toHaveAttribute('href', '/openings');
   });
 });

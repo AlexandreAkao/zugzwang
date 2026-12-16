@@ -57,8 +57,16 @@ it.each([
   }]);
   fireEvent.change(screen.getByLabelText(`Nome de usuário no ${site}`), { target: { value: 'Alex' } });
   fireEvent.click(screen.getByRole('button', { name: `Importar do ${site}` }));
-  await screen.findByText('1 partida importada.');
-  expectReport(`${site} (Alex)`, '1 partida importada.');
+  // The focus and scroll happen in a passive effect, which can run after the text appears.
+  await waitFor(() => expectReport(`${site} (Alex)`, '1 partida importada.'));
+});
+
+it('offsets the report scroll on desktop only: below lg the page scroll padding already clears the top bar', () => {
+  fireEvent.change(screen.getByLabelText('Texto do PGN'), { target: { value: pgn } });
+  fireEvent.click(screen.getByRole('button', { name: 'Importar PGN' }));
+  const report = screen.getByRole('region', { name: 'Resultado — PGN' });
+  expect(report).toHaveClass('lg:scroll-mt-16');
+  expect(report).not.toHaveClass('scroll-mt-16');
 });
 
 /** The card that holds a form control. */

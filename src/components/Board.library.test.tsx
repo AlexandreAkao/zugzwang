@@ -7,6 +7,9 @@ import { SQUARE_STYLES } from './boardTheme.ts';
 // The real react-chessboard: Board.test.tsx mocks it, so the locking mechanism is proven here.
 afterEach(cleanup);
 
+/** Pieces tile the board edge to edge and the board clips its edges: the ring goes 2px inside. */
+const INSET_PIECE_RING = '[&_[aria-roledescription=draggable]:focus-visible]:-outline-offset-2!';
+
 function square(container: HTMLElement, id: string): HTMLElement {
   const el = container.querySelector<HTMLElement>(`[data-square="${id}"]`);
   if (!el) throw new Error(`square ${id} not rendered`);
@@ -88,6 +91,17 @@ describe('Board with the real library', () => {
     const parts = focusableParts(container);
     expect(parts).toHaveLength(32);
     for (const part of parts) expect(part.closest('[inert]')).toBeNull();
+  });
+
+  it('rings a focused piece inside its square, where the board edge cannot clip it', () => {
+    const { container } = render(<Board fen={START_FEN} onMove={() => true} />);
+    const host = container.querySelector<HTMLElement>('[role="group"]');
+    // The ring rule sits on the host and reaches every piece: dnd-kit's draggables.
+    expect(host).toHaveClass(INSET_PIECE_RING);
+    for (const part of focusableParts(container)) {
+      expect(part).toHaveAttribute('aria-roledescription', 'draggable');
+      expect(host?.contains(part)).toBe(true);
+    }
   });
 
   it('does not remount the pieces when the board is locked and unlocked', () => {

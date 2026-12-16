@@ -25,10 +25,12 @@ export interface StoredGame {
 
 const KEY = 'games';
 
-/** The stored rows; anything that is not an object (a hand-edited `null`, say) is skipped. */
+/** The stored rows; anything that is not an object (a hand-edited `null` or array, say) is skipped. */
 function readAll(): StoredGame[] {
   const games = loadJSON<unknown>(KEY, []);
-  return Array.isArray(games) ? games.filter((g): g is StoredGame => typeof g === 'object' && g !== null) : [];
+  return Array.isArray(games)
+    ? games.filter((g): g is StoredGame => typeof g === 'object' && g !== null && !Array.isArray(g))
+    : [];
 }
 
 function writeAll(games: StoredGame[]): boolean {

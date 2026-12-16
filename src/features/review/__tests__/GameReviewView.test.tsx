@@ -11,7 +11,8 @@ import { setMediaQuery } from '../../../test/matchMedia.ts';
 import GameReviewView from '../GameReviewView.tsx';
 import { LABELS } from '../labels.ts';
 import { COMMON, GAME } from '../messages.ts';
-import { parseGame } from '../pgn.ts';
+import { displayOpening } from '../openings.ts';
+import { openingOfPgn, parseGame } from '../pgn.ts';
 import * as store from '../store.ts';
 import { fakeEngine, SCHOLAR_PGN } from './testUtils.ts';
 
@@ -195,6 +196,25 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     const strip = await screen.findByRole('region', { name: t.analysis });
     expect(await within(strip).findByText(t.storageFull)).toBeInTheDocument();
     expect(strip).toHaveClass('h-11');
+  });
+
+  it('the header shows the opening as soon as the analysis finds it', async () => {
+    setLocale(locale);
+    scholarEngine();
+    const game = saveGame({
+      pgn: SCHOLAR_PGN, white: 'Alice', black: 'Bob', source: 'pgn', playedAt: null, result: '1-0', playerColor: 'black',
+    })!;
+    expect(game.opening).toBeUndefined();
+    openGame(game.id);
+    // The subtitle under the title: the result, the facts and, from the desktop up, the opening.
+    const subtitle = () => screen.getByRole('heading', { level: 1 }).nextElementSibling!;
+    expect(subtitle()).toHaveTextContent(displayOpening(null, locale));
+
+    await screen.findByText(t.done);
+    const detected = displayOpening(openingOfPgn(SCHOLAR_PGN), locale);
+    expect(detected).not.toBe(displayOpening(null, locale));
+    expect(subtitle()).toHaveTextContent(detected);
+    expect(subtitle()).not.toHaveTextContent(displayOpening(null, locale));
   });
 
   it.each(['notFound', 'pgnUnreadable'] as const)('explains a %s game and leads back to the list', (kind) => {

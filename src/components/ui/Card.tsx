@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn.ts';
+import { SectionTitle } from './SectionTitle.tsx';
 
 export interface CardProps {
   title?: ReactNode;
@@ -34,7 +35,7 @@ export function Card({
       {(title || description || actions) && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
-            {title && <h2 className="text-[15px] font-semibold text-fg">{title}</h2>}
+            {title && <SectionTitle>{title}</SectionTitle>}
             {description && <p className="text-fg-muted">{description}</p>}
           </div>
           {actions}

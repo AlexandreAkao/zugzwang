@@ -23,10 +23,11 @@ export default function HomePage() {
         <TrainingCard data={data} />
         {!isFirstVisit(data) && (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Stat label={m.stats.accuracy} value={percent(review.avgAccuracy, 1, locale)} hint={m.stats.accuracyHint} />
-              <Stat label={m.stats.rating} value={tactics.rating} hint={m.stats.streak(tactics.streak)} />
+            <div className="grid grid-cols-3 gap-2 sm:gap-4">
+              <Stat dense label={m.stats.accuracy} value={percent(review.avgAccuracy, 1, locale)} hint={m.stats.accuracyHint} />
+              <Stat dense label={m.stats.rating} value={tactics.rating} hint={m.stats.streak(tactics.streak)} />
               <Stat
+                dense
                 label={m.stats.serious}
                 value={serious === null ? '—' : fixed(serious, 1, locale)}
                 hint={m.stats.seriousHint}

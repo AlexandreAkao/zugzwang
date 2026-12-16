@@ -22,6 +22,14 @@ function openDialog() {
   return within(screen.getByRole('dialog', { name: 'Seus dados' }));
 }
 
+it('warns that clearing browser data erases progress', () => {
+  const dialog = openDialog();
+  expect(dialog.getByText(
+    'Seu progresso fica só neste navegador: limpar os dados do navegador apaga tudo. Exporte um backup para guardar ou levar para outro computador.',
+  )).toBeInTheDocument();
+  expect(dialog.queryByText('Seus dados ficam apenas neste navegador.')).toBeNull();
+});
+
 it('downloads a backup and all games with feedback inside the data dialog', () => {
   const save = vi.spyOn(download, 'downloadText').mockImplementation(() => {});
   const dialog = openDialog();

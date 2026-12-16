@@ -14,6 +14,8 @@ export { LinkButton, type LinkButtonProps } from './LinkButton.tsx';
 export { PageHeader, type PageHeaderProps } from './PageHeader.tsx';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar.tsx';
 export { Radio, type RadioProps } from './Radio.tsx';
+export { RadioTile, type RadioTileProps } from './RadioTile.tsx';
+export { SectionTitle, type SectionTitleProps } from './SectionTitle.tsx';
 export { SegmentedControl, type SegmentedOption } from './SegmentedControl.tsx';
 export { Select, type SelectProps } from './Select.tsx';
 export { Spinner } from './Spinner.tsx';

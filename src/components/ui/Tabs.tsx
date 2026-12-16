@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { cn } from '../../lib/cn.ts';
 import { keepInView } from '../../lib/keepInView.ts';
@@ -141,8 +141,15 @@ export function LinkTabs({
     if (nav && current) keepInView(nav, current, 'x', FOCUS_SLACK);
   }, [pathname]);
 
+  // Every link is a Tab stop: the one that takes focus comes whole into view, ring included,
+  // where the browser would leave a partly hidden link as it is.
+  function handleFocus(event: FocusEvent<HTMLElement>) {
+    const nav = navRef.current;
+    if (nav && event.target !== nav) keepInView(nav, event.target, 'x', FOCUS_SLACK);
+  }
+
   return (
-    <nav ref={navRef} aria-label={ariaLabel} className={cn(tabListClass(variant), className)}>
+    <nav ref={navRef} aria-label={ariaLabel} className={cn(tabListClass(variant), className)} onFocus={handleFocus}>
       {items.map(({ to, label: text, end, icon: Icon }) => (
         <NavLink
           key={to}

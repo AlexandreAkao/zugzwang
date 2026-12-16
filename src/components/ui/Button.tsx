@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { cn } from '../../lib/cn.ts';
 import type { LucideIcon } from './icons.ts';
-import { BUTTON_BASE, BUTTON_VARIANTS, type ButtonVariant } from './buttonClasses.ts';
+import { buttonClass, type ButtonVariant } from './buttonClasses.ts';
 import { Spinner } from './Spinner.tsx';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -25,19 +25,13 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(
-        BUTTON_BASE,
-        'text-sm',
-        // The link variant sizes itself; fixed height and padding would fight its `h-auto px-0`.
-        variant !== 'link' && (size === 'sm' ? 'h-8 px-3' : 'h-10 px-4'),
-        BUTTON_VARIANTS[variant],
-        className,
-      )}
+      className={cn(buttonClass(variant, size), className)}
       {...rest}
       disabled={disabled || loading}
       aria-busy={loading || undefined}
     >
-      {loading ? <Spinner size="sm" /> : Icon && <Icon size={16} aria-hidden="true" />}
+      {/* The label never wraps (BUTTON_VARIANTS), so the icon must not be what gives way. */}
+      {loading ? <Spinner size="sm" className="shrink-0" /> : Icon && <Icon size={16} aria-hidden="true" className="shrink-0" />}
       {children}
     </button>
   );

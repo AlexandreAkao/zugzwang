@@ -14,7 +14,7 @@
  * Chrome comes from CHROME_BIN or the usual local install, with a throwaway profile.
  */
 /* The page functions below run in the browser through Runtime.evaluate. */
-/* global document, window, location, MutationObserver, Node, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
+/* global document, window, location, MutationObserver, Node, NodeFilter, CSSTransition, SVGElement, HTMLSelectElement, getComputedStyle, innerHeight, innerWidth, requestAnimationFrame, scrollY */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,16 +31,22 @@ const SIZES = [
 ];
 const MOBILE = [390, 844];
 const DESKTOP = [1440, 900];
-const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train']);
+const WORKSPACES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'queueSession']);
 /**
  * Pages that pass `actions` to the workspace (Play's match keeps its actions in the Game section).
  * Play's setup does so only from 1024px: on a phone Start follows the level, inside the section.
  */
-const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills', 'train']);
+const WITH_ACTIONS = new Set(['tactics', 'setup', 'review', 'drills', 'train', 'queueSession']);
 const ACTIONS_FROM = { setup: 1024 };
 /** The opening the openings scenes use, and its Advance variation (3.e5) for the trainer. */
 const OPENING = 'caro-kann';
 const ADVANCE = 'e4 c6 d4 d5 e5';
+/** A Caro-Kann line (Two Knights, ...Bxf3) played to its end for the line-result actions; Black ends it with 6...Nf6. */
+const RESULT_LINE = ['e4', 'c6', 'Nc3', 'd5', 'Nf3', 'Bg4', 'h3', 'Bxf3', 'Qxf3', 'e6', 'd3', 'Nf6'];
+/** Where the line-result actions are checked: a phone, the 1024px desktop, and a tall 1024px window whose panel is at its 320px minimum. */
+const RESULT_SIZES = [MOBILE, [1024, 768], [1024, 1400]];
+/** Columns of the line-result grid per size: two where two 10rem columns fit, one in the 320px panel. */
+const RESULT_COLUMNS = { '390x844': 2, '1024x768': 2, '1024x1400': 1 };
 /** The games area's four tabs, in order. */
 const GAMES_ROUTES = ['/review', '/review/import', '/review/mistakes', '/review/train'];
 
@@ -91,6 +97,7 @@ const TEXT = {
     startTraining: 'Começar treino',
     reviewLines: (n) => `Revisar ${n} linhas`,
     opponentPlayed: (move) => `Oponente jogou ${move}.`,
+    lineActions: ['Próxima linha', 'Repetir esta linha', 'Estudar esta linha', 'Alterar seleção'],
     playAsBlack: 'Jogue o lance do repertório com as Pretas.',
     notRepertoire: (move) => `${move} não é o lance do repertório.`,
     byOpening: 'Por abertura',
@@ -98,7 +105,11 @@ const TEXT = {
     todayTraining: 'Treino do dia',
     todayStart: 'Começar treino',
     startHere: 'Comece por aqui',
+    statLabels: ['Precisão média', 'Rating tático', 'Erros graves por partida'],
+    recentGames: 'Últimas partidas',
     nothingDue: 'Nenhuma linha pendente para hoje.',
+    notFound: 'Página não encontrada',
+    openingNotFound: 'Abertura não encontrada',
   },
   en: {
     skip: 'Skip to content',
@@ -145,6 +156,7 @@ const TEXT = {
     startTraining: 'Start training',
     reviewLines: (n) => `Review ${n} lines`,
     opponentPlayed: (move) => `Opponent played ${move}.`,
+    lineActions: ['Next line', 'Repeat this line', 'Study this line', 'Change selection'],
     playAsBlack: 'Play the repertoire move as Black.',
     notRepertoire: (move) => `${move} isn't the repertoire move.`,
     byOpening: 'By opening',
@@ -152,7 +164,11 @@ const TEXT = {
     todayTraining: "Today's training",
     todayStart: 'Start training',
     startHere: 'Start here',
+    statLabels: ['Average accuracy', 'Tactics rating', 'Serious errors per game'],
+    recentGames: 'Recent games',
     nothingDue: 'No lines due today.',
+    notFound: 'Page not found',
+    openingNotFound: 'Opening not found',
   },
 };
 
@@ -425,15 +441,18 @@ const KEYS = {
   ArrowLeft: [37, 'ArrowLeft'],
   Home: [36, 'Home'],
   End: [35, 'End'],
+  ArrowUp: [38, 'ArrowUp'],
+  // The fourth value is the event's `key` when it differs from the name used here.
+  Space: [32, 'Space', ' ', ' '],
 };
 
 /** Presses and releases a key (with Shift held around it when asked) and returns the focus. */
 async function press(key, { shift = false } = {}) {
-  const [vk, code, text] = KEYS[key];
+  const [vk, code, text, value = key] = KEYS[key];
   const modifiers = shift ? 8 : 0;
   if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers });
-  await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key, code, text, unmodifiedText: text, windowsVirtualKeyCode: vk, modifiers });
-  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', key: value, code, text, unmodifiedText: text, windowsVirtualKeyCode: vk, modifiers });
+  await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: value, code, windowsVirtualKeyCode: vk, modifiers });
   if (shift) await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 0 });
   await settle(80);
   return { key: shift ? `Shift+${key}` : key, ...(await focusInfo()) };
@@ -551,10 +570,23 @@ function measurePage(opts) {
       cut.push({ text: label(el), why: 'ellipsis', scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
       continue;
     }
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tr = range.getBoundingClientRect();
-    if (tr.width === 0) continue;
+    // The element's text, less a separator marked `data-clip-separator` inside it: that is measured on its own.
+    // Only elements matched by the selector list are measured on their own: a separator that is not a span/p/… goes unmeasured.
+    let tr = null;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.textContent.trim()) continue;
+      const separator = n.parentElement.closest('[data-clip-separator]');
+      if (separator && separator !== el && el.contains(separator)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const r = range.getBoundingClientRect();
+      if (r.width === 0) continue;
+      tr = tr
+        ? { left: Math.min(tr.left, r.left), top: Math.min(tr.top, r.top), right: Math.max(tr.right, r.right), bottom: Math.max(tr.bottom, r.bottom) }
+        : { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    }
+    if (!tr) continue;
     for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
       const acs = getComputedStyle(a);
       if (acs.overflowX === 'visible' && acs.overflowY === 'visible') continue;
@@ -562,7 +594,14 @@ function measurePage(opts) {
       if (scroller) break;
       const ar = a.getBoundingClientRect();
       if (tr.left < ar.left - 1 || tr.right > ar.right + 1 || tr.top < ar.top - 1 || tr.bottom > ar.bottom + 1) {
-        cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
+        // A separator marked `data-clip-separator` (the games list's "·" at the start of a line) clipped
+        // out of view entirely is hidden on purpose. Only the element itself counts, never an ancestor:
+        // any other label, `aria-hidden` or not, is cut whether the clip hides part of it or all of it,
+        // and so is a marked separator that is still partly visible.
+        const gone = tr.right <= ar.left + 1 || tr.left >= ar.right - 1 || tr.bottom <= ar.top + 1 || tr.top >= ar.bottom - 1;
+        if (!(gone && el.hasAttribute('data-clip-separator'))) {
+          cut.push({ text: label(el), why: 'clipped', textRect: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), clip: [ar.left, ar.top, ar.right, ar.bottom].map(Math.round) });
+        }
       }
       break;
     }
@@ -719,6 +758,8 @@ function selectVariation(key) {
 
 /** A card's title: `Card` renders it as the section's `h2`. */
 const mainHeading = (text) => [...document.querySelectorAll('main h2')].some((h) => h.textContent.trim() === text);
+/** The page's `h1` reads `text`. */
+const pageTitle = (text) => document.querySelector('main h1')?.textContent.trim() === text;
 
 /**
  * Each scene opens `path()` over the seed minus `omit` (storage keys) and is ready when `ready` resolves.
@@ -768,10 +809,18 @@ const SCENES = {
     path: () => '/openings/review',
     ready: (t) => waitFor('review two lines', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s), t.reviewLines(2)),
   },
+  queueSession: {
+    path: () => '/openings/review',
+    ready: async (t) => {
+      await SCENES.queue.ready(t);
+      await clickAt('Review 2 lines', byText, ['button', t.reviewLines(2), 'main']);
+      await waitFor('interactive queue session board', (label) => document.querySelector(`main [role="group"][aria-label="${label}"]`), t.board);
+    },
+  },
   queueEmpty: {
     path: () => '/openings/review',
     omit: ['zugzwang:openings:progress'],
-    ready: (t) => waitFor('empty review queue', (s) => [...document.querySelectorAll('main h3')].some((h) => h.textContent.trim() === s), t.nothingDue),
+    ready: (t) => waitFor('empty review queue', (s) => [...document.querySelectorAll('main :is(h1, h2, h3)')].some((h) => h.textContent.trim() === s), t.nothingDue),
   },
   tactics: {
     path: () => '/tactics',
@@ -819,13 +868,15 @@ const SCENES = {
   },
   notFound: {
     path: () => '/nada-aqui',
-    ready: () => waitFor('not-found heading', () => document.querySelector('main h1')),
+    ready: (t) => waitFor('not-found heading', pageTitle, t.notFound),
   },
   openingNotFound: {
     path: () => '/openings/nao-existe',
-    ready: () => waitFor('opening not-found heading', () => document.querySelector('main h1')),
+    ready: (t) => waitFor('opening not-found heading', pageTitle, t.openingNotFound),
   },
 };
+/** Scenes whose PageHeader shows actions; `header actions inside header` fails there if it finds none. */
+const HEADER_ACTIONS = new Set(['opening', 'queue', 'analysis', 'games', 'insights']);
 /** Scenes whose page must have exactly one `h1`. */
 const SINGLE_H1 = new Set(['today', 'welcome', 'notFound', 'openingNotFound']);
 
@@ -853,6 +904,240 @@ async function checkTheme(entry, theme) {
   }));
   check(entry, 'theme after reload', theme, after.theme, after.theme === theme && after.firstPaint === theme);
   check(entry, 'theme choice persisted', JSON.stringify(theme), after.stored, after.stored === JSON.stringify(theme));
+}
+
+// ------------------------------------------------------------------ contrast (decision 11)
+
+/**
+ * WCAG AA contrast of every visible text and `currentColor` icon outside the board. A text is an
+ * element with a non-empty text node of its own; an icon is an `svg` painted with `currentColor`.
+ * The board is the element named `board` (its accessible name: the live app has no
+ * `data-testid="board"`, only the unit tests' stand-in does).
+ * Skipped: disabled controls (`:disabled`, inside `[aria-disabled="true"]` or `[inert]`), the page
+ * behind an open modal dialog (inert while it is open), boxes of 1px or less (`sr-only`),
+ * `visibility: hidden` and an effective opacity of 0.
+ * The ink is the computed colour (`fill` for SVG text) with its alpha times the opacity of the
+ * element and its ancestors. The background composes each translucent `background-color` from the
+ * element up to the first opaque one, an open dialog's own, or the `html` background over white;
+ * a positioned element also gets the earlier absolutely positioned siblings under its centre.
+ * A `background-image` on the way makes the case `unknown`: it is counted and listed with its text,
+ * path and whether it sits in a `.tabs-underline` list (`checkContrast` fails on any other).
+ * Required: 4.5 below 24px (below 18.66px at weight 700 or more), 3 above that and for icons.
+ * `checked` counts every text and icon looked at: `texts` + `icons` (measured) + `unknown`.
+ * `boardExcluded` counts those left out by the board rule; `scope` is `dialog` when a modal was open.
+ * `sample` (a selector) also returns the measure of the matching elements, pass or fail.
+ */
+function measureContrast({ board, sample } = {}) {
+  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const toGamma = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+  const clamp = (c) => Math.min(1, Math.max(0, c));
+  const num = (s, scale = 1) => (s === 'none' ? 0 : s.endsWith('%') ? (parseFloat(s) / 100) * scale : parseFloat(s));
+  const fromOklab = (L, a, b) => {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [
+      4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+      -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+      -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+    ].map((c) => toGamma(clamp(c)) * 255);
+  };
+  /** A computed colour as [r, g, b, alpha], channels 0–255 and alpha 0–1; a canvas reads what the regex does not. */
+  const parse = (value) => {
+    const m = value.match(/^(rgba?|color|oklab|oklch)\((.*)\)$/);
+    if (m) {
+      const [head, slash] = m[2].replace(/,/g, ' ').split('/');
+      const p = head.trim().split(/\s+/);
+      if (m[1].startsWith('rgb')) return [num(p[0], 255), num(p[1], 255), num(p[2], 255), num(slash?.trim() ?? p[3] ?? '1')];
+      const alpha = num(slash?.trim() ?? '1');
+      if (m[1] === 'color' && p[0] === 'srgb') return [...p.slice(1, 4).map((c) => clamp(num(c)) * 255), alpha];
+      if (m[1] === 'oklab') return [...fromOklab(num(p[0]), num(p[1], 0.4), num(p[2], 0.4)), alpha];
+      if (m[1] === 'oklch') {
+        const [c, h] = [num(p[1], 0.4), (num(p[2]) * Math.PI) / 180];
+        return [...fromOklab(num(p[0]), c * Math.cos(h), c * Math.sin(h)), alpha];
+      }
+    }
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = value;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+    return [r, g, b, a / 255];
+  };
+  const over = ([r, g, b, a], back) => [r, g, b].map((c, i) => c * a + back[i] * (1 - a));
+  const luminance = (rgb) => rgb.map((c) => toLinear(c / 255)).reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (x, y) => {
+    const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const hex = (rgb) => `#${rgb.map((c) => Math.round(c).toString(16).padStart(2, '0')).join('')}`;
+  const ink = ([r, g, b, a]) => (a >= 1 ? hex([r, g, b]) : `${hex([r, g, b])} at ${Math.round(a * 100)}%`);
+
+  const htmlBg = parse(getComputedStyle(document.documentElement).backgroundColor);
+  const rootBack = over(htmlBg, [255, 255, 255]);
+  const zIndex = (cs) => (cs.zIndex === 'auto' ? 0 : Number(cs.zIndex));
+  /**
+   * What paints under a positioned `node` at (x, y) from its own parent: the earlier absolutely
+   * positioned siblings over that point, nearest first (the eval bar's fill under its label).
+   */
+  const fillsUnder = (node, cs, x, y) => {
+    if (cs.position === 'static') return [];
+    const fills = [];
+    for (let s = node.previousElementSibling; s; s = s.previousElementSibling) {
+      const scs = getComputedStyle(s);
+      if (!['absolute', 'fixed'].includes(scs.position) || zIndex(scs) > zIndex(cs)) continue;
+      const r = s.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) fills.push(scs);
+    }
+    return fills;
+  };
+  /** The opaque colour behind the point (x, y) of `el`, or null when a background image is on the way. */
+  const background = (el, x, y) => {
+    const layers = [];
+    walk: for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      if (cs.display === 'contents') continue;
+      for (const layer of [cs, ...fillsUnder(node, cs, x, y)]) {
+        if (layer.backgroundImage !== 'none') return null;
+        const c = parse(layer.backgroundColor);
+        if (c[3] > 0) layers.push(c);
+        if (c[3] >= 1) break walk;
+      }
+      if (node.matches('dialog[open]')) break;
+    }
+    let back = layers.at(-1)?.[3] >= 1 ? layers.pop().slice(0, 3) : rootBack;
+    while (layers.length) back = over(layers.pop(), back);
+    return back;
+  };
+  const clipping = (cs) => cs.overflow !== 'visible' || cs.clipPath !== 'none' || cs.clip !== 'auto';
+  /** Effective opacity, or 0 when the element or an ancestor sits in a clipped box of 1px or less. */
+  const opacityOf = (el) => {
+    let opacity = 1;
+    for (let node = el; node; node = node.parentElement) {
+      const cs = getComputedStyle(node);
+      opacity *= parseFloat(cs.opacity);
+      if (cs.display === 'contents') continue;
+      const r = node.getBoundingClientRect();
+      if ((r.width <= 1 || r.height <= 1) && clipping(cs)) return 0;
+    }
+    return opacity;
+  };
+  const path = (el) => {
+    const parts = [];
+    for (let n = el; n && n !== document.body && parts.length < 5; n = n.parentElement) {
+      const cls = (n.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 3);
+      parts.unshift(n.localName + (n.id ? `#${n.id}` : n.dataset?.testid ? `[data-testid="${n.dataset.testid}"]` : cls.length ? `.${cls.join('.')}` : ''));
+    }
+    return parts.join(' > ');
+  };
+  const iconName = (svg) => {
+    const named = svg.closest('[aria-label], [title]');
+    const label = named?.getAttribute('aria-label') ?? named?.getAttribute('title') ?? svg.closest('button, a, li, p')?.textContent;
+    return `icon: ${(label ?? '').trim().replace(/\s+/g, ' ').slice(0, 50)}`;
+  };
+  const PAINT = '[fill="currentColor" i], [stroke="currentColor" i]';
+  const SKIP = new Set(['script', 'style', 'noscript', 'template', 'title', 'desc', 'option', 'optgroup']);
+
+  const boards = board ? [...document.querySelectorAll(`[aria-label="${board}"]`)] : [];
+  const scope = document.querySelector('dialog:modal') ?? document.body;
+  const result = { scope: scope === document.body ? 'page' : 'dialog', checked: 0, texts: 0, icons: 0, unknown: 0, unknowns: [], boardExcluded: 0, failures: [], samples: [] };
+  for (const el of scope.querySelectorAll('*')) {
+    if (SKIP.has(el.localName)) continue;
+    const icon = el.localName === 'svg' && !el.parentElement.closest('svg') && (el.matches(PAINT) || Boolean(el.querySelector(PAINT)));
+    const own = icon ? [] : [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && /\S/.test(n.textContent));
+    if (!icon && own.length === 0) continue;
+    if (boards.some((b) => b.contains(el))) {
+      result.boardExcluded++;
+      continue;
+    }
+    if (el.closest(':disabled, [aria-disabled="true"], [inert]')) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility !== 'visible') continue;
+    let box = el.getBoundingClientRect();
+    if (!icon) {
+      const range = document.createRange();
+      const rects = own.flatMap((n) => {
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+      });
+      if (rects.length === 0) continue;
+      const [left, top] = [Math.min(...rects.map((r) => r.left)), Math.min(...rects.map((r) => r.top))];
+      box = { left, top, width: Math.max(...rects.map((r) => r.right)) - left, height: Math.max(...rects.map((r) => r.bottom)) - top };
+    }
+    if (box.width <= 1 || box.height <= 1) continue;
+    const opacity = opacityOf(el);
+    if (opacity === 0) continue;
+    result.checked++;
+    const color = parse(el instanceof SVGElement && !icon ? cs.fill : cs.color);
+    const back = background(el, box.left + box.width / 2, box.top + box.height / 2);
+    const text = icon ? iconName(el) : own.map((n) => n.textContent).join(' ').trim().replace(/\s+/g, ' ').slice(0, 60);
+    if (!back) {
+      result.unknown++;
+      // The tab lists' edge shadows are the one known background image under text.
+      result.unknowns.push({ text, path: path(el), tabs: Boolean(el.closest('.tabs-underline')) });
+      continue;
+    }
+    result[icon ? 'icons' : 'texts']++;
+    const size = parseFloat(cs.fontSize);
+    const large = size >= 24 || (size >= 18.66 && parseFloat(cs.fontWeight) >= 700);
+    const required = icon || large ? 3 : 4.5;
+    const fg = [...color.slice(0, 3), color[3] * opacity];
+    const value = ratio(over(fg, back), back);
+    // A ratio that is not a number compares false to anything: it fails, and is reported as text (JSON has no NaN).
+    const measured = Number.isFinite(value);
+    const measure = { text, path: path(el), ratio: measured ? Math.floor(value * 100) / 100 : String(value), required, fg: ink(fg), bg: hex(back) };
+    if (!measured || value < required) result.failures.push(measure);
+    if (sample && el.matches(sample)) result.samples.push(measure);
+  }
+  return result;
+}
+
+/** Matrix scenes that show a board (the insights page shows its drill's): only there may the board rule leave texts or icons out. */
+const BOARD_SCENES = new Set(['tactics', 'setup', 'play', 'analysis', 'review', 'drills', 'study', 'train', 'queueSession', 'insights']);
+
+/**
+ * The `contrast` check of one capture, and the checks that it did not pass by measuring nothing:
+ * at least one text measured, every `unknown` inside a `.tabs-underline` list, the board rule
+ * excluding nothing unless the capture has a board (`board`), and the measure scoped to a modal
+ * dialog only when the capture opened one (`dialog`). Counts, unknowns and the board exclusions go
+ * to `entry.data.contrast`, with the measures of the elements matching `sample` (a selector).
+ */
+async function checkContrast(entry, { board = true, dialog = false, sample } = {}) {
+  const c = await call(measureContrast, { board: TEXT[entry.context.locale ?? 'pt-BR'].board, sample });
+  entry.data.contrast = { scope: c.scope, checked: c.checked, texts: c.texts, icons: c.icons, unknown: c.unknown, boardExcluded: c.boardExcluded, unknowns: c.unknowns, ...(sample && { samples: c.samples }) };
+  const unexplained = c.unknowns.filter((u) => !u.tabs);
+  check(entry, 'contrast: texts measured', '> 0', c.texts, c.texts > 0);
+  check(entry, 'contrast: every unknown inside a tab list', [], unexplained, unexplained.length === 0);
+  if (!board) check(entry, 'contrast: nothing left out as board', 0, c.boardExcluded, c.boardExcluded === 0);
+  check(entry, 'contrast: measured scope', dialog ? 'dialog' : 'page', c.scope, c.scope === (dialog ? 'dialog' : 'page'));
+  return check(entry, 'contrast', 'every text >= 4.5 (large >= 3), every icon >= 3', c.failures, c.failures.length === 0);
+}
+
+/**
+ * Before the first scene: a grey text on a half-white layer over black (composed background
+ * rgb(128, 128, 128), 1.13:1 by hand) and black on white (21:1) must measure within 0.05.
+ * A miss aborts the round.
+ */
+async function calibrateContrast() {
+  const entry = newEntry(report.captures, { step: 'phase', scene: 'contrast calibration' });
+  await Promise.all([cdp.once('Page.loadEventFired'), cdp.send('Page.navigate', { url: 'about:blank' })]);
+  await call(() => {
+    const add = (html) => {
+      const el = document.createElement('div');
+      el.innerHTML = html;
+      el.dataset.zzCalibration = '';
+      document.body.append(el);
+    };
+    add('<div style="background:#000;padding:8px"><div style="background:rgba(255,255,255,0.5);padding:8px"><span data-zz-sample="grey" style="color:rgb(119,119,119);font-size:16px">grey</span></div></div>');
+    add('<div style="background:#fff;padding:8px"><span data-zz-sample="black" style="color:#000;font-size:16px">black</span></div>');
+  });
+  const { samples } = await call(measureContrast, { sample: '[data-zz-sample]' });
+  await call(() => document.querySelectorAll('[data-zz-calibration]').forEach((el) => el.remove()));
+  const expected = { grey: 1.13, black: 21 };
+  const observed = Object.fromEntries(samples.map((s) => [s.text, s.ratio]));
+  entry.data.samples = samples;
+  const pass = Object.entries(expected).every(([k, v]) => observed[k] !== undefined && Math.abs(observed[k] - v) <= 0.05);
+  if (!check(entry, 'contrast calibration', expected, observed, pass)) throw new Error(`contrast calibration failed: ${JSON.stringify(observed)}`);
 }
 
 function checkLayout(entry, m, scene, [width]) {
@@ -897,18 +1182,126 @@ function measureToday(t) {
   };
 }
 
-/** The checks of Today, the first visit and the not-found pages. */
-async function checkPage(entry, scene, [width, height]) {
+/** Today on a phone: each Stat's top and label widths, and the width left for the players in the first recent game. */
+function measureTodayPhone(t) {
+  const stats = t.statLabels.map((label) => {
+    const el = [...document.querySelectorAll('main span')].find((s) => s.textContent.trim() === label);
+    const card = el?.closest('.rounded-card');
+    if (!el || !card) return { label, missing: true };
+    // The label is a flex item: its own box and its row both have to hold the text.
+    const row = el.parentElement;
+    return {
+      label,
+      top: +card.getBoundingClientRect().top.toFixed(1),
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      rowScrollWidth: row.scrollWidth,
+      rowClientWidth: row.clientWidth,
+    };
+  });
+  const recent = [...document.querySelectorAll('main h2')].find((h) => h.textContent.trim() === t.recentGames)?.closest('section');
+  const players = recent?.querySelector('li a span.truncate');
+  return { stats, playersWidth: players ? +players.getBoundingClientRect().width.toFixed(1) : null };
+}
+
+function checkTodayPhone(entry, phone) {
+  entry.data.todayPhone = phone;
+  const found = phone.stats.every((s) => !s.missing);
+  const tops = phone.stats.map((s) => s.top);
+  check(entry, 'three stats on one row', 'same top', tops, found && tops.every((top) => Math.abs(top - tops[0]) <= 0.5));
+  for (const s of phone.stats) {
+    check(
+      entry,
+      `stat label ${s.label} whole`,
+      'scrollWidth <= clientWidth',
+      s.missing ? 'missing' : { label: [s.scrollWidth, s.clientWidth], row: [s.rowScrollWidth, s.rowClientWidth] },
+      !s.missing && s.scrollWidth <= s.clientWidth && s.rowScrollWidth <= s.rowClientWidth,
+    );
+  }
+  check(entry, 'players of the first recent game at least 150px wide', '>= 150', phone.playersWidth, phone.playersWidth !== null && phone.playersWidth >= 150);
+}
+
+/**
+ * The page's headings in document order, `sr-only` ones and those in hidden tab panels included, as
+ * `src/test/headings.ts` collects them (the document outline, which holds because each tab panel starts
+ * with its own `h2`); and the boxes of the PageHeader and of each of its actions.
+ */
+function measureOutline() {
+  const headings = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((h) => ({
+    level: Number(h.tagName[1]),
+    text: h.textContent.trim().replace(/\s+/g, ' ').slice(0, 60),
+  }));
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: +r.left.toFixed(1), top: +r.top.toFixed(1), right: +r.right.toFixed(1), bottom: +r.bottom.toFixed(1) };
+  };
+  // PageHeader: the h1 sits in the title block, and the block's only sibling holds the actions.
+  const h1 = document.querySelector('main h1');
+  const header = h1?.parentElement?.parentElement;
+  let actions = null;
+  if (header && header.children.length === 2 && header.firstElementChild === h1.parentElement) {
+    actions = {
+      header: box(header),
+      items: [...header.lastElementChild.querySelectorAll('a, button')]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ label: (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 50), ...box(el) })),
+    };
+  }
+  return { headings, actions };
+}
+
+/** The `expectHeadingOrder` rule and the PageHeader's actions inside its box, on every capture. */
+function checkOutline(entry, scene, { headings, actions }) {
+  const sequence = headings.map((h) => `h${h.level} ${h.text}`);
+  const inOrder = headings.length > 0 && headings[0].level === 1 && headings.every((h, i) => i === 0 || h.level <= headings[i - 1].level + 1);
+  check(entry, 'headings in order', 'starts at h1, never skips a level', sequence, inOrder);
+  const outside = (actions?.items ?? []).filter(
+    (a) => a.left < actions.header.left - 0.5 || a.right > actions.header.right + 0.5 || a.top < actions.header.top - 0.5 || a.bottom > actions.header.bottom + 0.5,
+  );
+  const found = actions?.items.length ?? 0;
+  entry.data.headerActions = found;
+  // On a page whose header shows actions, finding none means the lookup broke, not that all is well.
+  const expected = HEADER_ACTIONS.has(scene);
+  check(entry, 'header actions inside header', expected ? { outside: [], found: '>= 1' } : [], expected ? { outside, found } : outside, outside.length === 0 && (!expected || found > 0));
+}
+
+/** Whether any element's own text contains `text`. */
+function hasText(text) {
+  return [...document.querySelectorAll('body *')].some((el) =>
+    [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.includes(text)),
+  );
+}
+
+/** The checks of Today, the first visit and the not-found pages, with the copy of `locale`. */
+async function checkPage(entry, scene, [width, height], locale) {
+  const t = TEXT[locale];
   if (SINGLE_H1.has(scene)) {
     const h1s = await call(() => document.querySelectorAll('h1').length);
     check(entry, 'a single h1', 1, h1s, h1s === 1);
   }
+  if (scene === 'welcome') {
+    const training = await call(hasText, t.todayTraining);
+    check(entry, `no ${t.todayTraining} on a first visit`, false, training, !training);
+  }
   if (scene !== 'today') return;
-  const today = await call(measureToday, TEXT['pt-BR']);
+  if (width === MOBILE[0]) checkTodayPhone(entry, await call(measureTodayPhone, t));
+  const today = await call(measureToday, t);
   entry.data.today = today;
-  check(entry, `card ${TEXT['pt-BR'].todayTraining}`, true, today.trainingCard, today.trainingCard);
+  check(entry, `card ${t.todayTraining}`, true, today.trainingCard, today.trainingCard);
   if (width === MOBILE[0] && height === MOBILE[1]) {
-    check(entry, `${TEXT['pt-BR'].todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
+    check(entry, `${t.todayStart} within the first screen`, `bottom <= ${today.innerHeight}`, today.startBottom, today.startBottom !== null && today.startBottom <= today.innerHeight);
+  }
+}
+
+/** Today at 390×844 in English, in both themes: the page's checks with the English copy. */
+async function todayPhoneEn() {
+  for (const theme of THEMES) {
+    const file = `${theme}-today-en-390.png`;
+    const entry = newEntry(report.captures, { step: 'phase', scene: 'today phone (en)', theme, locale: 'en', size: MOBILE.join('x'), file });
+    await openScene('today', theme, 'en', MOBILE);
+    await screenshot(file);
+    entry.data.file = join(outDir, file);
+    await checkPage(entry, 'today', MOBILE, 'en');
   }
 }
 
@@ -920,6 +1313,12 @@ async function captureMatrix() {
         const entry = newEntry(report.captures, { step: 8, scene, theme, locale: 'pt-BR', size: size.join('x'), file });
         try {
           await openScene(scene, theme, 'pt-BR', size);
+          // A phone fits the session's board and feedback line without scrolling, as in the trainer and the drills.
+          if (scene === 'queueSession' && size[0] === MOBILE[0]) {
+            const geo = await call(mobileGeometry, DRILL_VERDICT, TEXT['pt-BR'].board);
+            entry.data.fit = geo;
+            checkMobileFit(entry, geo);
+          }
           // Pressing a control may have scrolled the page; every capture starts at the top.
           entry.data.scrollYBeforeCapture = await call(() => scrollY);
           await call(() => window.scrollTo(0, 0));
@@ -928,7 +1327,9 @@ async function captureMatrix() {
           entry.data.file = join(outDir, file);
           const m = await call(measurePage, { workspace: WORKSPACES.has(scene), boardLabel: TEXT['pt-BR'].board });
           checkLayout(entry, m, scene, size);
-          await checkPage(entry, scene, size);
+          checkOutline(entry, scene, await call(measureOutline));
+          await checkPage(entry, scene, size, 'pt-BR');
+          await checkContrast(entry, { board: BOARD_SCENES.has(scene) });
           await checkTheme(entry, theme);
         } catch (error) {
           check(entry, 'scene captured', file, String(error.message ?? error), false);
@@ -942,9 +1343,9 @@ async function captureMatrix() {
   }
 }
 
-/** The last arrow drawn on the board, as squares under its two ends; `label` picks the board by name. */
+/** The last arrow drawn on the board named `label`, as squares under its two ends. */
 function arrowSquares(label) {
-  const host = document.querySelector(label ? `main [aria-label="${label}"]` : 'main [role="group"], main [role="img"]');
+  const host = document.querySelector(`main [aria-label="${label}"]`);
   // react-chessboard draws each arrow as `<path d="Mx,y Lx,y">` with an arrowhead marker.
   const path = [...(host?.querySelectorAll('svg path[marker-end]') ?? [])].at(-1);
   const ends = path?.getAttribute('d').match(/M\s*([\d.]+)[ ,]([\d.]+)\s*L\s*([\d.]+)[ ,]([\d.]+)/);
@@ -977,10 +1378,10 @@ async function wrongFlow(entry, theme, file) {
     return fb && fb.textContent.includes('a3') && fb.textContent.includes(wrong);
   }, t.wrong);
   if (file) await screenshot(file);
-  const geo = await call(() => {
+  const geo = await call((boardLabel) => {
     const header = document.querySelector('header');
     const nav = [...document.querySelectorAll('nav')].find((n) => getComputedStyle(n).position === 'fixed' && n.getBoundingClientRect().height > 0);
-    const board = document.querySelector('main [role="group"], main [role="img"]');
+    const board = document.querySelector(`main [aria-label="${boardLabel}"]`);
     const fb = document.querySelector('[data-testid="puzzle-feedback"]');
     const title = fb.querySelector('p, h2, h3, strong') ?? fb;
     const range = document.createRange();
@@ -994,13 +1395,14 @@ async function wrongFlow(entry, theme, file) {
       verdictText: fb.textContent.trim().replace(/\s+/g, ' '),
       bottomNavTop: nav?.getBoundingClientRect().top ?? null,
     };
-  });
+  }, t.board);
   entry.data.wrong = geo;
   check(entry, 'no scroll before the capture', 0, geo.scrollY, geo.scrollY === 0);
   check(entry, 'board below the mobile header', `>= ${geo.headerBottom}`, geo.boardTop, geo.boardTop >= geo.headerBottom);
   check(entry, 'first verdict line above the bottom tabs', `<= ${geo.bottomNavTop}`, geo.verdictFirstLineBottom, geo.verdictFirstLineBottom !== null && geo.bottomNavTop !== null && geo.verdictFirstLineBottom <= geo.bottomNavTop);
-  const arrow = await call(arrowSquares);
+  const arrow = await call(arrowSquares, t.board);
   check(entry, 'arrow marks a2–a3', 'a2→a3', arrow, arrow?.from === 'a2' && arrow?.to === 'a3');
+  await checkContrast(entry);
   await clickSquare('f3', { scroll: false });
   await clickSquare('f7', { scroll: false });
   const accepted = await waitFor('f3–f7 accepted and Kd8', tacticsLiveHas, 'Kd8').catch((e) => String(e.message));
@@ -1109,6 +1511,7 @@ async function drillWrongFlow(entry, theme, file) {
   check(entry, 'arrow marks a7–a6', 'a7→a6', arrow, arrow?.from === 'a7' && arrow?.to === 'a6');
   const back = await call(boardPosition);
   check(entry, 'the board is back on the puzzle', 'starting position', back === start ? 'same' : back, back === start);
+  await checkContrast(entry);
   await clickSquare('g7', { scroll: false });
   await clickSquare('g6', { scroll: false });
   const accepted = await waitFor('g7–g6 accepted', (text) => document.querySelector('main [aria-live="polite"]')?.textContent.includes(text), t.drillBest('g6')).catch((e) => String(e.message));
@@ -1419,6 +1822,7 @@ async function trainWrongFlow(entry, theme, file, reduced) {
   const text = await call(() => document.querySelector('main').innerText);
   const c6 = [...arrows.filter((a) => a.includes('c6') || a.includes('c7')), ...(text.match(/.{0,20}c6.{0,20}/g) ?? [])];
   check(entry, 'no arrow and no text with c6', [], c6, c6.length === 0);
+  await checkContrast(entry);
   await clickSquare('c7', { scroll: false });
   await clickSquare('c6', { scroll: false });
   const accepted = await waitFor('c7–c6 accepted and 2.d4', trainTurn, t.opponentPlayed('2.d4'), t.board).catch((e) => String(e.message));
@@ -1619,6 +2023,93 @@ async function phonesOpenings() {
   }
 }
 
+// ------------------------------------------------------------------ contrast on overlays and the review list
+
+/** A visible button whose accessible name (aria-label, else its text) is `name`, under `root`. */
+const namedButton = (root, name) =>
+  [...document.querySelectorAll(`${root} button`)].find((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === name && b.getClientRects().length > 0);
+
+/**
+ * A game and its stored analysis for the review list's classes, which the seed's games lack:
+ * 1. a3 a6 2. Ra2 Ra7, with the engine's choice always e2–e4 or e7–e5. Out of the book, a move that
+ * loses under 2 win% is excellent (1...a6 loses none, 2. Ra2 loses 1.8) and 2...Ra7, which loses
+ * 7.3, is an inaccuracy. Restored on top of the seed for that check only.
+ */
+const CLASSES_GAME = (() => {
+  const id = 'c0a57000-0000-4000-8000-000000000005';
+  const pgn = '1. a3 a6 2. Ra2 Ra7 *';
+  const chess = new Chess();
+  const fens = [chess.fen(), ...['a3', 'a6', 'Ra2', 'Ra7'].map((san) => (chess.move(san), chess.fen()))];
+  const cps = [0, 0, 0, -20, 60];
+  const positions = fens.map((fen, i) => {
+    const score = { type: 'cp', value: cps[i] };
+    const bestMove = i % 2 === 0 ? 'e2e4' : 'e7e5';
+    return { fen, depth: 14, bestMove, lines: [{ multipv: 1, depth: 14, score, pv: [bestMove] }], score };
+  });
+  // `hashPgn` of src/features/review/analyze.ts: a stored analysis only loads with its game's hash.
+  let h = 5381;
+  for (let i = 0; i < pgn.length; i++) h = ((h << 5) + h + pgn.charCodeAt(i)) | 0;
+  const pgnHash = (h >>> 0).toString(36);
+  return {
+    id,
+    game: { pgn, white: 'Alice', black: 'Carol', result: '*', playerColor: 'white', source: 'pgn', playedAt: null, id, importedAt: '2026-12-01T12:00:00.000Z' },
+    analysis: { version: 1, gameId: id, pgnHash, analyzedAt: '2026-12-01T12:00:00.000Z', settings: { depth: 14, movetimeMs: null, multiPv: 2 }, positions },
+  };
+})();
+
+/** The selected move of the review list, if it is visible and carries the class `cls`. */
+const selectedMove = (cls) => {
+  const b = document.querySelector('main [data-ply][aria-current="step"]');
+  return Boolean(b && b.getClientRects().length > 0 && b.querySelector(`[data-class="${cls}"]`));
+};
+
+/**
+ * Contrast where the matrix does not look, in both themes: the data dialog at 1440px, the phone's
+ * More sheet at 390px, and the Game review's Moves list at 1440px with an excellent and then an
+ * inaccuracy move selected (its glyph on the accent tint).
+ */
+async function contrastOverlays() {
+  const t = TEXT['pt-BR'];
+  for (const theme of THEMES) {
+    const dialog = newEntry(report.captures, { step: 'phase', scene: 'contrast: data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+    await openScene('today', theme, 'pt-BR', DESKTOP);
+    await clickAt(t.data, namedButton, ['aside', t.data]);
+    await waitFor('data dialog', () => document.querySelector('dialog[open]'));
+    await settle();
+    await checkContrast(dialog, { board: false, dialog: true });
+
+    const sheet = newEntry(report.captures, { step: 'phase', scene: 'contrast: More sheet', theme, locale: 'pt-BR', size: MOBILE.join('x') });
+    await openScene('today', theme, 'pt-BR', MOBILE);
+    await clickAt(t.more, namedButton, ['header', t.more]);
+    await waitFor('More sheet open', () => document.querySelector('dialog[open]'));
+    await settle();
+    await checkContrast(sheet, { board: false, dialog: true });
+
+    for (const cls of ['excellent', 'inaccuracy']) {
+      const entry = newEntry(report.captures, { step: 'phase', scene: `contrast: review list, ${cls} selected`, theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+      await viewport(DESKTOP);
+      await restore(theme, 'pt-BR');
+      await call((extra) => {
+        const games = JSON.parse(localStorage.getItem('zugzwang:games'));
+        localStorage.setItem('zugzwang:games', JSON.stringify([...games, extra.game]));
+        localStorage.setItem(`zugzwang:review:analysis:${extra.id}`, JSON.stringify(extra.analysis));
+      }, CLASSES_GAME);
+      await navigate(`/review/game/${CLASSES_GAME.id}`);
+      await fontsReady();
+      await waitFor('review board', (label) => document.querySelector(`main [role="img"][aria-label="${label}"]`), t.board);
+      await settle();
+      await clickAt(t.reviewTabs[1], byText, ['[role="tab"]', t.reviewTabs[1], 'main']);
+      const ply = await waitFor(`a ${cls} move`, (c) => document.querySelector(`main [data-ply]:has([data-class="${c}"])`)?.dataset.ply, cls);
+      await clickAt(`move ${ply}`, (n) => document.querySelector(`main [data-ply="${n}"]`), [ply]);
+      await settle(250);
+      entry.data.ply = Number(ply);
+      const selected = await call(selectedMove, cls);
+      check(entry, `the ${cls} move selected in the list`, true, selected, selected);
+      await checkContrast(entry, { sample: 'main [data-ply][aria-current="step"] *' });
+    }
+  }
+}
+
 // ------------------------------------------------------------------ Step 9: keyboard and names
 
 async function keyboardShell(locale) {
@@ -1742,13 +2233,29 @@ async function keyboardPlay(locale, liveEntry) {
   const t = TEXT[locale];
   const entry = newEntry(report.keyboard, { step: 9, part: 'play dialog', locale, theme: 'light', size: DESKTOP.join('x') });
   await openScene('play', 'light', locale, DESKTOP);
-  await clickSquare('e2');
-  await clickSquare('e4');
+  // 1. e4 by keyboard: the e2 pawn's tab stop (dnd-kit's draggable), Space to pick it up, ArrowUp
+  // until the drag has covered two squares (dnd-kit moves it 25px a press), Space to drop it.
+  const start = await call(() => {
+    const sq = document.querySelector('main [data-square="e2"]');
+    const piece = sq?.querySelector('[tabindex="0"]');
+    if (!piece) return null;
+    piece.focus();
+    return { size: sq.getBoundingClientRect().height, focused: document.activeElement === piece };
+  });
+  if (!start?.focused) throw new Error(`the e2 pawn has no tab stop: ${JSON.stringify(start)}`);
+  const arrows = Math.round((2 * start.size) / 25);
+  await press('Space');
+  for (let i = 0; i < arrows; i++) await press('ArrowUp');
+  const dropped = await press('Space');
   const game = await waitFor('bot reply', () => {
     const g = JSON.parse(localStorage.getItem('zugzwang:play:current') ?? 'null');
     return g && g.moves.length >= 2 && g;
   });
   await settle(500);
+  const afterReply = await focusInfo();
+  entry.data.keyboardMove = { squareSize: Math.round(start.size), arrows, played: game.moves[0], afterDrop: focusStop(dropped), afterReply: focusStop(afterReply) };
+  check(entry, 'the keyboard move plays e2-e4', 'e2e4', game.moves[0], game.moves[0] === 'e2e4');
+  check(entry, 'focus after the bot reply is not on body', 'not body', afterReply.tag, afterReply.tag && afterReply.tag !== 'body');
 
   // Step 10: the live line against the real reply.
   const chess = new Chess();
@@ -1776,7 +2283,7 @@ async function keyboardPlay(locale, liveEntry) {
   const escape = await press('Escape');
   await settle(200);
   const restored = await call(() => ({ trigger: document.activeElement?.dataset.zzTrigger === '1', open: Boolean(document.querySelector('dialog[open]')) }));
-  entry.data = { initial, loop, escape, restored };
+  Object.assign(entry.data, { initial, loop, escape, restored });
   check(entry, 'dialog focuses Cancel first', t.cancel, initial.name, initial.name === t.cancel && initial.inDialog);
   check(entry, 'Tab and Shift+Tab stay in the dialog', 'all in dialog', loop.map((s) => `${s.key}:${s.name}:${s.inDialog}`), loop.every((s) => s.inDialog));
   check(entry, 'Escape closes and returns focus to the trigger', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
@@ -1891,6 +2398,254 @@ async function boardTraversal(locale) {
     entry.data.ax = { images: images.length, exposed: exposed.map((n) => `${n.role?.value}:${n.name?.value}`) };
     check(entry, `board is an image named ${t.board}`, 1, images.length, images.length === 1);
     check(entry, 'no interactive descendant exposed', [], entry.data.ax.exposed, exposed.length === 0);
+  }
+}
+
+// ------------------------------------------------------------------ Tab sweep (phase 5, Task 6)
+
+/** Tab presses a sweep may take before it calls the focus trapped. */
+const SWEEP_LIMIT = 120;
+
+/**
+ * The four checks of the focused element, measured in the page right after a Tab.
+ * - `ring`: `:focus-visible` with an outline that is not `none`, at least 2px wide, offset at
+ *   least 2px and in `--zz-accent` (resolved by a probe in the same theme); `main#main-content`
+ *   is exempt.
+ * - `visible`: the centre is inside the viewport, and `elementFromPoint` there is the element or a
+ *   descendant; `coveredBy` names the fixed or sticky box of whatever is on top instead.
+ * - `clip`: the box grown by `outline-offset + outline-width` fits every ancestor that clips it
+ *   (`overflow` other than `visible` on that axis, up the containing-block chain: an absolute
+ *   element skips static ancestors, a fixed one has none), against the ancestor's padding box.
+ * - `board`: no ancestor with `role="img"`, which is how a read-only board's host is exposed
+ *   (`Board` renders `role="img"` when it cannot move, `role="group"` when it can).
+ * Measured elsewhere: a visually hidden input on the `label` that wraps it, and an SVG link without
+ * an outline on its accent-stroked shape. Ruling R: inside an interactive board an inset accent
+ * ring (2px or more, offset 0 or less) passes the ring check, and grows the box by nothing.
+ * `key` identifies the element across the sweep.
+ */
+function measureStop() {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { body: true };
+  // A visually hidden input (1px, `sr-only`) shows its focus on the label that wraps it.
+  const own = el.getBoundingClientRect();
+  const box = (own.width <= 1 && own.height <= 1 && el.closest('label')) || el;
+  // `transition-colors` also eases the outline colour in: measure where it ends.
+  for (const node of [box, ...box.querySelectorAll('*')]) for (const a of node.getAnimations()) if (a instanceof CSSTransition) a.finish();
+  const describe = (n) => {
+    if (!n) return null;
+    const cls = typeof n.className === 'string' ? n.className.trim().split(/\s+/).slice(0, 4).join('.') : '';
+    return `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${cls ? `.${cls}` : ''}`;
+  };
+  const cs = getComputedStyle(box);
+  const probe = document.createElement('span');
+  probe.style.color = 'var(--zz-accent)';
+  document.body.append(probe);
+  const accent = getComputedStyle(probe).color;
+  probe.remove();
+  let width = cs.outlineStyle === 'none' ? 0 : parseFloat(cs.outlineWidth) || 0;
+  let offset = parseFloat(cs.outlineOffset) || 0;
+  const focusVisible = el.matches(':focus-visible');
+  const exempt = el.matches('main#main-content');
+  const interactiveBoard = Boolean(el.closest('[role="group"]')?.querySelector('[data-square]'));
+  const outside = width >= 2 && offset >= 2 && cs.outlineColor === accent;
+  // Ruling R: a piece or square of an interactive board may take an inset ring instead.
+  const inset = interactiveBoard && width >= 2 && offset <= 0 && cs.outlineColor === accent;
+  // An SVG link without an outline (the trend chart's points) draws its ring as a shape of its own:
+  // an accent stroke at least 2px wide, fully opaque while focused. Its bounding box is that shape's
+  // geometry, so only half the stroke reaches past it.
+  let svgRing = null;
+  if (box instanceof SVGElement && width === 0) {
+    const shape = [...box.querySelectorAll('*')].find((n) => {
+      const ncs = getComputedStyle(n);
+      return ncs.stroke === accent && parseFloat(ncs.strokeWidth) >= 2 && Number(ncs.opacity) === 1;
+    });
+    if (shape) {
+      svgRing = describe(shape);
+      width = parseFloat(getComputedStyle(shape).strokeWidth) / 2;
+      offset = 0;
+    }
+  }
+  const ring = {
+    pass: exempt || (focusVisible && (outside || inset || Boolean(svgRing))),
+    inset: !outside && inset,
+    svgRing,
+    label: box === el ? null : describe(box),
+    focusVisible,
+    outline: `${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineColor} offset ${cs.outlineOffset}`,
+    accent,
+  };
+
+  const r = box.getBoundingClientRect();
+  const cx = r.left + r.width / 2;
+  const cy = r.top + r.height / 2;
+  const inView = r.width > 0 && r.height > 0 && cx >= 0 && cy >= 0 && cx <= innerWidth && cy <= innerHeight;
+  const hit = inView ? document.elementFromPoint(cx, cy) : null;
+  const onTop = Boolean(hit && (hit === box || box.contains(hit)));
+  let cover = hit;
+  while (cover && !['fixed', 'sticky'].includes(getComputedStyle(cover).position)) cover = cover.parentElement;
+  const visible = { pass: inView && onTop, centre: [Math.round(cx), Math.round(cy)], hit: onTop ? null : describe(hit), coveredBy: onTop ? null : describe(cover) };
+
+  const grow = Math.max(0, offset + width);
+  const ringBox = { left: r.left - grow, top: r.top - grow, right: r.right + grow, bottom: r.bottom + grow };
+  const clips = [];
+  let position = cs.position;
+  for (let a = box.parentElement; a && position !== 'fixed' && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+    const acs = getComputedStyle(a);
+    // An absolute element is clipped only from its containing block up.
+    if (position === 'absolute' && acs.position === 'static' && acs.transform === 'none') continue;
+    position = acs.position;
+    const x = acs.overflowX !== 'visible';
+    const y = acs.overflowY !== 'visible';
+    if ((!x && !y) || acs.display === 'inline' || acs.display === 'contents') continue;
+    const ar = a.getBoundingClientRect();
+    const left = ar.left + a.clientLeft;
+    const top = ar.top + a.clientTop;
+    const cut = (x && (ringBox.left < left - 0.5 || ringBox.right > left + a.clientWidth + 0.5)) || (y && (ringBox.top < top - 0.5 || ringBox.bottom > top + a.clientHeight + 0.5));
+    if (cut) clips.push({ by: describe(a), overflow: `${acs.overflowX} ${acs.overflowY}`, box: [ringBox.left, ringBox.top, ringBox.right, ringBox.bottom].map(Math.round), clip: [left, top, left + a.clientWidth, top + a.clientHeight].map(Math.round) });
+  }
+  const readOnly = el.closest('[role="img"]');
+  return {
+    key: window.__zzLiveId(el),
+    text: (el.getAttribute('aria-label') ?? el.textContent).trim().replace(/\s+/g, ' ').slice(0, 60),
+    rect: [r.left, r.top, r.width, r.height].map(Math.round),
+    inDialog: Boolean(el.closest('dialog[open]')),
+    interactiveBoard,
+    ring,
+    visible,
+    clip: { pass: clips.length === 0, clips },
+    board: { pass: !readOnly, readOnly: readOnly ? `${describe(readOnly)} "${readOnly.getAttribute('aria-label')}"` : null },
+  };
+}
+
+/**
+ * Tabs (or Shift+Tabs) from where the focus is until it comes back to the first stop, or
+ * SWEEP_LIMIT presses. Past the last control Chrome sends the focus out of the page
+ * (`activeElement` is `body`) before wrapping: one such step right before the first stop again is
+ * the wrap, not a stop. A `body` step anywhere else is `lost`.
+ */
+async function sweepStops({ shift = false } = {}) {
+  const stops = [];
+  const lost = [];
+  let first = null;
+  let body = false;
+  let wrap = null;
+  for (let i = 0; i < SWEEP_LIMIT; i++) {
+    const f = await press('Tab', { shift });
+    const m = await call(measureStop);
+    if (m.body) {
+      if (body) lost.push({ press: i + 1, after: stops.at(-1)?.name ?? null });
+      body = true;
+      continue;
+    }
+    if (first !== null && m.key === first) {
+      wrap = body ? 'body' : 'direct';
+      break;
+    }
+    if (body && first !== null) lost.push({ press: i, after: stops.at(-1)?.name ?? null });
+    body = false;
+    if (first === null) first = m.key;
+    stops.push({ ...focusStop(f), ...m });
+  }
+  return { stops, lost, wrap };
+}
+
+/** The per-stop checks of a sweep, each listing the stops that fail it. */
+function checkStops(entry, stops) {
+  const label = (s) => `${s.role ?? s.tag}: ${s.name || s.text}`;
+  const failing = (key) => stops.filter((s) => !s[key].pass).map((s) => ({ stop: label(s), ...s[key] }));
+  const ring = failing('ring');
+  const visible = failing('visible');
+  const clip = failing('clip');
+  const board = failing('board');
+  check(entry, 'ring: accent outline, 2px wide, 2px out, focus-visible', [], ring, ring.length === 0);
+  check(entry, 'visible: centre in the viewport and not covered', [], visible, visible.length === 0);
+  check(entry, 'not clipped by an ancestor', [], clip, clip.length === 0);
+  check(entry, 'no stop inside a read-only board', [], board, board.length === 0);
+}
+
+/**
+ * One scene's keyboard sweep from the start of the document: the first Tab must reach the skip
+ * link, every stop must pass the four checks of `measureStop`, and Tab must come back to the skip
+ * link within SWEEP_LIMIT presses.
+ */
+async function tabSweep(scene, theme, size) {
+  const locale = 'pt-BR';
+  const entry = newEntry(report.keyboard, { step: 'tab sweep', part: `tab sweep: ${scene}`, scene, theme, locale, size: size.join('x') });
+  await openScene(scene, theme, locale, size);
+  // The document start: body focused (and then not focusable again), so the next Tab goes to the first control.
+  await call(() => {
+    window.scrollTo(0, 0);
+    document.activeElement?.blur();
+    document.body.tabIndex = -1;
+    document.body.focus({ preventScroll: true });
+    document.body.removeAttribute('tabindex');
+  });
+  const { stops, lost, wrap } = await sweepStops();
+  entry.data = { stops: stops.length, wrap, lost, focus: stops };
+  check(entry, 'first Tab reaches the skip link', TEXT[locale].skip, stops[0]?.name, stops[0]?.name === TEXT[locale].skip);
+  check(entry, `Tab comes back to the first stop within ${SWEEP_LIMIT}`, 'wrapped', wrap ?? `${stops.length} stops, no wrap`, wrap !== null);
+  check(entry, 'focus never falls to body mid-sweep', [], lost, lost.length === 0);
+  checkStops(entry, stops);
+  console.log(`tab sweep ${theme} ${scene} ${size.join('x')}: ${stops.length} stops, ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/**
+ * The data dialog opened from the rail at 1440×900: a full cycle of Tab and one of Shift+Tab stay
+ * inside `dialog[open]` and wrap with no `body` step, each stop passes the four checks, the
+ * backward cycle meets the same stops, and Escape closes it with the focus back on the rail button.
+ */
+async function dialogSweep(theme) {
+  const t = TEXT['pt-BR'];
+  const entry = newEntry(report.keyboard, { step: 'tab sweep', part: 'tab sweep: data dialog', scene: 'data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+  await openScene('today', theme, 'pt-BR', DESKTOP);
+  await call((name) => {
+    const b = [...document.querySelectorAll('aside button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent.trim()) === name);
+    b.dataset.zzTrigger = '1';
+    b.focus();
+  }, t.data);
+  await press('Enter');
+  await waitFor('data dialog', () => document.querySelector('dialog[open]'));
+  await settle(200);
+  const forward = await sweepStops();
+  const backward = await sweepStops({ shift: true });
+  const escape = await press('Escape');
+  await settle(200);
+  const restored = await call(() => ({ trigger: document.activeElement?.dataset.zzTrigger === '1', open: Boolean(document.querySelector('dialog[open]')) }));
+  entry.data = { stops: forward.stops.length, wrap: forward.wrap, backwardWrap: backward.wrap, focus: forward.stops, backward: backward.stops.map(focusStop), escape: focusStop(escape), restored };
+  const outside = [...forward.stops, ...backward.stops].filter((s) => !s.inDialog).map((s) => s.name || s.text);
+  check(entry, 'Tab and Shift+Tab cycle inside the dialog', 'both wrap directly, every stop in the dialog', { forward: forward.wrap, backward: backward.wrap, lost: [...forward.lost, ...backward.lost], outside }, forward.wrap === 'direct' && backward.wrap === 'direct' && outside.length === 0 && forward.lost.length + backward.lost.length === 0);
+  // The forward sweep ends back on its first stop, so Shift+Tab from there meets the others from the last.
+  const reversed = forward.stops.map((s) => s.name || s.text).reverse();
+  const back = backward.stops.map((s) => s.name || s.text);
+  check(entry, 'Shift+Tab meets the same stops in reverse', reversed, back, JSON.stringify(backward.stops.map((s) => s.key)) === JSON.stringify(forward.stops.map((s) => s.key).reverse()));
+  check(entry, 'Escape closes it and returns focus to the rail button', 'trigger focused, dialog closed', restored, restored.trigger && !restored.open);
+  checkStops(entry, forward.stops);
+  console.log(`tab sweep ${theme} data dialog: ${forward.stops.length} stops, ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+}
+
+/** Every scene at 1440×900 in both themes and at 390×844 in the light theme, then the data dialog. */
+async function tabSweeps() {
+  const runs = [
+    ...THEMES.map((theme) => [theme, DESKTOP]),
+    ['light', MOBILE],
+  ];
+  for (const [theme, size] of runs) {
+    for (const scene of Object.keys(SCENES)) {
+      try {
+        await tabSweep(scene, theme, size);
+      } catch (error) {
+        const entry = newEntry(report.keyboard, { step: 'tab sweep', part: `tab sweep: ${scene}`, scene, theme, locale: 'pt-BR', size: size.join('x') });
+        check(entry, 'tab sweep completes', 'no error', String(error.message ?? error), false);
+      }
+    }
+  }
+  for (const theme of THEMES) {
+    try {
+      await dialogSweep(theme);
+    } catch (error) {
+      const entry = newEntry(report.keyboard, { step: 'tab sweep', part: 'tab sweep: data dialog', theme, locale: 'pt-BR', size: DESKTOP.join('x') });
+      check(entry, 'data dialog sweep completes', 'no error', String(error.message ?? error), false);
+    }
   }
 }
 
@@ -2011,6 +2766,79 @@ async function liveAnalysis(locale) {
 
 // ------------------------------------------------------------------ main
 
+/** The four line-result actions: their row, their own boxes, their icons and whether a label is cut. */
+function measureLineActions(labels) {
+  const actions = labels.map((label) => [...document.querySelectorAll('main button, main a')].find((el) => el.textContent.trim() === label && el.getClientRects().length > 0) ?? null);
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: +r.left.toFixed(1), right: +r.right.toFixed(1), width: +r.width.toFixed(1) };
+  };
+  // The grid sits in the workspace's actions row: inside the panel on desktop, under the board on a phone.
+  const grid = actions[0]?.parentElement ?? null;
+  const row = grid?.parentElement ?? null;
+  return {
+    found: actions.map(Boolean),
+    columns: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').length : null,
+    row: row && box(row),
+    page: { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth },
+    items: actions.filter(Boolean).map((el) => ({
+      label: el.textContent.trim(),
+      ...box(el),
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      icons: [...el.querySelectorAll('svg')].map((svg) => +svg.getBoundingClientRect().width.toFixed(1)),
+    })),
+  };
+}
+
+/**
+ * Plays RESULT_LINE to its end in the trainer and checks the four line-result actions at RESULT_SIZES:
+ * inside their row with no horizontal overflow, every icon at least 14px wide, no label cut.
+ */
+async function lineResult() {
+  const t = TEXT['pt-BR'];
+  const lineId = `${OPENING}:${RESULT_LINE.join(' ')}`;
+  for (const size of RESULT_SIZES) {
+    const file = `light-line-result-${size.join('x')}.png`;
+    const entry = newEntry(report.captures, { step: 'phase', scene: 'line result', theme: 'light', locale: 'pt-BR', size: size.join('x'), file });
+    await viewport(size);
+    await restore('light', 'pt-BR');
+    await navigate(`/openings/${OPENING}/train?line=${encodeURIComponent(lineId)}`);
+    await fontsReady();
+    await SCENES.trainSetup.ready(t);
+    await clickAt('Start training', byText, ['button', t.startTraining, 'main']);
+    const chess = new Chess();
+    for (const [ply, san] of RESULT_LINE.entries()) {
+      const move = chess.move(san);
+      // White is the app: wait for its move to be read out, then play Black's reply on the board.
+      if (ply % 2 === 0) {
+        await waitFor(`${san} played by the opponent`, trainTurn, t.opponentPlayed(`${ply / 2 + 1}.${san}`), t.board);
+        continue;
+      }
+      await clickSquare(move.from, { scroll: false });
+      await clickSquare(move.to, { scroll: false });
+    }
+    await waitFor('the line result', (s) => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === s && b.getClientRects().length > 0), t.lineActions[0]);
+    await settle();
+    await call(() => window.scrollTo(0, 0));
+    await settle(100);
+    await screenshot(file);
+    entry.data.file = join(outDir, file);
+    const m = await call(measureLineActions, t.lineActions);
+    entry.data.lineActions = m;
+    check(entry, 'four line-result actions', [true, true, true, true], m.found, m.found.every(Boolean));
+    const columns = RESULT_COLUMNS[size.join('x')];
+    check(entry, 'line-result columns', columns, m.columns, m.columns === columns);
+    const outside = m.items.filter((a) => !m.row || a.left < m.row.left - 0.5 || a.right > m.row.right + 0.5).map((a) => a.label);
+    check(entry, 'line-result actions inside their row, no horizontal overflow', { outside: [], scrollWidth: `<= ${m.page.clientWidth}` }, { outside, scrollWidth: m.page.scrollWidth }, outside.length === 0 && m.page.scrollWidth <= m.page.clientWidth);
+    const thin = m.items.filter((a) => a.icons.some((w) => w < 14)).map((a) => ({ label: a.label, icons: a.icons }));
+    check(entry, 'line-result icons at least 14px wide', [], thin, m.items.some((a) => a.icons.length > 0) && thin.length === 0);
+    const cut = m.items.filter((a) => a.scrollWidth > a.clientWidth).map((a) => ({ label: a.label, scrollWidth: a.scrollWidth, clientWidth: a.clientWidth }));
+    check(entry, 'line-result labels whole', [], cut, cut.length === 0);
+    console.log(`${file}: ${entry.checks.filter((c) => !c.pass).length} failing checks`);
+  }
+}
+
 async function main() {
   // Before the profile exists, so a missing Chrome leaves nothing behind.
   const binary = chromeBinary();
@@ -2075,14 +2903,19 @@ async function main() {
     });
     await reducedMotion(false);
 
+    await calibrateContrast();
     await captureMatrix();
     for (const [label, run] of [
+      ['today phone (en)', todayPhoneEn],
       ['drills phone', drillsPhone],
       ['review phone', reviewPhone],
       ['review fit', reviewFit],
       ['games tabs', gamesTabs],
       ['openings fit', openingsFit],
+      ['line result', lineResult],
       ['openings phones', phonesOpenings],
+      ['contrast overlays', contrastOverlays],
+      ['tab sweeps', tabSweeps],
     ]) {
       try {
         await run();

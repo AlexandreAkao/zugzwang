@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as download from '../lib/download.ts';
+import { expectHeadingOrder } from '../test/headings.ts';
 import { AppShell } from './AppShell.tsx';
 
 function Broken({ message }: { message: string }): never {
@@ -166,4 +167,10 @@ it('preserves healthy route state when only the game id changes', () => {
   fireEvent.click(screen.getByRole('link', { name: 'Game 1' }));
   expect(screen.getByText('Game 2')).toBeInTheDocument();
   expect(mounted).toHaveBeenCalledOnce();
+});
+
+it('titles the error screen as the page', () => {
+  visit('Illegal move');
+  expect(screen.getByRole('heading', { level: 1, name: 'Não foi possível abrir esta página' })).toBeInTheDocument();
+  expectHeadingOrder();
 });

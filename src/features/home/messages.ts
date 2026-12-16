@@ -14,6 +14,7 @@ export const homeMessages = defineMessages({
     },
     startHere: {
       title: 'Comece por aqui',
+      go: 'Começar',
       import: { title: 'Importar partidas', text: 'Traga suas partidas do Lichess, do Chess.com ou de um PGN.' },
       play: { title: 'Jogar contra o Stockfish', text: 'Enfrente o motor em 8 níveis.' },
       learn: { title: 'Aprender a primeira linha', text: 'Escolha uma abertura e treine com repetição espaçada.' },
@@ -64,6 +65,7 @@ export const homeMessages = defineMessages({
     },
     startHere: {
       title: 'Start here',
+      go: 'Start',
       import: { title: 'Import games', text: 'Bring your games from Lichess, Chess.com or a PGN file.' },
       play: { title: 'Play against Stockfish', text: 'Face the engine at 8 levels.' },
       learn: { title: 'Learn your first line', text: 'Pick an opening and train it with spaced repetition.' },
