@@ -29,6 +29,7 @@ it('downloads a backup and all games with feedback inside the data dialog', () =
   const backup = parseBackup(save.mock.calls[0][1]);
   expect(backup.ok && backup.backup.data['zugzwang:games']).toContain('1. e4 e5');
   expect(dialog.getByRole('status')).toHaveTextContent('Backup exportado.');
+  expect(dialog.getByRole('status')).toHaveClass('bg-success-soft');
   fireEvent.click(dialog.getByRole('button', { name: 'Exportar partidas (PGN)' }));
   expect(save.mock.calls[1][1]).toContain('1. e4 e5 *');
   expect(dialog.getByRole('status')).toHaveTextContent('1 partida exportada.');

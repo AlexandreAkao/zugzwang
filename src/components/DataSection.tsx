@@ -1,26 +1,25 @@
 import { useRef, useState, type ChangeEvent } from 'react';
-import { Button, Card, requestConfirm } from './ui.tsx';
+import { Button, FeedbackBox, requestConfirm } from './ui.tsx';
 import { formatDate, useLocale, useMessages } from '../i18n/index.ts';
-import { cn } from '../lib/cn.ts';
 import { gamesPgnFileName, importBackup } from '../lib/backup.ts';
 import { downloadText, readTextFile } from '../lib/download.ts';
 import { downloadBackup } from '../lib/downloadBackup.ts';
 import { exportGamesPgn, listGames } from '../lib/games.ts';
 import { shellMessages } from './messages.ts';
 
-type Status = { tone: 'ok' | 'error'; text: string } | null;
+type Status = { tone: 'success' | 'danger'; text: string } | null;
 
 function reloadPage() {
   window.location.reload();
 }
 
 /**
- * "Seus dados": backup export/import of every `zugzwang:*` key and a PGN export
- * of all saved games. After an import the page reloads so every store rereads storage.
+ * "Seus dados" actions, shown inside the data dialog: backup export/import of every `zugzwang:*`
+ * key and a PGN export of all saved games. After an import the page reloads so every store
+ * rereads storage.
  */
-export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
+export function DataSection({ gameCount, onImported = reloadPage }: {
   gameCount: number;
-  inDialog?: boolean;
   onImported?: () => void;
 }) {
   const m = useMessages(shellMessages).data;
@@ -32,9 +31,9 @@ export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
   function exportBackup() {
     try {
       downloadBackup();
-      setStatus({ tone: 'ok', text: m.exported });
+      setStatus({ tone: 'success', text: m.exported });
     } catch {
-      setStatus({ tone: 'error', text: m.errors.export });
+      setStatus({ tone: 'danger', text: m.errors.export });
     }
   }
 
@@ -42,9 +41,9 @@ export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
     try {
       const games = listGames();
       downloadText(gamesPgnFileName(), exportGamesPgn(games), 'application/x-chess-pgn');
-      setStatus({ tone: 'ok', text: m.exportedGames(games.length) });
+      setStatus({ tone: 'success', text: m.exportedGames(games.length) });
     } catch {
-      setStatus({ tone: 'error', text: m.errors.export });
+      setStatus({ tone: 'danger', text: m.errors.export });
     }
   }
 
@@ -58,7 +57,7 @@ export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
     try {
       text = await readTextFile(file);
     } catch {
-      setStatus({ tone: 'error', text: m.errors.read });
+      setStatus({ tone: 'danger', text: m.errors.read });
       return;
     }
     // Busy only once the user has confirmed: a disabled opener could not take focus back
@@ -78,17 +77,17 @@ export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
     });
     setBusy(false);
     if (outcome.status === 'imported') onImported();
-    else if (outcome.status === 'error') setStatus({ tone: 'error', text: m.errors[outcome.error] });
+    else if (outcome.status === 'error') setStatus({ tone: 'danger', text: m.errors[outcome.error] });
   }
 
-  const actions = (
+  return (
     <>
-      <div className={cn('mt-4 grid gap-4', inDialog ? 'md:grid-cols-3' : 'sm:grid-cols-3')}>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div>
           <Button variant="secondary" onClick={exportBackup} className="w-full">
             {m.exportBackup}
           </Button>
-          <p className="mt-1.5 text-xs text-zinc-500">{m.exportBackupHint}</p>
+          <p className="mt-1.5 text-xs text-fg-muted">{m.exportBackupHint}</p>
         </div>
         <div>
           <Button variant="secondary" onClick={() => fileInput.current?.click()} disabled={busy} className="w-full">
@@ -103,31 +102,20 @@ export function DataSection({ gameCount, inDialog, onImported = reloadPage }: {
             data-testid="backup-file"
             onChange={onFile}
           />
-          <p className="mt-1.5 text-xs text-zinc-500">{m.importBackupHint}</p>
+          <p className="mt-1.5 text-xs text-fg-muted">{m.importBackupHint}</p>
         </div>
         <div>
           <Button variant="secondary" onClick={exportGames} disabled={gameCount === 0} className="w-full">
             {m.exportGames}
           </Button>
-          <p className="mt-1.5 text-xs text-zinc-500">{m.exportGamesHint(gameCount)}</p>
+          <p className="mt-1.5 text-xs text-fg-muted">{m.exportGamesHint(gameCount)}</p>
         </div>
       </div>
       {status && (
-        <p
-          role={status.tone === 'error' ? 'alert' : 'status'}
-          className={cn('mt-3 text-sm', status.tone === 'error' ? 'text-red-400' : 'text-accent-400')}
-        >
+        <FeedbackBox tone={status.tone} role={status.tone === 'danger' ? 'alert' : 'status'} className="mt-3">
           {status.text}
-        </p>
+        </FeedbackBox>
       )}
     </>
-  );
-
-  if (inDialog) return actions;
-  return (
-    <Card title={m.title}>
-      <p className="max-w-3xl text-sm text-zinc-400">{m.intro}</p>
-      {actions}
-    </Card>
   );
 }

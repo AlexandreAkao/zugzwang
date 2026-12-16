@@ -10,7 +10,7 @@ export function DataDialog({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Dialog open={open} onClose={onClose} size="lg" title={m.data.title}>
       <p>{m.data.local}</p>
-      {open && <DataSection inDialog gameCount={countGames()} />}
+      {open && <DataSection gameCount={countGames()} />}
       <p className="mt-4 text-sm text-fg-muted">{m.data.engine}</p>
     </Dialog>
   );
