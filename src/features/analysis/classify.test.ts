@@ -3,6 +3,7 @@ import type { Score } from '../../engine/types';
 import { loadBook } from '../review/book';
 import { parseGame } from '../review/pgn';
 import type { PositionEval } from '../review/types';
+import { K0, OBJECTIVE_CURVE, type GameCurve } from '../review/ratingCurve';
 import { classifyLine, evalKey, MIN_CLASSIFY_DEPTH, positionsToAnalyze, rememberEval, toPositionEval, type EvalCache } from './classify';
 import { newLine, parseInput, playMove, reviewPgn, type MoveLine } from './line';
 
@@ -84,6 +85,60 @@ describe('analysis board classification', () => {
     expect(all).toHaveLength(4); // start + 3 (the final checkmate needs no engine)
     const cache = rememberEval({}, evalOf(line.startFen, { type: 'cp', value: 20 }, ['e2e4'], 14, [{ score: { type: 'cp', value: 15 }, pv: ['d2d4'] }]));
     expect(positionsToAnalyze(line, cache)).toHaveLength(3);
+  });
+});
+
+describe("classification on the players' rating curve", () => {
+  const cp = (value: number): Score => ({ type: 'cp', value });
+  const curveOf = (white: number, black: number): GameCurve => ({ white, black, average: (white + black) / 2, rated: true, site: 'chesscom', ratings: { white: 1200, black: 800 } });
+  const headers = { Site: 'Chess.com', WhiteElo: '1200', BlackElo: '800' };
+
+  // 1.Nf3 Nf6: each side loses 120 cp (scores are White's point of view).
+  function quietLine(withHeaders: boolean): { line: MoveLine; cache: EvalCache } {
+    const base = play(['Nf3', 'Nf6']);
+    const line = withHeaders ? { ...base, headers } : base;
+    const [p0, p1] = base.plies;
+    let cache: EvalCache = {};
+    cache = rememberEval(cache, evalOf(base.startFen, cp(0), ['e2e4'], 14, [{ score: cp(-10), pv: ['g1f3'] }]));
+    cache = rememberEval(cache, evalOf(p0.fen, cp(-120), ['e7e5'], 14, [{ score: cp(-110), pv: ['g8f6'] }]));
+    cache = rememberEval(cache, evalOf(p1.fen, cp(0), ['e2e4'], 14, [{ score: cp(-5), pv: ['d2d4'] }]));
+    return { line, cache };
+  }
+
+  it("uses each side's slope from the curve", () => {
+    const { line, cache } = quietLine(true);
+    const classes = classifyLine(line, cache, null, curveOf(0.5 * K0, K0)).map((c) => c?.classification);
+    expect(classes).toEqual(['inaccuracy', 'mistake']);
+    const winLosses = classifyLine(line, cache, null, curveOf(0.5 * K0, K0)).map((c) => c?.winLoss ?? 0);
+    expect(winLosses[0]).toBeLessThan(winLosses[1]);
+  });
+
+  it('a line without headers uses the objective curve', () => {
+    const { line, cache } = quietLine(false);
+    expect(classifyLine(line, cache, null).map((c) => c?.classification)).toEqual(['mistake', 'mistake']);
+    expect(classifyLine(line, cache, null, OBJECTIVE_CURVE).map((c) => c?.classification)).toEqual(['mistake', 'mistake']);
+  });
+
+  // 1.Nf3 f6?! 2.e4: Black goes 0 -> +320 (White), then White drops +320 -> +40.
+  function missLine(): { line: MoveLine; cache: EvalCache } {
+    const line = play(['Nf3', 'f6', 'e4']);
+    const [p0, p1, p2] = line.plies;
+    let cache: EvalCache = {};
+    cache = rememberEval(cache, evalOf(line.startFen, cp(0), ['g1f3'], 14, [{ score: cp(-10), pv: ['d2d4'] }]));
+    cache = rememberEval(cache, evalOf(p0.fen, cp(0), ['e7e5'], 14, [{ score: cp(5), pv: ['d7d5'] }]));
+    cache = rememberEval(cache, evalOf(p1.fen, cp(320), ['f3e5'], 14, [{ score: cp(300), pv: ['d2d4'] }]));
+    cache = rememberEval(cache, evalOf(p2.fen, cp(40), ['e7e5'], 14, [{ score: cp(50), pv: ['d7d5'] }]));
+    return { line, cache };
+  }
+
+  it('Miss follows the previous final class', () => {
+    const { line, cache } = missLine();
+    const soft = classifyLine(line, cache, null, curveOf(K0, 0.2 * K0)).map((c) => c?.classification);
+    expect(soft[1]).toBe('inaccuracy');
+    expect(soft[2]).not.toBe('miss');
+    const full = classifyLine(line, cache, null, curveOf(K0, K0)).map((c) => c?.classification);
+    expect(full[1]).toBe('blunder');
+    expect(full[2]).toBe('miss');
   });
 });
 
