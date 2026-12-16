@@ -154,4 +154,15 @@ describe('validRange', () => {
     expect(validRange(games, 1000)).toEqual({ rmin: 1200, rmax: 1399 });
     expect(validRange(games.slice(0, 10), 1000)).toBeNull();
   });
+
+  it('spans from the lowest to the highest qualifying band, gaps included', () => {
+    const games: CalibrationGame[] = [];
+    const add = (rating: number, count: number) => {
+      for (let i = 0; i < count; i++) games.push({ speed: 'blitz', rating, result: 1, positions: [] });
+    };
+    add(1250, 1000);
+    add(1350, 999);
+    add(1550, 1000);
+    expect(validRange(games, 1000)).toEqual({ rmin: 1200, rmax: 1599 });
+  });
 });

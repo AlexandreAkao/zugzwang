@@ -232,9 +232,9 @@ export function increasingOn(fit: { b: number; c: number }, rmin: number, rmax: 
 }
 
 /**
- * The 100-point bands holding at least `minGames` games: the longest run of
- * consecutive bands, from the start of its first band to the last rating of
- * its last one. Null when no band qualifies.
+ * From the lowest to the highest 100-point band holding at least `minGames`
+ * games (gaps included): its first rating to the last rating of its last band.
+ * Null when no band qualifies.
  */
 export function validRange(games: readonly CalibrationGame[], minGames: number): { rmin: number; rmax: number } | null {
   const counts = new Map<number, number>();
@@ -242,15 +242,9 @@ export function validRange(games: readonly CalibrationGame[], minGames: number):
     const band = Math.floor(game.rating / 100) * 100;
     counts.set(band, (counts.get(band) ?? 0) + 1);
   }
-  const good = [...counts].filter(([, n]) => n >= minGames).map(([band]) => band).sort((p, q) => p - q);
-  let best: { rmin: number; rmax: number } | null = null;
-  let runStart = 0;
-  for (let i = 0; i < good.length; i++) {
-    if (i > 0 && good[i] !== good[i - 1] + 100) runStart = i;
-    const length = i - runStart + 1;
-    if (best === null || length > (best.rmax - best.rmin + 1) / 100) best = { rmin: good[runStart], rmax: good[i] + 99 };
-  }
-  return best;
+  const good = [...counts].filter(([, n]) => n >= minGames).map(([band]) => band);
+  if (good.length === 0) return null;
+  return { rmin: Math.min(...good), rmax: Math.max(...good) + 99 };
 }
 
 /** Histogram of the games' positions by centipawn, as bins for `fitK`. */

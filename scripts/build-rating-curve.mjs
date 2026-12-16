@@ -197,7 +197,7 @@ function buildData(bySpeed, source) {
       source,
       blitz: curves.blitz.curve,
       rapid: curves.rapid.curve,
-      bullet: bullet.range === null ? null : own ? bullet.curve : 'blitz',
+      bullet: own ? bullet.curve : curves.blitz.curve === null ? null : 'blitz',
     },
   };
 }
