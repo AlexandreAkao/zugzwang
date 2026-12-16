@@ -1,11 +1,12 @@
 import { Chess } from 'chess.js';
 import type { ChessEngine, EngineLine, PositionHistory } from '../../engine/types';
 import { uciToMove } from '../../lib/chess.ts';
-import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, reconcileGame, sameMove } from './classify';
+import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, ratedWhiteWin, reconcileGame, sameMove } from './classify';
+import { gameCurve, type GameCurve } from './ratingCurve.ts';
 import { msg } from '../../i18n/index.ts';
 import { getLoadedBook, startsInBook, type OpeningBook } from './book';
 import { explainReasons, renderReasons } from './explain';
-import { classifyMove } from './moveClass';
+import { classifyMove, explainClass, materialLost } from './moveClass';
 import { ERRORS } from './messages';
 import { parseGame, uciLineToSan } from './pgn';
 import { detectPhases } from './phase';
@@ -185,14 +186,19 @@ export async function analyzePositions(
  * 1 = chess.com classes without the opening book, 2 = with it; 3 and 4 = the
  * same once threefold repetition became a terminal draw. Entries below the
  * current generation are rebuilt from the cached evaluations (no re-analysis).
+ * 5 and 6 are the classes by rating (without / with the book). Recalibrating
+ * the rating curve must raise both constants by 2, or entries already at the
+ * current generation are not rebuilt.
  */
-export const CLASSIFIER_VERSION = 4;
+export const CLASSIFIER_VERSION = 6;
 /** Generation of entries built without the opening book (see `CLASSIFIER_VERSION`). */
-export const CLASSIFIER_VERSION_NO_BOOK = 3;
+export const CLASSIFIER_VERSION_NO_BOOK = 5;
 
 export interface BuildOptions {
   /** Opening book for Book moves; defaults to the book if it has been loaded (`loadBook`). */
   book?: OpeningBook | null;
+  /** Rating curve of the game; defaults to `gameCurve(headers)`. */
+  curve?: GameCurve;
 }
 
 /**
@@ -210,6 +216,7 @@ export function buildGameReview(
 ): GameReview {
   const book = opts.book === undefined ? getLoadedBook() : opts.book;
   const game = parseGame(pgn);
+  const curve = opts.curve ?? gameCurve(game.headers);
   if (positions.length !== game.fens.length) {
     throw new Error(msg(ERRORS).analysisMismatch(positions.length, game.fens.length));
   }
@@ -233,7 +240,7 @@ export function buildGameReview(
   const moves: MoveReview[] = game.plies.map((p, i) => {
     const eff = recon.moves[i];
     const after = recon.values[i + 1];
-    const j = judgeMove(eff.pos, after, p.color, p.uci, eff.bestMove);
+    const j = judgeMove(eff.pos, after, p.color, p.uci, eff.bestMove, curve[p.color]);
     const bestMove = eff.bestMove;
     const bestPv = eff.bestPv.length ? eff.bestPv : bestMove ? [bestMove] : [];
     const bestLineSan = uciLineToSan(p.fenBefore, bestPv, STORED_PV_LENGTH);
@@ -243,6 +250,7 @@ export function buildGameReview(
     const goodMoves = eff.goodMoves.filter((m) => j.classification === 'best' || !sameMove(m, p.uci));
     moveAccs.push(j.accuracy);
 
+    const lost = materialLost(p.fenBefore, p.uci, replyPv, p.color);
     const classification = classifyMove({
       judgement: j,
       mover: p.color,
@@ -260,8 +268,7 @@ export function buildGameReview(
     const isBest = j.classification === 'best' || (!!bestMove && sameMove(p.uci, bestMove));
     const expl = explainReasons({
       mover: p.color,
-      // Book moves need no explanation; every other move is explained from the engine bucket.
-      classification: classification === 'book' ? 'book' : j.classification,
+      classification: explainClass(classification, j.classification),
       fenBefore: p.fenBefore,
       fenAfter: p.fenAfter,
       san: p.san,
@@ -298,6 +305,10 @@ export function buildGameReview(
       winBefore: j.winBefore,
       winAfter: j.winAfter,
       winLoss: j.winLoss,
+      ratedWinBefore: j.rated.winBefore,
+      ratedWinAfter: j.rated.winAfter,
+      ratedWinLoss: j.rated.winLoss,
+      materialLost: lost,
       accuracy: j.accuracy,
       classification,
       judged: j.classification,
@@ -319,6 +330,7 @@ export function buildGameReview(
   });
 
   const whiteWins = recon.values.map((p) => positionWhiteWin(p));
+  const graphWins = curve.rated ? recon.values.map((p) => ratedWhiteWin(p, curve.average)) : whiteWins;
   const accuracy = gameAccuracy(whiteWins, fenTurn(game.startFen), moveAccs);
   const middle = phases.indexOf('middlegame');
   const end = phases.indexOf('endgame');
@@ -331,6 +343,8 @@ export function buildGameReview(
     positions: evaluated,
     evals: recon.values.map((v) => ({ score: v.score, terminal: v.terminal, fen: v.fen })),
     whiteWins,
+    graphWins,
+    curve,
     moves,
     accuracy,
     counts,
@@ -358,6 +372,9 @@ export function toMistakeRecord(m: MoveReview): MistakeRecord {
     winLoss: m.winLoss,
     winBefore: m.winBefore,
     winAfter: m.winAfter,
+    judged: m.judged,
+    materialLost: m.materialLost,
+    ratedWinLoss: m.ratedWinLoss,
     fenBefore: m.fenBefore,
     evalBefore: m.evalBefore,
     evalAfter: m.evalAfter,
