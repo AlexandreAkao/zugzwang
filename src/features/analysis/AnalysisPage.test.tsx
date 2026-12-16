@@ -238,6 +238,12 @@ it('puts the move actions above the move list', () => {
   expect(classify.compareDocumentPosition(ply(1)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+it('leaves room inside the bounded move list for the focus ring of every move', () => {
+  renderAt(LONG_PGN);
+  // 4px of padding and of scroll padding for the 2px ring and its 2px offset; the margin keeps the moves in place.
+  expect(ply(1).closest('ol')).toHaveClass('overflow-y-auto', 'p-1', '-m-1', 'scroll-py-1');
+});
+
 it('scrolls only the bounded move list to the selected move below desktop', () => {
   renderAt(LONG_PGN);
   const list = ply(3).closest('ol')!;

@@ -33,7 +33,7 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-[52px] items-center justify-between border-b border-line bg-surface/90 px-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-30 flex h-[var(--zz-top-bar)] items-center justify-between border-b border-line bg-surface/90 px-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
           <img src="/favicon.svg?v=3" width="28" height="28" alt="" />
           <span className="font-semibold">{APP_NAME}</span>
@@ -70,7 +70,7 @@ export function MobileBar({ onOpenData }: { onOpenData: () => void }) {
 
       <nav
         aria-label={m.tabsLabel}
-        className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 flex min-h-[var(--zz-tab-bar)] border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {NAV_ITEMS.filter((item) => item.mobile).map(({ key, to, end, icon: Icon }) => (
           <NavLink

@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -65,6 +68,20 @@ describe('AppShell', () => {
     expect(main).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'English' }));
     expect(skip).toHaveAccessibleName('Skip to content');
+  });
+
+  it('scrolls a control that takes focus on a phone clear of the top bar and the bottom tabs', () => {
+    renderShell();
+    const top = screen.getByRole('button', { name: 'Mais' }).closest('header');
+    const tabs = screen.getByRole('navigation', { name: 'Seções' });
+    // The bars take their heights from the variables the page's scroll padding adds up.
+    expect(top).toHaveClass('h-[var(--zz-top-bar)]');
+    expect(tabs).toHaveClass('min-h-[var(--zz-tab-bar)]');
+    const css = readFileSync(join(process.cwd(), 'src', 'index.css'), 'utf8').replace(/\s+/g, ' ');
+    expect(css).toMatch(/--zz-top-bar: 52px;/);
+    expect(css).toMatch(/--zz-tab-bar: 56px;/);
+    // Room for the 2px ring and its 2px offset past each bar, below lg where the bars show.
+    expect(css).toContain('@media (width < 64rem) { html { scroll-padding-top: calc(var(--zz-top-bar) + 0.5rem); scroll-padding-bottom: calc(var(--zz-tab-bar) + env(safe-area-inset-bottom) + 0.5rem); } }');
   });
 
   it('cycles the theme from the sidebar and persists it', () => {

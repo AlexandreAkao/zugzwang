@@ -55,7 +55,9 @@ function desktopGrid(side: string): CSSProperties {
 // way to player tags or to a page's extra height.
 const PANEL_STYLE: CSSProperties = { maxHeight: boardSide(false) };
 
-const PANEL_BODY = 'min-h-0 flex-1 overflow-y-auto p-4';
+// The panel clips to its rounded corners: the body's 4px margin holds its 2px focus ring and the
+// ring's 2px offset, and 12px of padding keep the content 16px from the panel's edge.
+const PANEL_BODY = 'm-1 min-h-0 flex-1 overflow-y-auto p-3';
 const ACTIONS_ROW = 'flex flex-wrap items-center gap-2';
 
 /**
