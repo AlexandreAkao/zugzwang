@@ -186,6 +186,10 @@ describe('HomePage', () => {
     ).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Jogar contra o Stockfish' })).toHaveAttribute('href', '/play');
     expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+    // No bordered box inside either card.
+    for (const title of ['Últimas partidas', 'Onde estou errando']) {
+      expect(cardOf(title).querySelector('.border-dashed, .rounded-card')).toBeNull();
+    }
   });
 
   it('shows the main weakness by phase', () => {

@@ -27,6 +27,7 @@ export function RecentGames({ games }: { games: StoredGame[] }) {
     >
       {recent.length === 0 ? (
         <EmptyState
+          bare
           title={m.empty}
           description={m.emptyText}
           action={

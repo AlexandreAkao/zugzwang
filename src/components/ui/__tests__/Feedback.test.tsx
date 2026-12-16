@@ -103,4 +103,17 @@ describe('Feedback', () => {
     expect(container.querySelector('.flex-wrap')).toBeNull();
     expect(container.querySelector('.text-fg-muted')).toBeNull();
   });
+
+  it('EmptyState drops the border when bare', () => {
+    const { container, rerender } = render(<EmptyState title="Vazio" />);
+    const box = container.firstElementChild!;
+    expect(box).toHaveClass('border', 'border-dashed', 'rounded-card', 'py-10');
+
+    rerender(<EmptyState title="Vazio" bare />);
+    const bare = container.firstElementChild!;
+    expect(bare).toHaveClass('py-6');
+    for (const c of ['border', 'border-dashed', 'border-line', 'rounded-card', 'py-10']) {
+      expect(bare).not.toHaveClass(c);
+    }
+  });
 });

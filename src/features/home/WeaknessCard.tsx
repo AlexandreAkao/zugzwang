@@ -28,6 +28,7 @@ export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasG
         <WeaknessBody review={review} />
       ) : (
         <EmptyState
+          bare
           title={m.emptyTitle}
           description={hasGames ? m.emptyReview : m.emptyImport}
           action={

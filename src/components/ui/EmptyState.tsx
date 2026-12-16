@@ -8,6 +8,8 @@ export interface EmptyStateProps {
   description?: ReactNode;
   action?: ReactNode;
   secondaryAction?: ReactNode;
+  /** Inside a card: no border of its own and less vertical padding. */
+  bare?: boolean;
   className?: string;
 }
 
@@ -17,12 +19,14 @@ export function EmptyState({
   description,
   action,
   secondaryAction,
+  bare = false,
   className,
 }: EmptyStateProps) {
   return (
     <div
       className={cn(
-        'flex flex-col items-center gap-3 rounded-card border border-dashed border-line px-6 py-10 text-center',
+        'flex flex-col items-center gap-3 px-6 text-center',
+        bare ? 'py-6' : 'rounded-card border border-dashed border-line py-10',
         className,
       )}
     >
