@@ -25,9 +25,10 @@ export interface StoredGame {
 
 const KEY = 'games';
 
+/** The stored rows; anything that is not an object (a hand-edited `null`, say) is skipped. */
 function readAll(): StoredGame[] {
-  const games = loadJSON<StoredGame[]>(KEY, []);
-  return Array.isArray(games) ? games : [];
+  const games = loadJSON<unknown>(KEY, []);
+  return Array.isArray(games) ? games.filter((g): g is StoredGame => typeof g === 'object' && g !== null) : [];
 }
 
 function writeAll(games: StoredGame[]): boolean {
@@ -39,10 +40,12 @@ function normalizePgn(pgn: string): string {
 }
 
 function timeOf(g: StoredGame): number {
-  // Accepts ISO strings and PGN-style "YYYY.MM.DD" dates.
-  const played = g.playedAt ? Date.parse(g.playedAt.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3')) : NaN;
+  // Accepts ISO strings and PGN-style "YYYY.MM.DD" dates; a date that is not a string counts as unknown.
+  const playedAt: unknown = g.playedAt;
+  const importedAt: unknown = g.importedAt;
+  const played = typeof playedAt === 'string' ? Date.parse(playedAt.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3')) : NaN;
   if (!Number.isNaN(played)) return played;
-  const imported = Date.parse(g.importedAt);
+  const imported = typeof importedAt === 'string' ? Date.parse(importedAt) : NaN;
   return Number.isNaN(imported) ? 0 : imported;
 }
 

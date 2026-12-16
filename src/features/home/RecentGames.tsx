@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Card, EmptyState, LinkButton } from '../../components/ui/index.ts';
-import { formatDate, useLocale, useMessages, type Locale } from '../../i18n/index.ts';
+import { useLocale, useMessages } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
 import { displayPlayerName, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
+import { formatDate } from '../review/format.ts';
 import { displayOpening } from '../review/openings.ts';
 import { ResultBadge, SourceBadge } from '../review/ui.tsx';
 import { homeMessages } from './messages.ts';
@@ -52,12 +53,6 @@ export function RecentGames({ games }: { games: StoredGame[] }) {
   );
 }
 
-function gameDate(game: StoredGame, locale: Locale): string {
-  const raw = game.playedAt ?? game.importedAt;
-  const d = new Date(raw.replace(/^(\d{4})\.(\d{2})\.(\d{2})/, '$1-$2-$3'));
-  return formatDate(d, { day: '2-digit', month: '2-digit', year: 'numeric' }, locale);
-}
-
 function GameRow({ game }: { game: StoredGame }) {
   const locale = useLocale();
   const m = useMessages(homeMessages).recent;
@@ -67,7 +62,7 @@ function GameRow({ game }: { game: StoredGame }) {
         to={paths.reviewGame(game.id)}
         className="-mx-2 flex items-center gap-3 rounded-control px-2 py-2.5 transition-colors duration-150 hover:bg-surface-2"
       >
-        <span className="shrink-0">
+        <span className="min-w-[7rem] shrink-0">
           <ResultBadge result={game.result} color={game.playerColor} />
         </span>
         <span className="min-w-0 flex-1">
@@ -86,7 +81,9 @@ function GameRow({ game }: { game: StoredGame }) {
         <span className="hidden shrink-0 sm:inline-flex">
           <SourceBadge game={game} />
         </span>
-        <span className="shrink-0 text-right text-xs tabular-nums text-fg-muted">{gameDate(game, locale)}</span>
+        <span className="w-24 shrink-0 text-right text-xs tabular-nums text-fg-muted">
+          {formatDate(game.playedAt ?? game.importedAt, locale)}
+        </span>
       </Link>
     </li>
   );

@@ -33,7 +33,7 @@ export default function HomePage() {
                 tone={serious !== null && serious > 1 ? 'danger' : 'neutral'}
               />
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <RecentGames games={games} />
               <WeaknessCard review={review} hasGames={games.length > 0} />
             </div>

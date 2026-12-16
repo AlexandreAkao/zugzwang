@@ -70,6 +70,24 @@ describe('today', () => {
     expect(loadToday().games.map((g) => g.id)).toEqual([good.id]);
   });
 
+  it('keeps a valid game next to a null row', () => {
+    const good = saveGame({ pgn: '1. e4 *', white: 'Você', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
+    const rows = JSON.parse(localStorage.getItem(GAMES_KEY)!) as unknown[];
+    localStorage.setItem(GAMES_KEY, JSON.stringify([null, ...rows]));
+    const today = loadToday();
+    expect(today.games.map((g) => g.id)).toEqual([good.id]);
+    expect(isFirstVisit(today)).toBe(false);
+  });
+
+  it('leaves out rows whose dates are not strings', () => {
+    const good = saveGame({ pgn: '1. e4 *', white: 'Você', black: 'Ana', result: '*', playerColor: 'white', source: 'pgn', playedAt: null })!;
+    const [row] = JSON.parse(localStorage.getItem(GAMES_KEY)!) as Record<string, unknown>[];
+    const noImported = { ...row, id: 'x', importedAt: undefined };
+    const numericPlayed = { ...row, id: 'y', playedAt: 5 };
+    localStorage.setItem(GAMES_KEY, JSON.stringify([row, noImported, numericPlayed]));
+    expect(loadToday().games.map((g) => g.id)).toEqual([good.id]);
+  });
+
   it('writes the date in the active language', () => {
     const date = new Date(2026, 11, 15, 12);
     expect(todayLabel(date, 'pt-BR')).toBe('Terça-feira, 15 de dezembro');

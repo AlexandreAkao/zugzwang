@@ -39,7 +39,10 @@ function safe<T>(fn: () => T, fallback: T): T {
 function isStoredGame(g: unknown): g is StoredGame {
   if (typeof g !== 'object' || g === null) return false;
   const r = g as Record<string, unknown>;
-  return [r.id, r.white, r.black, r.result].every((v) => typeof v === 'string');
+  return (
+    [r.id, r.white, r.black, r.result, r.importedAt].every((v) => typeof v === 'string') &&
+    (typeof r.playedAt === 'string' || r.playedAt === null || r.playedAt === undefined)
+  );
 }
 
 /** Everything the Home page shows; each part falls back to its empty value if reading it fails. */
