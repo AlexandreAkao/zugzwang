@@ -79,11 +79,9 @@ export function MoveDetails(props: {
         </dd>
         <dt className="text-fg-muted">{t.winChance}</dt>
         <dd className="text-right text-fg tabular-nums">
-          {percent(move.winBefore, 0, locale)} → {percent(move.winAfter, 0, locale)}
-          {move.winLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(move.winLoss, 1, locale)})</span>}
+          {percent(move.ratedWinBefore, 0, locale)} → {percent(move.ratedWinAfter, 0, locale)}
+          {move.ratedWinLoss >= 0.5 && <span className="ml-1 text-danger-text">(−{fixed(move.ratedWinLoss, 1, locale)})</span>}
         </dd>
-        <dt className="text-fg-muted">{t.moveAccuracy}</dt>
-        <dd className="text-right text-fg tabular-nums">{percent(move.accuracy, 0, locale)}</dd>
       </dl>
       {!best && move.bestLineSan.length > 0 && (
         <FeedbackBox tone="success" title={t.bestLine}>

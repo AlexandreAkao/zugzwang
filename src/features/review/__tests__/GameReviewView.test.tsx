@@ -15,6 +15,17 @@ import { displayOpening } from '../openings.ts';
 import { openingOfPgn, parseGame } from '../pgn.ts';
 import * as store from '../store.ts';
 import { fakeEngine, SCHOLAR_PGN } from './testUtils.ts';
+import { fixed, percent } from '../format.ts';
+
+// A calibrated blitz curve for the rated tests; games without ratings ignore it.
+vi.mock('../ratingCurveData.ts', () => ({
+  RATING_CURVE: {
+    source: 'test',
+    blitz: { a: Math.log(0.5 * 0.00368208), b: 0.3, c: 0, rmin: 800, rmax: 2400 },
+    rapid: null,
+    bullet: 'blitz',
+  },
+}));
 
 const DESKTOP = '(min-width: 64rem)';
 
@@ -67,6 +78,21 @@ function gatedEngine() {
   };
   hold();
   return { hold, release: () => open() };
+}
+
+const RATED_PGN = SCHOLAR_PGN.replace(
+  '[Result "1-0"]',
+  '[Site "Chess.com"]\n[TimeControl "180"]\n[WhiteElo "676"]\n[BlackElo "707"]\n[Result "1-0"]',
+);
+
+/** Saves the Scholar's mate game and its finished review, rated or not. */
+async function reviewedScholarWith(locale: Locale, pgn: string): Promise<StoredGame> {
+  scholarEngine();
+  const game = saveGame({ pgn, white: 'Alice', black: 'Bob', source: 'pgn', playedAt: null, result: '1-0', playerColor: 'black' })!;
+  const view = openGame(game.id);
+  await screen.findByText(GAME[locale].done);
+  view.unmount();
+  return game;
 }
 
 const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -227,6 +253,54 @@ describe.each<Locale>(['pt-BR', 'en'])('the game review (%s)', (locale) => {
     expect(screen.getByRole('link', { name: c.myGames })).toHaveAttribute('href', '/review');
     expect(screen.getByText(kind === 'notFound' ? t.notFoundHelp : t.pgnUnreadableHelp)).toBeInTheDocument();
     expect(document.title).toBe(`${t[kind]} · Zugzwang`);
+  });
+});
+
+describe.each<Locale>(['pt-BR', 'en'])('the rating-aware review (%s)', (locale) => {
+  const t = GAME[locale];
+
+  it("move details show the mover's rated chances and no move accuracy", async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, RATED_PGN);
+    const move = store.loadReview(game)!.moves[5]; // 3...Nf6
+    expect(move.ratedWinLoss).not.toBeCloseTo(move.winLoss, 3);
+    openGame(game.id, 6);
+
+    const row = screen.getByText(t.winChance).nextElementSibling!;
+    expect(row).toHaveTextContent(`${percent(move.ratedWinBefore, 0, locale)} → ${percent(move.ratedWinAfter, 0, locale)}`);
+    expect(row).toHaveTextContent(`(−${fixed(move.ratedWinLoss, 1, locale)})`);
+    expect(screen.queryByText(locale === 'en' ? 'Move accuracy' : 'Precisão do lance')).toBeNull();
+  });
+
+  it('the summary names the accuracy formula and the rated players', async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, RATED_PGN);
+    openGame(game.id);
+    expect(screen.getByText(t.accuracy)).toBeInTheDocument();
+    expect(t.accuracy).toBe(locale === 'en' ? 'Accuracy (lichess formula)' : 'Precisão (fórmula do lichess)');
+    expect(screen.getByText(t.ratedClasses('676', '707', 'chess.com'))).toBeInTheDocument();
+  });
+
+  it('leaves out the rated line without ratings', async () => {
+    setLocale(locale);
+    const game = await reviewedScholarWith(locale, SCHOLAR_PGN);
+    openGame(game.id);
+    expect(screen.getByText(t.accuracy)).toBeInTheDocument();
+    expect(screen.queryByText(/676/)).toBeNull();
+    expect(screen.queryByText(t.ratedClasses('676', '707', 'chess.com'))).toBeNull();
+  });
+
+  it('the graph says the chances are for players of this level', async () => {
+    setLocale(locale);
+    const rated = await reviewedScholarWith(locale, RATED_PGN);
+    openGame(rated.id);
+    expect(screen.getByText(t.graphRated)).toBeInTheDocument();
+    cleanup();
+
+    const plain = await reviewedScholarWith(locale, SCHOLAR_PGN);
+    openGame(plain.id);
+    expect(screen.getByText(t.graphHelp)).toBeInTheDocument();
+    expect(screen.queryByText(t.graphRated)).toBeNull();
   });
 });
 

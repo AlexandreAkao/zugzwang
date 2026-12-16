@@ -14,6 +14,8 @@ import DrillsView from '../DrillsView.tsx';
 import InsightsView from '../InsightsView.tsx';
 import ReviewPage from '../ReviewPage.tsx';
 import { DRILLS } from '../messages.ts';
+import { loadJSON, saveJSON } from '../../../lib/storage.ts';
+import { KEYS } from '../store.ts';
 import { seedMistakes } from './testUtils.ts';
 
 // The props of the latest board render, so tests can play moves and read the marks. The button
@@ -346,5 +348,21 @@ describe('headings under the games page', () => {
     renderPage('/review/train');
     expect(screen.getByRole('heading', { level: 2, name: 'Tudo em dia!' })).toBeInTheDocument();
     expectHeadingOrder();
+  });
+});
+
+describe('the solved puzzle', () => {
+  it('shows the rated loss next to the class', () => {
+    setLocale('pt-BR');
+    const game = seedMistakes(1);
+    // winLoss 12 is the objective loss; the class on the card comes from the rating curve, so the number does too.
+    const index = loadJSON<Record<string, { mistakes: { ratedWinLoss?: number }[] }>>(KEYS.index, {});
+    index[game.id].mistakes[0].ratedWinLoss = 6;
+    saveJSON(KEYS.index, index);
+    renderDrills();
+
+    expect(play('e2', 'e4')).toBe(true);
+    expect(screen.getByText('−6% de chance de vitória')).toBeInTheDocument();
+    expect(screen.queryByText('−12% de chance de vitória')).toBeNull();
   });
 });

@@ -424,7 +424,7 @@ function DrillWorkspace({
               <span className="tabular-nums">{displaySan(puzzle.playedSan)}</span>
             </span>
             <ClassBadge cls={puzzle.classification} />
-            <span className="tabular-nums text-fg-muted">{t.playedDetail(fixed(puzzle.winLoss, 0, locale))}</span>
+            <span className="tabular-nums text-fg-muted">{t.playedDetail(fixed(puzzle.ratedWinLoss, 0, locale))}</span>
           </p>
           {puzzle.motifs.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
