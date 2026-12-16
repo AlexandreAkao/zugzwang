@@ -1,17 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Card } from '../../components/ui.tsx';
+import { Card, PageHeader, Stat } from '../../components/ui/index.ts';
 import { formatDate, useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { displayPlayerName, listGames, type GameSource, type StoredGame } from '../../lib/games.ts';
+import { displayPlayerName, type GameSource, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
-import { getOpeningsSummary } from '../openings/summary.ts';
+import { fixed, percent } from '../review/format.ts';
 import { displayOpening } from '../review/openings.ts';
-import { getReviewSummary } from '../review/summary.ts';
-import { getTacticsSummary } from '../tactics/summary.ts';
 import { DataSection } from '../../components/DataSection.tsx';
-import { useDocumentTitle } from '../../components/useDocumentTitle.ts';
 import { homeMessages } from './messages.ts';
+import { TrainingCard } from './TrainingCard.tsx';
+import { isFirstVisit, loadToday, todayLabel } from './today.ts';
 
 const SOURCE_LABELS: Record<GameSource, string> = {
   bot: 'Stockfish',
@@ -20,133 +19,32 @@ const SOURCE_LABELS: Record<GameSource, string> = {
   pgn: 'PGN',
 };
 
-const QUICK_LINKS = [
-  { to: paths.openings(), key: 'openings', icon: '📖' },
-  { to: paths.tactics(), key: 'tactics', icon: '⚔️' },
-  { to: paths.play(), key: 'play', icon: '♟' },
-  { to: paths.review(), key: 'review', icon: '🔍' },
-  { to: paths.analysis(), key: 'analysis', icon: '🧠' },
-] as const;
-
-function safe<T>(fn: () => T, fallback: T): T {
-  try {
-    return fn();
-  } catch {
-    return fallback;
-  }
-}
-
-/** The review summary carries localized text (top weakness), so it is recomputed per locale. */
-function loadReviewSummary(_locale: Locale) {
-  return safe(getReviewSummary, { gamesReviewed: 0, avgAccuracy: null, blundersPerGame: null, mistakesToDrill: 0, topWeakness: null });
-}
-
 export default function HomePage() {
-  useDocumentTitle();
-  const [openings] = useState(() =>
-    safe(getOpeningsSummary, { linesLearned: 0, linesTotal: 0, dueForReview: 0 }),
-  );
+  const [data] = useState(loadToday);
   const locale = useLocale();
   const m = useMessages(homeMessages);
-  const review = useMemo(() => loadReviewSummary(locale), [locale]);
-  const [games] = useState(() => safe(listGames, []));
-  const [tactics] = useState(() =>
-    safe(getTacticsSummary, { rating: 1500, played: 0, solved: 0, streak: 0, bestStreak: 0, accuracy: null }),
-  );
+  const { review, tactics, games } = data;
+  const serious = review.seriousPerGame;
   const recent = games.slice(0, 6);
-  const learnedPct = openings.linesTotal > 0 ? Math.round((openings.linesLearned / openings.linesTotal) * 100) : 0;
 
   return (
-    <div className="space-y-8">
-      <section className="relative overflow-hidden rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 via-zinc-900 to-emerald-950/10 p-6 sm:p-8">
-        <div className="pointer-events-none absolute -right-6 -top-10 select-none text-[11rem] leading-none text-white/5">♞</div>
-        <h1 className="text-3xl font-semibold tracking-tight">{m.title}</h1>
-        <p className="mt-2 max-w-xl text-zinc-400">{m.intro}</p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {QUICK_LINKS.map((l) => (
-            <Link
-              key={l.to}
-              to={l.to}
-              className="group rounded-xl border border-zinc-800 bg-zinc-950/60 p-4 transition-colors hover:border-accent-500/60"
-            >
-              <span className="text-2xl">{l.icon}</span>
-              <span className="mt-2 block font-medium text-zinc-100 group-hover:text-accent-300">{m.quick[l.key].title}</span>
-              <span className="mt-1 block text-sm text-zinc-500">{m.quick[l.key].text}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHeader title={m.title} subtitle={todayLabel(new Date(), locale)} />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card
-          title={m.openings.title}
-          actions={
-            <Link to={paths.openings()} className="text-sm text-accent-400 hover:underline">
-              {m.openings.action}
-            </Link>
-          }
-        >
-          <div className="grid grid-cols-3 gap-3">
-            <Stat label={m.openings.learned} value={`${openings.linesLearned}/${openings.linesTotal}`} />
-            <Stat label={m.openings.due} value={String(openings.dueForReview)} highlight={openings.dueForReview > 0} />
-            <Stat label={m.openings.progress} value={`${learnedPct}%`} />
+      <div className="space-y-4">
+        <TrainingCard data={data} />
+        {!isFirstVisit(data) && (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Stat label={m.stats.accuracy} value={percent(review.avgAccuracy, 1, locale)} hint={m.stats.accuracyHint} />
+            <Stat label={m.stats.rating} value={tactics.rating} hint={m.stats.streak(tactics.streak)} />
+            <Stat
+              label={m.stats.serious}
+              value={serious === null ? '—' : fixed(serious, 1, locale)}
+              hint={m.stats.seriousHint}
+              tone={serious !== null && serious > 1 ? 'danger' : 'neutral'}
+            />
           </div>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-zinc-800" aria-hidden>
-            <div className="h-full rounded-full bg-accent-500 transition-all" style={{ width: `${learnedPct}%` }} />
-          </div>
-          {openings.dueForReview > 0 ? (
-            <p className="mt-3 text-sm text-zinc-400">{m.openings.dueText(openings.dueForReview)}</p>
-          ) : (
-            <p className="mt-3 text-sm text-zinc-500">{m.openings.noneDue}</p>
-          )}
-        </Card>
-
-        <Card
-          title={m.tactics.title}
-          actions={
-            <Link to={paths.tactics()} className="text-sm text-accent-400 hover:underline">
-              {m.tactics.action}
-            </Link>
-          }
-        >
-          <div className="grid grid-cols-3 gap-3">
-            <Stat label={m.tactics.rating} value={String(tactics.rating)} />
-            <Stat label={m.tactics.streak} value={String(tactics.streak)} highlight={tactics.streak >= 3} />
-            <Stat label={m.tactics.accuracy} value={tactics.accuracy === null ? '—' : `${tactics.accuracy}%`} />
-          </div>
-          <p className="mt-4 text-sm text-zinc-400">
-            {tactics.played === 0
-              ? m.tactics.empty
-              : m.tactics.summary(tactics.solved, tactics.played, tactics.bestStreak)}
-          </p>
-        </Card>
-
-        <Card
-          title={m.review.title}
-          actions={
-            <Link to={paths.review()} className="text-sm text-accent-400 hover:underline">
-              {m.review.action}
-            </Link>
-          }
-        >
-          <div className="grid grid-cols-2 gap-3">
-            <Stat label={m.review.reviewed} value={String(review.gamesReviewed)} />
-            <Stat label={m.review.accuracy} value={review.avgAccuracy === null ? '—' : `${review.avgAccuracy.toFixed(1)}%`} />
-            <Stat label={m.review.blunders} value={review.blundersPerGame === null ? '—' : review.blundersPerGame.toFixed(1)} />
-            <Stat label={m.review.toDrill} value={String(review.mistakesToDrill)} highlight={review.mistakesToDrill > 0} />
-          </div>
-          <p className="mt-4 text-sm text-zinc-400">
-            {review.topWeakness ? (
-              <>
-                {m.review.topWeakness} <span className="font-medium text-zinc-200">{review.topWeakness}</span>
-              </>
-            ) : review.gamesReviewed === 0 ? (
-              m.review.empty
-            ) : (
-              m.review.noWeakness
-            )}
-          </p>
-        </Card>
+        )}
       </div>
 
       <Card
@@ -171,15 +69,6 @@ export default function HomePage() {
       </Card>
 
       <DataSection gameCount={games.length} />
-    </div>
-  );
-}
-
-function Stat({ label, value, highlight }: { label: string; value: ReactNode; highlight?: boolean }) {
-  return (
-    <div className="rounded-lg bg-zinc-950/60 p-3">
-      <div className={cn('text-xl font-semibold tabular-nums', highlight ? 'text-accent-400' : 'text-zinc-100')}>{value}</div>
-      <div className="mt-0.5 text-xs text-zinc-500">{label}</div>
     </div>
   );
 }

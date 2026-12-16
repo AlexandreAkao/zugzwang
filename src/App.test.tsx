@@ -23,9 +23,9 @@ it('updates the tab title on language and route changes without stealing focus',
   const today = sidebar.getByRole('link', { name: 'Today' });
   today.focus();
   fireEvent.click(today);
-  await screen.findByRole('heading', { name: 'Welcome to Zugzwang' });
+  await screen.findByRole('heading', { level: 1, name: 'Today' });
   expect(today).toHaveFocus();
-  await waitFor(() => expect(document.title).toBe('Zugzwang'));
+  await waitFor(() => expect(document.title).toBe('Today · Zugzwang'));
   unmount();
   expect(document.title).toBe(previous);
 });
