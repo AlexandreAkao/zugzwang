@@ -82,4 +82,32 @@ describe('toast + ToastHost', () => {
     expect(host).toHaveTextContent('Importado');
     expect(region).toBeEmptyDOMElement();
   });
+
+  it("a dialog's toast stays inside the dialog's keyboard handling", () => {
+    const onWindowKey = vi.fn();
+    window.addEventListener('keydown', onWindowKey);
+    try {
+      render(
+        <>
+          <Dialog open onClose={() => {}} title="Seus dados" footer={<button type="button">Pronto</button>}>
+            <button type="button">Exportar</button>
+          </Dialog>
+          <ToastHost />
+        </>,
+      );
+      act(() => toast('Backup exportado'));
+      const dismiss = screen.getByRole('button', { name: 'Dispensar' });
+      expect(document.querySelector('dialog[open]')).toContainElement(dismiss);
+
+      // The region comes first in the dialog, so its button is the first stop: Shift+Tab wraps to the last.
+      dismiss.focus();
+      fireEvent.keyDown(dismiss, { key: 'Tab', shiftKey: true });
+      expect(screen.getByRole('button', { name: 'Pronto' })).toHaveFocus();
+      // Keys on the toast stay in the modal, away from the page shortcuts behind it.
+      fireEvent.keyDown(dismiss, { key: 'ArrowLeft' });
+      expect(onWindowKey).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', onWindowKey);
+    }
+  });
 });
