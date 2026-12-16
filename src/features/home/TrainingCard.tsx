@@ -61,7 +61,7 @@ function StartHere() {
             to={to}
             aria-labelledby={`${id}-${key}-title`}
             aria-describedby={`${id}-${key}-text`}
-            className="flex flex-col rounded-card bg-surface-2 p-5 transition-colors duration-150 hover:bg-line"
+            className="flex flex-col rounded-card border border-transparent bg-surface-2 p-5 transition-colors duration-150 hover:border-line-strong"
           >
             <span className="flex self-start rounded-full bg-accent-soft p-2.5 text-accent-text">
               <Icon size={20} aria-hidden="true" />

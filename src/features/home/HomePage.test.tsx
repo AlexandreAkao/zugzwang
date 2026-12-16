@@ -157,9 +157,9 @@ describe('HomePage', () => {
     const card = cardOf('Comece por aqui');
     for (const name of ['Importar partidas', 'Jogar contra o Stockfish', 'Aprender a primeira linha']) {
       const link = within(card).getByRole('link', { name });
-      // A filled block, no border of its own inside the card.
-      expect(link).toHaveClass('rounded-card', 'bg-surface-2', 'hover:bg-line', 'flex', 'flex-col');
-      expect(link).not.toHaveClass('border');
+      // A filled block whose border shows only on hover; the fill stays, so text contrast does not change.
+      expect(link).toHaveClass('rounded-card', 'bg-surface-2', 'border-transparent', 'hover:border-line-strong', 'flex', 'flex-col');
+      expect(link.className).not.toMatch(/hover:bg-/);
       expect(within(link).getByText('Começar')).toHaveClass('text-accent-text');
     }
     // The cue is visual: the name stays the title and the description stays the text.
