@@ -384,7 +384,16 @@ function WorstCard({ w }: { w: WorstPosition }) {
   // shows both losses, each named; a game without ratings has one scale and one number.
   const objective = percent(displayLoss(w.winLoss, 0), 0, locale);
   const rated = w.ratedWinLoss === undefined ? objective : percent(displayLoss(w.ratedWinLoss, 0), 0, locale);
-  const lossText = rated === objective ? `−${objective}` : `${t.lossAtLevel(rated)} · ${t.lossObjective(objective)}`;
+  // Each number stays on one line with its name when the card wraps.
+  const lossText =
+    rated === objective ? (
+      `−${objective}`
+    ) : (
+      <>
+        <span className="whitespace-nowrap">{t.lossAtLevel(rated)}</span> ·{' '}
+        <span className="whitespace-nowrap">{t.lossObjective(objective)}</span>
+      </>
+    );
   return (
     <Card as="div" padding="sm" className="flex h-full flex-col gap-2">
       <div className="mx-auto w-full max-w-[240px]">
