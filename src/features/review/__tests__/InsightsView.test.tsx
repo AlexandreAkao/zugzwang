@@ -170,9 +170,8 @@ describe('InsightsView', () => {
         '/review/train?chance=mate',
         '/review/train?chance=material',
       ]);
-      expect(rows[0]).toHaveTextContent('Mate2');
-      expect(within(rows[0]).getByRole('link', { name: 'Treinar 2: Mate' })).toHaveTextContent('Treinar 2');
-      expect(rows[1]).toHaveTextContent('Peça ou material1');
+      expect(rows.map((r) => r.textContent)).toEqual(['Mate2Treinar', 'Peça ou material1Treinar']);
+      expect(within(rows[0]).getByRole('link', { name: 'Treinar: Mate' })).toBeInTheDocument();
     });
 
     it('gives no percentage for fewer than five', () => {
@@ -201,7 +200,7 @@ describe('InsightsView', () => {
       renderView();
       const en = screen.getByRole('heading', { name: 'Your opponents’ mistakes' }).closest('section')!;
       expect(en).toHaveTextContent('You punished 4 of 5 (80%)');
-      expect(within(en).getByRole('link', { name: 'Train 1: Piece or material' })).toBeInTheDocument();
+      expect(within(en).getByRole('link', { name: 'Train: Piece or material' })).toBeInTheDocument();
     });
   });
 
@@ -213,6 +212,7 @@ describe('InsightsView', () => {
       saveJSON(KEYS.index, { ...index, [bot.id]: Object.values(index)[0] });
       renderView();
       expect(within(screen.getByRole('group', { name: 'Partidas revisadas' })).getByText('1')).toBeInTheDocument();
+      expect(screen.getByText('Estatísticas dos seus lances (apenas a sua cor) nas partidas revisadas contra pessoas.')).toBeInTheDocument();
       expect(screen.getByText('1 partida contra o Stockfish não entra aqui. Seus erros nela continuam no treino.')).toBeInTheDocument();
     });
 

@@ -67,15 +67,16 @@ Erros do adversário
 Você puniu 26 de 41 (63%)
 
 Deixou passar 15
-  Peça ou material   7   [Treinar 7]
-  Mate               5   [Treinar 5]
-  Outras             3   [Treinar 3]
+  Peça ou material   7   [Treinar]
+  Mate               5   [Treinar]
+  Outros             3   [Treinar]
 ```
 
 - O cartão diz "erros do adversário" e "puniu", não "chances", porque "Chance perdida" já é o nome de uma classe de lance no app (decisão do assistente, depois da aprovação).
 - Com menos de 5 chances, sem porcentagem: "Você puniu 3 de 4".
 - Sem nenhuma chance, o cartão não aparece.
-- Se houver partidas contra o bot, uma linha no fim da tela: "3 partidas contra o computador não entram aqui."
+- O botão diz só "Treinar", sem número (decisão do assistente, na conferência): a fila inclui as partidas contra o bot, que o cartão não conta, e "6 [Treinar 7]" confundia.
+- Se houver partidas contra o bot, uma linha no fim da tela: "3 partidas contra o Stockfish não entram aqui. Seus erros nelas continuam no treino."
 - Só com partidas contra o bot, a tela mostra o estado vazio e explica o motivo.
 
 Exercício de uma chance perdida:

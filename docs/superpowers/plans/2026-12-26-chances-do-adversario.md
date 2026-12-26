@@ -88,6 +88,6 @@
 
 **Files:** Modify `README.md`, `README.pt-BR.md`
 
-- [ ] Medir o índice nas 11 partidas: abaixo de 5.700 caracteres por partida.
-- [ ] Olhar no navegador as duas telas em 1440×900 e 390×844, claro e escuro, pt-BR e en.
+- [x] Medir o índice nas 11 partidas: abaixo de 5.700 caracteres por partida. Resultado: 5.282 (antes, 9.600); a migração dá as mesmas chances e os mesmos 67 exercícios que refazer as revisões.
+- [x] Olhar no navegador as duas telas em 1440×900 e 390×844, claro e escuro, pt-BR e en.
 - [ ] READMEs; suíte inteira, lint, tipos e build; revisor independente; corrigir o que ele achar.

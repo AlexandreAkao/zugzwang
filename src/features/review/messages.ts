@@ -450,7 +450,7 @@ export const GAME = defineMessages({
 export const INSIGHTS = defineMessages({
   'pt-BR': {
     title: 'Onde estou errando',
-    subtitle: 'Estatísticas dos seus lances (apenas a sua cor) em todas as partidas revisadas com o Stockfish.',
+    subtitle: 'Estatísticas dos seus lances (apenas a sua cor) nas partidas revisadas contra pessoas.',
     train: (n: number) => `Treinar meus erros (${n})`,
     withoutColor: (n: number) =>
       `${n} partida${n > 1 ? 's revisadas estão' : ' revisada está'} sem a sua cor definida e não ${n > 1 ? 'entram' : 'entra'} nas estatísticas.`,
@@ -469,7 +469,7 @@ export const INSIGHTS = defineMessages({
     opponentMistakesNote:
       'Conta os erros, chances perdidas e blunders do adversário que deixaram você em vantagem. Punir é responder sem cometer um deles.',
     letGo: (n: number) => `Deixou passar ${n}`,
-    trainN: (n: number) => `Treinar ${n}`,
+    trainKind: 'Treinar',
     topWeakness: 'Seu principal ponto fraco',
     gamesReviewed: 'Partidas revisadas',
     avgAccuracy: 'Precisão média',
@@ -522,7 +522,7 @@ export const INSIGHTS = defineMessages({
   },
   en: {
     title: 'Where I go wrong',
-    subtitle: 'Stats on your moves (your color only) across all games reviewed with Stockfish.',
+    subtitle: 'Stats on your moves (your color only) in reviewed games against people.',
     train: (n: number) => `Train my mistakes (${n})`,
     withoutColor: (n: number) =>
       `${n} reviewed game${n > 1 ? 's have' : ' has'} no color set for you and ${n > 1 ? 'are' : 'is'} left out of the stats.`,
@@ -541,7 +541,7 @@ export const INSIGHTS = defineMessages({
     opponentMistakesNote:
       'Counts the opponent’s mistakes, misses and blunders that left you ahead. Punishing one means answering without making one yourself.',
     letGo: (n: number) => `You let ${n} go`,
-    trainN: (n: number) => `Train ${n}`,
+    trainKind: 'Train',
     topWeakness: 'Your biggest weakness',
     gamesReviewed: 'Games reviewed',
     avgAccuracy: 'Average accuracy',

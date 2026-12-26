@@ -293,25 +293,23 @@ function OpponentMistakes({ chances, puzzles }: { chances: Insights['chances']; 
   const kinds = CHANCE_KINDS.filter((kind) => missed[kind] > 0).sort((a, b) => missed[b] - missed[a]);
   return (
     <Card title={t.opponentMistakes}>
-      <p className="text-reading font-semibold tabular-nums">{t.punished(taken, total, rate)}</p>
+      <p className="text-xl font-semibold tabular-nums">{t.punished(taken, total, rate)}</p>
       {kinds.length > 0 && (
         <>
           <p className="mt-4 text-fg-muted">{t.letGo(total - taken)}</p>
           <ul className="mt-1 divide-y divide-line sm:max-w-md">
-            {kinds.map((kind) => {
-              const drills = matchingDrills(puzzles, { chance: kind }).length;
-              return (
-                <li key={kind} className="flex min-h-11 items-center gap-3 py-1.5">
-                  <span className="flex-1">{l.chanceKind[kind]}</span>
-                  <span className="tabular-nums">{missed[kind]}</span>
-                  {drills > 0 && (
-                    <LinkButton to={paths.reviewTrain({ chance: kind })} size="sm" aria-label={`${t.trainN(drills)}: ${l.chanceKind[kind]}`}>
-                      {t.trainN(drills)}
-                    </LinkButton>
-                  )}
-                </li>
-              );
-            })}
+            {kinds.map((kind) => (
+              <li key={kind} className="flex min-h-11 items-center gap-3 py-1.5">
+                <span className="flex-1">{l.chanceKind[kind]}</span>
+                <span className="tabular-nums">{missed[kind]}</span>
+                {/* No count: the queue also has the games against the bot, which this card leaves out. */}
+                {matchingDrills(puzzles, { chance: kind }).length > 0 && (
+                  <LinkButton to={paths.reviewTrain({ chance: kind })} size="sm" aria-label={`${t.trainKind}: ${l.chanceKind[kind]}`}>
+                    {t.trainKind}
+                  </LinkButton>
+                )}
+              </li>
+            ))}
           </ul>
         </>
       )}
