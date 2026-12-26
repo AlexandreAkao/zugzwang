@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGame, saveGame, type StoredGame } from '../../../lib/games';
 import { backfillOpenings } from '../importGames';
 import { analyzePositions, buildGameReview, hashPgn, toIndexEntry } from '../analyze';
@@ -14,6 +14,7 @@ import {
   recheckDrillMove,
   recordDrillResult,
 } from '../drills';
+import { saveJSON } from '../../../lib/storage';
 import { deleteReview, loadIndex, loadReview, loadSettings, rememberUsername, saveReview, saveSettings } from '../store';
 import { DEFAULT_SETTINGS, emptyClassCounts, emptyPhaseCounts, type MistakeRecord, type ReviewIndexEntry } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
@@ -280,7 +281,11 @@ describe('store (mocked storage)', () => {
   const table: Record<string, FakeEval> = { [FENS[5]]: { score: { type: 'cp', value: 0 }, pv: ['g7g6'] }, [FENS[6]]: { score: { type: 'mate', value: 1 }, pv: ['h5f7'] } };
   const g = game('s', { pgn: SCHOLAR_PGN, playerColor: 'black', white: 'Alice', black: 'Bob' });
 
-  beforeEach(() => deleteReview('s'));
+  beforeEach(() => {
+    deleteReview('s');
+    saveJSON('games', [g]);
+  });
+  afterEach(() => { saveJSON('games', []); });
 
   it('saves, reloads (cache) and deletes a review', async () => {
     const positions = await analyzePositions(FENS, fakeEngine(table), DEFAULT_SETTINGS);

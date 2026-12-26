@@ -3,6 +3,7 @@ import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
 import { KEYS } from './keys';
+import { keepGames } from './leftovers';
 import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
 export { KEYS } from './keys';
@@ -78,8 +79,9 @@ export function loadDraft(game: StoredGame, fens: string[]): ReviewDraft | null 
   return valid && draft.positions.some(Boolean) ? draft : null;
 }
 
+/** Does nothing when the game was deleted meanwhile (in another tab, say). */
 export function saveDraft(gameId: string, draft: ReviewDraft): void {
-  saveJSON(KEYS.draft(gameId), draft);
+  if (getGame(gameId)) saveJSON(KEYS.draft(gameId), draft);
 }
 
 export function loadIndex(): Record<string, ReviewIndexEntry> {
@@ -102,9 +104,11 @@ const reviewCache = new Map<string, GameReview>();
 /**
  * Keep the last successful review on a failed replacement. For a new review,
  * try to save at least the index entry so insights and drills remain available.
+ * Nothing is stored for a game deleted while it was being analyzed.
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
+  if (!getGame(game.id)) return { review, stored: false };
   const stored = saveJSON(KEYS.analysis(game.id), analysis);
   // Writing the replacement index could evict the very analysis we just protected.
   if (!stored && loadAnalysis(game.id)) return { review, stored };
@@ -148,8 +152,9 @@ export function loadReview(game: StoredGame): GameReview | null {
   return review;
 }
 
-/** Rewrite a game's index entry from `review` when the stored one is missing or older. */
+/** Rewrite a saved game's index entry from `review` when the stored one is missing or older. */
 export function syncIndexEntry(review: GameReview): void {
+  if (!getGame(review.gameId)) return;
   const idx = loadIndex();
   const current = idx[review.gameId];
   if (current && current.analyzedAt === review.analyzedAt && !isStaleEntry(current, review.withBook)) return;
@@ -192,22 +197,21 @@ export function deleteReview(gameId: string): void {
   deleteReviews([gameId]);
 }
 
-/** Drops the draft, analysis, index entry and cached review of every listed game; the index is written once. */
+/** Drops the draft, analysis, index entry, drill states and cached review of every listed game; the index is written once. */
 export function deleteReviews(gameIds: Iterable<string>): void {
-  const ids = [...gameIds];
-  if (ids.length === 0) return;
-  const idx = loadIndex();
-  let indexChanged = false;
-  for (const gameId of ids) {
+  const doomed = new Set(gameIds);
+  if (doomed.size === 0) return;
+  for (const gameId of doomed) {
     removeKey(KEYS.draft(gameId));
     removeKey(KEYS.analysis(gameId));
-    if (idx[gameId]) {
-      delete idx[gameId];
-      indexChanged = true;
-    }
     for (const k of reviewCache.keys()) if (k.startsWith(`${gameId}:`)) reviewCache.delete(k);
   }
-  if (indexChanged) saveIndex(idx);
+  const keep = (gameId: string) => !doomed.has(gameId);
+  const idx = keepGames(loadIndex(), keep);
+  if (idx) saveIndex(idx);
+  // Their drills also hold the day's slots for new ones.
+  const drills = keepGames(loadJSON<Record<string, unknown> | null>(KEYS.drills, null) ?? {}, keep);
+  if (drills) saveJSON(KEYS.drills, drills);
 }
 
 export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {

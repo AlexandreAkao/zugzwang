@@ -1,4 +1,5 @@
 import { migrateOpeningsStorage, type MigrationStorage } from './features/openings/legacy.ts';
+import { removeLeftovers } from './features/review/leftovers.ts';
 import { loadJSON, saveJSON } from './lib/storage.ts';
 
 /**
@@ -9,12 +10,14 @@ import { loadJSON, saveJSON } from './lib/storage.ts';
  * reload that follows its import.
  *
  * 1. English URLs: course slugs renamed in the openings progress and selections.
+ * 2. Review data left behind by deleted games is removed.
  */
 export const DATA_VERSION_KEY = 'meta:dataVersion';
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 
 const STEPS: { version: number; run: (storage: MigrationStorage) => void }[] = [
   { version: 1, run: (storage) => void migrateOpeningsStorage(storage) },
+  { version: 2, run: removeLeftovers },
 ];
 
 function defaultStorage(): MigrationStorage | null {
