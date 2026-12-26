@@ -3,6 +3,7 @@ import { OPENINGS } from '../openings/data/index.ts';
 import { ecoMatches } from '../openings/model/format.ts';
 import { getLines } from '../openings/model/lines.ts';
 import type { Opening } from '../openings/model/types.ts';
+import { entryFor } from './chances';
 import { UNKNOWN_OPENING_KEY } from './insights';
 import { openingFamilyKey, openingFromMoves } from './openings';
 import { parseHeaders } from './pgn';
@@ -155,7 +156,7 @@ export function coursesByOpening(
 ): Map<string, Opening> {
   const tally = new Map<string, Map<Opening, number>>();
   for (const game of games) {
-    if (!index[game.id] || !game.playerColor) continue;
+    if (!entryFor(index, game) || !game.playerColor) continue;
     const course = courseForGame({ opening: game.opening, eco: ecoOfPgn(game.pgn), color: game.playerColor }, courses);
     if (!course) continue;
     const key = openingFamilyKey(game.opening) ?? UNKNOWN_OPENING_KEY;

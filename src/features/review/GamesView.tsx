@@ -17,16 +17,17 @@ import {
 } from '../../components/ui.tsx';
 import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { deleteGame, deleteGames, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
+import { deleteGame, deleteGames, listGames, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
+import { entryFor } from './chances.ts';
 import { formatDate, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
 import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
-import { deleteReview, deleteReviews, loadIndex, loadProfile, saveProfile } from './store.ts';
+import { deleteReview, deleteReviews, loadIndex, loadProfile, saveProfile, setPlayerColor } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
 import { INPUT_CLASS, ResultBadge, SourceBadge, TabIntro } from './ui.tsx';
 
@@ -72,7 +73,7 @@ export default function GamesView() {
   });
 
   const shown = useMemo(
-    () => games.filter((g) => (filter === 'all' ? true : filter === 'reviewed' ? !!index[g.id] : !index[g.id])),
+    () => games.filter((g) => filter === 'all' || (filter === 'reviewed') === !!entryFor(index, g)),
     [games, index, filter],
   );
 
@@ -150,13 +151,13 @@ export default function GamesView() {
     refresh();
   };
 
-  const reviewedCount = games.filter((g) => index[g.id]).length;
+  const reviewedCount = games.filter((g) => entryFor(index, g)).length;
   const noColor = games.filter((g) => !g.playerColor).length;
   const selectedCount = shown.filter((g) => selected.has(g.id)).length;
   const allSelected = shown.length > 0 && selectedCount === shown.length;
   const items = shown.map((game) => ({
     game,
-    entry: index[game.id],
+    entry: entryFor(index, game),
     onChange: handleColorSet,
     onDeleted: handleDeleted,
     selected: selected.has(game.id),
@@ -411,7 +412,7 @@ function ColorSelect({ game, onChange, className }: GameItemProps & { className?
       value={game.playerColor ?? ''}
       onChange={(e) => {
         const v = e.target.value;
-        updateGame(game.id, { playerColor: v === 'white' || v === 'black' ? v : null });
+        setPlayerColor(game.id, v === 'white' || v === 'black' ? v : null);
         onChange();
       }}
     >

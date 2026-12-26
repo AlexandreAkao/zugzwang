@@ -5,6 +5,7 @@ import { fenTurn, gameAccuracy, judgeMove, positionWhiteWin, ratedWhiteWin, reco
 import { gameCurve, type GameCurve } from './ratingCurve.ts';
 import { msg } from '../../i18n/index.ts';
 import { getLoadedBook, startsInBook, type OpeningBook } from './book';
+import { chancesOfReview, keepMistakesOf } from './chances';
 import { explainReasons, renderReasons } from './explain';
 import { classifyMove, explainClass, materialLost } from './moveClass';
 import { ERRORS } from './messages';
@@ -15,6 +16,7 @@ import {
   SERIOUS_CLASSES,
   emptyClassCounts,
   emptyPhaseCounts,
+  type Color,
   type GameReview,
   type MistakeRecord,
   type MoveClass,
@@ -388,9 +390,9 @@ export function toMistakeRecord(m: MoveReview): MistakeRecord {
   };
 }
 
-/** Compact per-game summary kept in `review:index`. */
-export function toIndexEntry(review: GameReview): ReviewIndexEntry {
-  return {
+/** Compact per-game summary kept in `review:index`: only `color`'s mistakes when the user's color is known. */
+export function toIndexEntry(review: GameReview, color: Color | null = null): ReviewIndexEntry {
+  const entry: ReviewIndexEntry = {
     gameId: review.gameId,
     analyzedAt: review.analyzedAt,
     plies: review.moves.length,
@@ -398,8 +400,10 @@ export function toIndexEntry(review: GameReview): ReviewIndexEntry {
     counts: review.counts,
     phaseMoves: review.phaseMoves,
     mistakes: review.moves.filter(isMistakeMove).map(toMistakeRecord),
+    chances: chancesOfReview(review.moves),
     classifier: review.withBook ? CLASSIFIER_VERSION : CLASSIFIER_VERSION_NO_BOOK,
   };
+  return keepMistakesOf(entry, color) ?? entry;
 }
 
 /** Serious enough for drills / worst positions: mistake, miss, blunder, or a mate lost or allowed. */

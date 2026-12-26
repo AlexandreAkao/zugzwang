@@ -217,6 +217,19 @@ export interface MistakeRecord {
   explanation?: string[];
 }
 
+/** What a chance offered: a mate, a piece or other material, or something else. */
+export type ChanceKind = 'mate' | 'material' | 'other';
+export const CHANCE_KINDS: ChanceKind[] = ['material', 'mate', 'other'];
+
+/** A serious mistake by the opponent that left the player well ahead (see `chances.ts`). */
+export interface ChanceRecord {
+  /** The opponent's move. */
+  ply: number;
+  kind: ChanceKind;
+  /** The reply was not a serious mistake. */
+  taken: boolean;
+}
+
 /** Per-game summary stored in `review:index` (fast insights without re-deriving). */
 export interface ReviewIndexEntry {
   gameId: string;
@@ -225,8 +238,12 @@ export interface ReviewIndexEntry {
   accuracy: ByColor<number | null>;
   counts: ByColor<Record<MoveClass, number>>;
   phaseMoves: ByColor<Record<Phase, number>>;
-  /** Inaccuracies, mistakes, misses and blunders of both colors. */
+  /** Inaccuracies, mistakes, misses and blunders of `mistakesOf`, or of both colors without it. */
   mistakes: MistakeRecord[];
+  /** The user's color when the entry was written; absent when it was unknown. */
+  mistakesOf?: Color;
+  /** The chances each color got from the other's mistakes. Absent on entries older than data version 3. */
+  chances?: ByColor<ChanceRecord[]>;
   /**
    * Classifier generation the entry was built with (see `CLASSIFIER_VERSION` in
    * `analyze.ts`): missing = six lichess buckets only, 1 = chess.com classes

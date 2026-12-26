@@ -24,7 +24,7 @@ import {
 import { getEngine } from '../../engine/index.ts';
 import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { displaySan, pvToSan } from '../../lib/chess.ts';
-import { listGames } from '../../lib/games.ts';
+import { getGame, listGames } from '../../lib/games.ts';
 import { paths, QUERY } from '../../lib/paths.ts';
 import { displayLoss, formatScore } from './classify.ts';
 import {
@@ -46,6 +46,7 @@ import { asSentence, figLine, fixed, formatDate, moveLabel, moveNumberLabel, pla
 import { LABELS } from './labels.ts';
 import { COMMON, DRILLS } from './messages.ts';
 import { displayOpening } from './openings.ts';
+import { opponentMoveBefore, type ParsedPly } from './pgn.ts';
 import { loadIndex } from './store.ts';
 import { ClassBadge, TabIntro } from './ui.tsx';
 
@@ -93,10 +94,17 @@ function isAbort(e: unknown): boolean {
 }
 
 /**
- * The verdict line for the run. `san` spells each move: figurines on screen, plain SAN for the
+ * The verdict line for the run. `before` is the opponent's mistake it answers, if any. `san` spells each move: figurines on screen, plain SAN for the
  * live region, so screen readers read the move out.
  */
-function verdictOf(run: DrillRun, t: DrillsText, color: string, locale: Locale, san: (move: string) => string): Verdict {
+function verdictOf(
+  run: DrillRun,
+  before: ParsedPly | null,
+  t: DrillsText,
+  color: string,
+  locale: Locale,
+  san: (move: string) => string,
+): Verdict {
   const { puzzle } = run;
   const best = san(bestSan(puzzle));
   switch (run.phase) {
@@ -118,7 +126,11 @@ function verdictOf(run: DrillRun, t: DrillsText, color: string, locale: Locale, 
           : t.fbTryAnother;
         return { tone: 'danger', title: t.wrongTitle(san(wrong.san)), text: reason };
       }
-      return { tone: 'neutral', title: t.toMove(color, moveNumberLabel(puzzle)), text: run.hint ? t.hintText : t.findBest };
+      return {
+        tone: 'neutral',
+        title: before ? t.opponentPlayed(moveLabel(before, san(before.san))) : t.toMove(color, moveNumberLabel(puzzle)),
+        text: run.hint ? t.hintText : before ? t.whatWasLeft(color) : t.findBest,
+      };
     }
   }
 }
@@ -132,17 +144,23 @@ export default function DrillsView() {
   const l = useMessages(LABELS);
   const motif = filterKey(l.motif, params.get(QUERY.motif));
   const phase = filterKey(l.phase, params.get(QUERY.phase));
+  const chance = filterKey(l.chanceKind, params.get(QUERY.chance));
   // A filter change starts a fresh queue, including when navigating back.
-  return <DrillSession key={paths.reviewTrain({ motif, phase })} motif={motif} phase={phase} />;
+  return <DrillSession key={paths.reviewTrain({ motif, phase, chance })} motif={motif} phase={phase} chance={chance} />;
 }
 
-function DrillSession({ motif, phase }: DrillFilter) {
+function DrillSession({ motif, phase, chance }: DrillFilter) {
   const l = useMessages(LABELS);
-  const filters = [motif && l.motif[motif], phase && l.phase[phase]].filter(Boolean).join(' · ');
   const t = useMessages(DRILLS);
+  const filters = [motif && l.motif[motif], phase && l.phase[phase], chance && t.chanceFilter(l.chanceKind[chance])]
+    .filter(Boolean)
+    .join(' · ');
   const c = useMessages(COMMON);
   const locale = useLocale();
-  const puzzles = useMemo(() => matchingDrills(buildPuzzles(listGames(), loadIndex()), { motif, phase }), [motif, phase]);
+  const puzzles = useMemo(
+    () => matchingDrills(buildPuzzles(listGames(), loadIndex()), { motif, phase, chance }),
+    [motif, phase, chance],
+  );
   const [states, setStates] = useState(() => loadDrillStates());
   // Session queue is fixed at start; finished items leave it, so failed ones don't loop forever.
   const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, states));
@@ -364,6 +382,10 @@ function DrillWorkspace({
   const { puzzle } = run;
   const done = run.phase === 'correct' || run.phase === 'revealed';
   const color = l.color[puzzle.color];
+  const before = useMemo(
+    () => (puzzle.chance ? opponentMoveBefore(getGame(puzzle.gameId)?.pgn ?? '', puzzle.ply) : null),
+    [puzzle],
+  );
 
   const squareStyles = run.hint ? { [puzzle.bestMove.slice(0, 2)]: SQUARE_STYLES.hint } : undefined;
   // The rejected attempt in danger; only the requested solution draws the best move.
@@ -373,8 +395,8 @@ function DrillWorkspace({
       ? [{ from: puzzle.bestMove.slice(0, 2), to: puzzle.bestMove.slice(2, 4), color: BOARD_ARROW.success }]
       : [];
 
-  const shown = verdictOf(run, t, color, locale, displaySan);
-  const spoken = verdictOf(run, t, color, locale, (san) => san);
+  const shown = verdictOf(run, before, t, color, locale, displaySan);
+  const spoken = verdictOf(run, before, t, color, locale, (san) => san);
   const announcement = spoken.text ? `${asSentence(spoken.title)} ${asSentence(spoken.text)}` : spoken.title;
 
   const feedback = (
@@ -460,7 +482,7 @@ function DrillWorkspace({
           onMove={onMove}
           interactive={run.phase === 'solving'}
           arrows={arrows}
-          lastMove={run.tried}
+          lastMove={run.tried ?? before}
           squareStyles={squareStyles}
         />
       }

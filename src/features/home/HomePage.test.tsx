@@ -10,6 +10,7 @@ import { getLines } from '../openings/model/lines.ts';
 import { PROGRESS_KEY, todayISO } from '../openings/progressStore.ts';
 import { seedMistakes } from '../review/__tests__/testUtils.ts';
 import { weaknessText } from '../review/insights.ts';
+import { KEYS, loadIndex } from '../review/store.ts';
 import * as reviewSummary from '../review/summary.ts';
 import { emptyStats, INITIAL_RATING, saveStats, STATS_KEY } from '../tactics/trainer.ts';
 import { expectNoCardInCard } from '../../test/cards.ts';
@@ -218,6 +219,7 @@ describe('HomePage', () => {
       weakness: null,
       weaknessDrills: 0,
       gamesWithoutColor: 0,
+      gamesAgainstBot: 0,
     };
     const spy = vi.spyOn(reviewSummary, 'getReviewSummary').mockReturnValue(summary);
     renderHome();
@@ -373,6 +375,33 @@ describe('HomePage', () => {
     expect(within(card).getByRole('link', { name: 'Definir em Minhas partidas' })).toHaveAttribute('href', '/review');
     expect(within(card).queryByText('Nenhum ponto fraco recorrente encontrado ainda.')).not.toBeInTheDocument();
     expect(within(card).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('says why there are no figures when every reviewed game is against the bot', () => {
+    const game = seedMistakes(2);
+    updateGame(game.id, { source: 'bot' });
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText('Só há partidas revisadas contra o Stockfish.')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+    expect(card).not.toHaveTextContent('sem a sua cor definida');
+    expect(within(card).queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(within(statOf('Precisão média')).getByText('—')).toBeInTheDocument();
+    // The mistakes made against it are still there to train.
+    expect(reviewSummary.getReviewSummary().mistakesToDrill).toBe(2);
+  });
+
+  it('asks for the color without denying the games against the bot', () => {
+    const game = seedMistakes(2);
+    updateGame(game.id, { playerColor: null });
+    const bot = saveGame({ pgn: '1. c4 *', white: 'Você', black: 'Stockfish nível 3', result: '*', playerColor: 'white', source: 'bot', playedAt: null })!;
+    saveJSON(KEYS.index, { ...loadIndex(), [bot.id]: loadIndex()[game.id] });
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText('Nenhuma partida revisada entra nas estatísticas ainda.')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Definir em Minhas partidas' })).toBeInTheDocument();
   });
 
   it('leaves the data section to its dialog', () => {

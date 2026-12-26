@@ -1,10 +1,11 @@
-import { getGame, type StoredGame } from '../../lib/games';
+import { getGame, listGames, updateGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
+import { entryFor, isReadable, keepMistakesOf } from './chances';
 import { KEYS } from './keys';
 import { keepGames } from './leftovers';
-import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
+import { DEFAULT_SETTINGS, type Color, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
 export { KEYS } from './keys';
 
@@ -108,13 +109,14 @@ const reviewCache = new Map<string, GameReview>();
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
-  if (!getGame(game.id)) return { review, stored: false };
+  const saved = getGame(game.id);
+  if (!saved) return { review, stored: false };
   const stored = saveJSON(KEYS.analysis(game.id), analysis);
   // Writing the replacement index could evict the very analysis we just protected.
   if (!stored && loadAnalysis(game.id)) return { review, stored };
   if (stored) removeKey(KEYS.draft(game.id));
   const idx = loadIndex();
-  idx[game.id] = toIndexEntry(review);
+  idx[game.id] = toIndexEntry(review, saved.playerColor);
   saveIndex(idx);
   reviewCache.set(cacheKey(game, analysis), review);
   // The index write can itself reclaim the raw analysis.
@@ -143,22 +145,24 @@ export function loadReview(game: StoredGame): GameReview | null {
   // Keep the index in sync (e.g. after heuristics changed or index was lost), and
   // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes
   // or before the chess.com-style classes (book, brilliant, great, miss, forced).
-  const idx = loadIndex();
-  const current = idx[game.id];
-  if (!current || current.analyzedAt !== a.analyzedAt || hasLegacyExplanations(current) || isStaleEntry(current, review.withBook)) {
-    idx[game.id] = toIndexEntry(review);
-    saveIndex(idx);
-  }
+  syncIndexEntry(review);
   return review;
 }
 
-/** Rewrite a saved game's index entry from `review` when the stored one is missing or older. */
+/** Rewrite a saved game's index entry from `review` when the stored one is missing, damaged, older or about the other color. */
 export function syncIndexEntry(review: GameReview): void {
-  if (!getGame(review.gameId)) return;
+  const game = getGame(review.gameId);
+  if (!game) return;
   const idx = loadIndex();
-  const current = idx[review.gameId];
-  if (current && current.analyzedAt === review.analyzedAt && !isStaleEntry(current, review.withBook)) return;
-  idx[review.gameId] = toIndexEntry(review);
+  const current = entryFor(idx, game);
+  if (
+    current &&
+    current.analyzedAt === review.analyzedAt &&
+    !hasLegacyExplanations(current) &&
+    !isStaleEntry(current, review.withBook) &&
+    keepMistakesOf(current, game.playerColor) === current
+  ) return;
+  idx[game.id] = toIndexEntry(review, game.playerColor);
   saveIndex(idx);
 }
 
@@ -168,9 +172,9 @@ export function isStaleEntry(entry: ReviewIndexEntry, withBook: boolean = !!getL
 }
 
 /**
- * Rebuild every index entry written by an older classifier from its cached
- * evaluations (no engine involved), after loading the opening book. Returns how
- * many entries changed. Idempotent, so running it twice (StrictMode) is harmless.
+ * Rebuild every index entry that is damaged, about the other color or written by an older
+ * classifier from its cached evaluations (no engine involved), after loading the opening
+ * book. Returns how many entries changed. Idempotent, so running it twice (StrictMode) is harmless.
  */
 export async function refreshStaleIndex(): Promise<number> {
   try {
@@ -180,10 +184,11 @@ export async function refreshStaleIndex(): Promise<number> {
   }
   const idx = loadIndex();
   let changed = 0;
-  for (const [gameId, entry] of Object.entries(idx)) {
-    if (!isStaleEntry(entry)) continue;
-    const game = getGame(gameId);
-    if (game && loadReview(game)) changed++;
+  for (const game of listGames()) {
+    if (!(game.id in idx)) continue;
+    const entry = entryFor(idx, game);
+    if (entry && !isStaleEntry(entry)) continue;
+    if (loadReview(game)) changed++;
   }
   return changed;
 }
@@ -214,6 +219,32 @@ export function deleteReviews(gameIds: Iterable<string>): void {
   if (drills) saveJSON(KEYS.drills, drills);
 }
 
-export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {
-  return !!index[gameId];
+/** Sets which side the user played, and keeps that side's mistakes in the review index. */
+export function setPlayerColor(gameId: string, color: Color | null): StoredGame | undefined {
+  const game = updateGame(gameId, { playerColor: color });
+  if (game) alignIndex([game]);
+  return game;
+}
+
+/**
+ * Cuts the index entries of games whose color was just set to that color's mistakes. An entry
+ * that only has the other color's is built again from the raw analysis. Without one it stays,
+ * unused (see `entryFor`), so that going back to the first color brings the review back.
+ */
+export function alignIndex(games: readonly StoredGame[]): void {
+  const idx = loadIndex();
+  const rebuild: StoredGame[] = [];
+  let changed = false;
+  for (const game of games) {
+    const current = idx[game.id];
+    if (!current) continue;
+    const kept = isReadable(current) ? keepMistakesOf(current, game.playerColor) : null;
+    if (!kept) rebuild.push(game);
+    else if (kept !== current) {
+      idx[game.id] = kept;
+      changed = true;
+    }
+  }
+  if (changed) saveIndex(idx);
+  for (const game of rebuild) loadReview(game);
 }

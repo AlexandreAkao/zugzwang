@@ -6,6 +6,7 @@ import type { BoardProps } from '../../../components/Board.tsx';
 import { BOARD_ARROW, SQUARE_STYLES } from '../../../components/boardTheme.ts';
 import type { Score } from '../../../engine/types';
 import { setLocale, type Locale } from '../../../i18n/index.ts';
+import { updateGame } from '../../../lib/games.ts';
 import { REDUCED_MOTION_QUERY } from '../../../lib/useMediaQuery.ts';
 import { expectHeadingOrder } from '../../../test/headings.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
@@ -15,8 +16,8 @@ import InsightsView from '../InsightsView.tsx';
 import ReviewPage from '../ReviewPage.tsx';
 import { DRILLS } from '../messages.ts';
 import { loadJSON, saveJSON } from '../../../lib/storage.ts';
-import { KEYS } from '../store.ts';
-import { seedMistakes } from './testUtils.ts';
+import { KEYS, loadIndex } from '../store.ts';
+import { seedChances, seedMistakes } from './testUtils.ts';
 
 // The props of the latest board render, so tests can play moves and read the marks. The button
 // plays e2–e4 the way a click-and-drop would, without a promotion.
@@ -320,6 +321,74 @@ it('cannot introduce an eleventh drill by skipping and switching filters', () =>
   fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }));
   expect(screen.getByText('Faltam 10 exercícios nesta sessão.')).toBeInTheDocument();
   expect(Object.values(loadDrillStates()).every((s) => s.attempts === 0)).toBe(true);
+});
+
+describe('a drill that answers a mistake by the opponent', () => {
+  // 2... Qh4 hangs the queen; the user played 3. d4 instead of taking it.
+  const PGN = '1. e4 e5 2. Nf3 Qh4 3. d4 *';
+  const FEN = 'rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3';
+
+  function seedHangingQueen(pgn = PGN, chance = true) {
+    const game = seedMistakes(1);
+    updateGame(game.id, { pgn });
+    const index = loadIndex();
+    const entry = index[game.id];
+    Object.assign(entry.mistakes[0], { ply: 5, moveNumber: 3, fenBefore: FEN, bestMove: 'f3h4', bestSan: 'Nxh4', bestLineSan: ['Nxh4'], goodMoves: ['f3h4'] });
+    entry.chances = { white: chance ? [{ ply: 4, kind: 'material', taken: false }] : [], black: [] };
+    saveJSON(KEYS.index, index);
+  }
+
+  it('shows the move, asks what it left and marks it on the board', () => {
+    seedHangingQueen();
+    renderDrills();
+    expect(screen.getByText('O adversário jogou 2... ♕h4')).toBeInTheDocument();
+    expect(screen.getByText('O que esse lance deixou? Brancas jogam.')).toBeInTheDocument();
+    expect(live()).toHaveTextContent('O adversário jogou 2... Qh4. O que esse lance deixou? Brancas jogam.');
+    expect(props()).toMatchObject({ fen: FEN, lastMove: { from: 'd8', to: 'h4' }, arrows: [] });
+
+    // Still marked next to a wrong answer and the hint; the accepted move replaces it.
+    expect(play('d2', 'd4')).toBe(false);
+    expect(props()).toMatchObject({ lastMove: { from: 'd8', to: 'h4' }, arrows: [{ from: 'd2', to: 'd4', color: BOARD_ARROW.danger }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Dica' }));
+    expect(screen.getByText('O adversário jogou 2... ♕h4')).toBeInTheDocument();
+    expect(screen.getByText('A peça destacada é a que deve se mover.')).toBeInTheDocument();
+    expect(play('f3', 'h4')).toBe(true);
+    expect(props().lastMove).toMatchObject({ from: 'f3', to: 'h4' });
+  });
+
+  it('reads in English', () => {
+    setLocale('en');
+    seedHangingQueen();
+    renderDrills();
+    expect(screen.getByText('Your opponent played 2... ♕h4')).toBeInTheDocument();
+    expect(live()).toHaveTextContent('Your opponent played 2... Qh4. What did that move leave you? White to play.');
+  });
+
+  it.each([
+    ['the game cannot be read', 'not a game', true],
+    ['the game ends before it', '1. e4 *', true],
+    ['there was no chance', PGN, false],
+  ])('asks for the best move as usual when %s', (_, pgn, chance) => {
+    seedHangingQueen(pgn, chance);
+    renderDrills();
+    expect(screen.getByText('Encontre o melhor lance')).toBeInTheDocument();
+    expect(screen.queryByText(/O adversário jogou/)).toBeNull();
+    expect(props().lastMove).toBeNull();
+    expect(play('f3', 'h4')).toBe(true);
+  });
+});
+
+it('trains the chances of one kind, until the filter is cleared', () => {
+  seedChances(['mate', 'material', 'mate']);
+  renderDrills('/review/train?chance=mate');
+  expect(screen.getByText('Erros do adversário: mate')).toBeInTheDocument();
+  expect(screen.getByText('Faltam 2 exercícios nesta sessão.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }));
+  expect(screen.getByText('Faltam 4 exercícios nesta sessão.')).toBeInTheDocument();
+  cleanup();
+  renderDrills('/review/train?chance=toString');
+  expect(screen.queryByText(/Erros do adversário/)).toBeNull();
+  expect(screen.getByText('Faltam 4 exercícios nesta sessão.')).toBeInTheDocument();
 });
 
 describe('headings under the games page', () => {

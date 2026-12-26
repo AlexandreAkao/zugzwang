@@ -1,13 +1,16 @@
 import { getLocale, msg, type Locale } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games';
+import { chancesFor, entryFor } from './chances';
 import { LABELS } from './labels';
 import { INSIGHT_TEXT } from './messages';
 import { familyName, openingFamilyKey } from './openings';
 import {
+  CHANCE_KINDS,
   MOVE_CLASSES,
   PHASES,
   SERIOUS_CLASSES,
   emptyClassCounts,
+  type ChanceKind,
   type Color,
   type MistakeRecord,
   type Motif,
@@ -19,7 +22,8 @@ import {
 
 /**
  * "Onde estou errando": aggregates the review index across games, counting only
- * the user's own moves (games without a known `playerColor` are skipped).
+ * the user's own moves in games against people (games without a known `playerColor`
+ * and games against the bot are skipped).
  * "Erros graves" = Erro + Perdeu (miss) + Blunder.
  */
 
@@ -85,9 +89,19 @@ export interface WorstPosition extends MistakeRecord {
   playedAt: string | null;
 }
 
+/** The opponents' serious mistakes that gave the user an edge (see `chances.ts`). */
+export interface ChanceStats {
+  total: number;
+  /** Answered without a serious mistake. */
+  taken: number;
+  missed: Record<ChanceKind, number>;
+}
+
 export interface Insights {
   games: number;
   gamesWithoutColor: number;
+  /** Reviewed games against the bot with a known color, left out of every figure here. */
+  gamesAgainstBot: number;
   moves: number;
   avgAccuracy: number | null;
   counts: Record<MoveClass, number>;
@@ -99,10 +113,17 @@ export interface Insights {
   motifs: MotifStat[];
   trend: TrendPoint[];
   worst: WorstPosition[];
+  chances: ChanceStats;
   /** Structured biggest weakness (locale-independent). */
   weakness: Weakness | null;
   /** `weakness` as a short phrase in the locale the insights were computed for. */
   topWeakness: string | null;
+}
+
+/** The message key that says why no reviewed game counts; for insights with zero `games`. */
+export function emptyReason(ins: Pick<Insights, 'gamesWithoutColor' | 'gamesAgainstBot'>): 'none' | 'onlyBot' | 'noneCounted' {
+  if (ins.gamesAgainstBot === 0) return 'none';
+  return ins.gamesWithoutColor === 0 ? 'onlyBot' : 'noneCounted';
 }
 
 export interface Weakness {
@@ -130,20 +151,35 @@ export function resultFor(result: string, color: Color): TrendPoint['result'] {
   return 'unknown';
 }
 
-function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>): { list: UserGame[]; withoutColor: number } {
+function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>) {
   const list: UserGame[] = [];
   let withoutColor = 0;
+  let againstBot = 0;
   for (const game of games) {
-    const entry = index[game.id];
+    const entry = entryFor(index, game);
     if (!entry) continue;
     if (!game.playerColor) {
       withoutColor++;
       continue;
     }
+    if (game.source === 'bot') {
+      againstBot++;
+      continue;
+    }
     const color = game.playerColor;
     list.push({ game, entry, color, mistakes: entry.mistakes.filter((m) => m.color === color) });
   }
-  return { list, withoutColor };
+  return { list, withoutColor, againstBot };
+}
+
+function chanceStats(list: UserGame[]): ChanceStats {
+  const all = list.flatMap(({ entry, color }) => chancesFor(entry, color));
+  const missed = CHANCE_KINDS.map((kind) => [kind, all.filter((c) => c.kind === kind && !c.taken).length]);
+  return {
+    total: all.length,
+    taken: all.filter((c) => c.taken).length,
+    missed: Object.fromEntries(missed) as Record<ChanceKind, number>,
+  };
 }
 
 const isSerious = (c: MoveClass) => SERIOUS_CLASSES.includes(c);
@@ -154,7 +190,7 @@ export function computeInsights(
   worstLimit = 12,
   locale: Locale = getLocale(),
 ): Insights {
-  const { list, withoutColor } = userGames(games, index);
+  const { list, withoutColor, againstBot } = userGames(games, index);
   const counts = emptyClassCounts();
   let moves = 0;
   const accs: number[] = [];
@@ -277,6 +313,7 @@ export function computeInsights(
   const insights: Insights = {
     games: n,
     gamesWithoutColor: withoutColor,
+    gamesAgainstBot: againstBot,
     moves,
     avgAccuracy: accs.length ? accs.reduce((s, x) => s + x, 0) / accs.length : null,
     counts,
@@ -288,6 +325,7 @@ export function computeInsights(
     motifs: motifStats,
     trend,
     worst: worst.slice(0, worstLimit),
+    chances: chanceStats(list),
     weakness: null,
     topWeakness: null,
   };

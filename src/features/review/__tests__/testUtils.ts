@@ -1,9 +1,9 @@
 import { Chess } from 'chess.js';
 import type { AnalysisResult, AnalyzeOptions, ChessEngine, PositionHistory, Score } from '../../../engine/types';
 import { saveGame, type StoredGame } from '../../../lib/games.ts';
-import { saveJSON } from '../../../lib/storage.ts';
+import { loadJSON, saveJSON } from '../../../lib/storage.ts';
 import { KEYS } from '../store.ts';
-import { emptyClassCounts, type MoveClass } from '../types.ts';
+import { emptyClassCounts, type ChanceKind, type MoveClass, type ReviewIndexEntry } from '../types.ts';
 
 export interface FakeEval {
   score: Score;
@@ -114,5 +114,25 @@ export function seedMistakes(count: number, varied = false): StoredGame {
   saveJSON(KEYS.index, {
     [game.id]: { mistakes, counts, phaseMoves: { white: { opening: 2, middlegame: 1, endgame: 1 } }, accuracy: {} },
   });
+  return game;
+}
+
+/**
+ * `seedMistakes`, each mistake answering a chance of the given kind, plus `taken` chances the user
+ * punished. The chances sit on the opponent's moves right before the seeded ones.
+ */
+export function seedChances(missed: ChanceKind[], taken = 0): StoredGame {
+  const game = seedMistakes(missed.length + 1);
+  const index = loadJSON<Record<string, ReviewIndexEntry>>(KEYS.index, {});
+  const chance = (i: number, kind: ChanceKind, wasTaken: boolean) => ({ ply: 2 * i + 2, kind, taken: wasTaken });
+  index[game.id].mistakesOf = 'white';
+  index[game.id].chances = {
+    white: [
+      ...missed.map((kind, i) => chance(i, kind, false)),
+      ...Array.from({ length: taken }, (_, i) => chance(missed.length + i, 'other', true)),
+    ],
+    black: [],
+  };
+  saveJSON(KEYS.index, index);
   return game;
 }

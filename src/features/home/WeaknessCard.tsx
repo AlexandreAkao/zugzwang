@@ -1,7 +1,7 @@
 import { Card, EmptyState, LinkButton } from '../../components/ui/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
-import { weaknessText } from '../review/insights.ts';
+import { emptyReason, weaknessText } from '../review/insights.ts';
 import { INSIGHTS } from '../review/messages.ts';
 import { PhaseBar } from '../review/PhaseBar.tsx';
 import type { ReviewSummary } from '../review/summary.ts';
@@ -23,7 +23,7 @@ export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasG
       }
     >
       {reviewed && review.seriousPerGame === null ? (
-        <WithoutColor count={review.gamesWithoutColor} />
+        <NothingCounted review={review} />
       ) : reviewed ? (
         <WeaknessBody review={review} />
       ) : (
@@ -48,14 +48,26 @@ export function WeaknessCard({ review, hasGames }: { review: ReviewSummary; hasG
   );
 }
 
-/** Every reviewed game lacks the user's colour, so nothing could be counted. */
-function WithoutColor({ count }: { count: number }) {
+/** Every reviewed game lacks the user's colour or is against the bot, so nothing could be counted. */
+function NothingCounted({ review }: { review: ReviewSummary }) {
   const t = useMessages(INSIGHTS);
-  return (
+  const { recent } = useMessages(homeMessages);
+  return review.gamesWithoutColor === 0 ? (
     <EmptyState
       bare
-      title={t.none}
-      description={t.withoutColor(count)}
+      title={t.onlyBot}
+      description={t.onlyBotHelp}
+      action={
+        <LinkButton to={paths.reviewImport()} size="sm">
+          {recent.import}
+        </LinkButton>
+      }
+    />
+  ) : (
+    <EmptyState
+      bare
+      title={t[emptyReason(review)]}
+      description={t.withoutColor(review.gamesWithoutColor)}
       action={
         <LinkButton to={paths.review()} size="sm">
           {t.setInGames}

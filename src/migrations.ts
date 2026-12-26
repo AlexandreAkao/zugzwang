@@ -1,4 +1,5 @@
 import { migrateOpeningsStorage, type MigrationStorage } from './features/openings/legacy.ts';
+import { compactIndex } from './features/review/compactIndex.ts';
 import { removeLeftovers } from './features/review/leftovers.ts';
 import { loadJSON, saveJSON } from './lib/storage.ts';
 
@@ -11,13 +12,15 @@ import { loadJSON, saveJSON } from './lib/storage.ts';
  *
  * 1. English URLs: course slugs renamed in the openings progress and selections.
  * 2. Review data left behind by deleted games is removed.
+ * 3. The review index keeps only the player's mistakes, plus the chances the opponent's gave.
  */
 export const DATA_VERSION_KEY = 'meta:dataVersion';
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 const STEPS: { version: number; run: (storage: MigrationStorage) => void }[] = [
   { version: 1, run: (storage) => void migrateOpeningsStorage(storage) },
   { version: 2, run: removeLeftovers },
+  { version: 3, run: compactIndex },
 ];
 
 function defaultStorage(): MigrationStorage | null {

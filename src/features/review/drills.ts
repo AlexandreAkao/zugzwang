@@ -2,9 +2,10 @@ import type { ChessEngine } from '../../engine/types';
 import type { StoredGame } from '../../lib/games';
 import { loadJSON, saveJSON } from '../../lib/storage';
 import { terminalOf } from './analyze';
+import { chancesFor, entryFor } from './chances';
 import { positionWinFor, sameMove, THRESHOLDS } from './classify';
 import { KEYS } from './store';
-import { SERIOUS_CLASSES, type Color, type MistakeRecord, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
+import { SERIOUS_CLASSES, type ChanceKind, type Color, type MistakeRecord, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
 import type { Score } from '../../engine/types';
 
 /**
@@ -36,6 +37,8 @@ export interface Puzzle {
   evalBefore: Score;
   phase: Phase;
   motifs: Motif[];
+  /** What the opponent's mistake right before had left, when this one let it go. */
+  chance: ChanceKind | null;
   opponent: string;
   opening: string | null;
 }
@@ -43,10 +46,13 @@ export interface Puzzle {
 export interface DrillFilter {
   motif?: Motif;
   phase?: Phase;
+  chance?: ChanceKind;
 }
 
-export function matchingDrills(puzzles: Puzzle[], { motif, phase }: DrillFilter): Puzzle[] {
-  return puzzles.filter((p) => (!motif || p.motifs.includes(motif)) && (!phase || p.phase === phase));
+export function matchingDrills(puzzles: Puzzle[], { motif, phase, chance }: DrillFilter): Puzzle[] {
+  return puzzles.filter(
+    (p) => (!motif || p.motifs.includes(motif)) && (!phase || p.phase === phase) && (!chance || p.chance === chance),
+  );
 }
 
 export interface DrillState {
@@ -86,8 +92,9 @@ export function isDrillMove(m: Pick<MistakeRecord, 'classification' | 'missedMat
 export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIndexEntry>): Puzzle[] {
   const out: Puzzle[] = [];
   for (const g of games) {
-    const entry = index[g.id];
+    const entry = entryFor(index, g);
     if (!entry || !g.playerColor) continue;
+    const missed = new Map(chancesFor(entry, g.playerColor).filter((c) => !c.taken).map((c) => [c.ply + 1, c.kind]));
     for (const m of entry.mistakes) {
       if (m.color !== g.playerColor || !m.bestMove) continue;
       if (!isDrillMove(m)) continue;
@@ -111,6 +118,7 @@ export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIn
         evalBefore: m.evalBefore,
         phase: m.phase,
         motifs: m.motifs,
+        chance: missed.get(m.ply) ?? null,
         opponent: g.playerColor === 'white' ? g.black : g.white,
         opening: g.opening ?? null,
       });
