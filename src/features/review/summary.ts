@@ -1,4 +1,5 @@
 import { listGames, type StoredGame } from '../../lib/games.ts';
+import { entryFor } from './chances.ts';
 import { buildPuzzles, drillStats, loadDrillStates, matchingDrills } from './drills.ts';
 import { computeInsights, type PhaseStat, type Weakness } from './insights.ts';
 import { loadIndex } from './store.ts';
@@ -30,7 +31,7 @@ export function getReviewSummary(games: StoredGame[] = listGames()): ReviewSumma
   const puzzles = buildPuzzles(games, index);
   const { mistake, miss, blunder } = insights.counts;
   return {
-    gamesReviewed: games.filter((g) => index[g.id]).length,
+    gamesReviewed: games.filter((g) => entryFor(index, g)).length,
     avgAccuracy: insights.avgAccuracy,
     mistakesToDrill: drillStats(puzzles, loadDrillStates()).due,
     seriousPerGame: insights.games ? (mistake + miss + blunder) / insights.games : null,

@@ -2,7 +2,7 @@ import type { ChessEngine } from '../../engine/types';
 import type { StoredGame } from '../../lib/games';
 import { loadJSON, saveJSON } from '../../lib/storage';
 import { terminalOf } from './analyze';
-import { chancesFor } from './chances';
+import { chancesFor, entryFor } from './chances';
 import { positionWinFor, sameMove, THRESHOLDS } from './classify';
 import { KEYS } from './store';
 import { SERIOUS_CLASSES, type ChanceKind, type Color, type MistakeRecord, type MoveClass, type Motif, type Phase, type ReviewIndexEntry } from './types';
@@ -92,7 +92,7 @@ export function isDrillMove(m: Pick<MistakeRecord, 'classification' | 'missedMat
 export function buildPuzzles(games: StoredGame[], index: Record<string, ReviewIndexEntry>): Puzzle[] {
   const out: Puzzle[] = [];
   for (const g of games) {
-    const entry = index[g.id];
+    const entry = entryFor(index, g);
     if (!entry || !g.playerColor) continue;
     const missed = new Map(chancesFor(entry, g.playerColor).filter((c) => !c.taken).map((c) => [c.ply + 1, c.kind]));
     for (const m of entry.mistakes) {

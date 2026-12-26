@@ -20,6 +20,7 @@ import { cn } from '../../lib/cn.ts';
 import { deleteGame, deleteGames, listGames, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
+import { entryFor } from './chances.ts';
 import { formatDate, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
 import { backfillOpenings, detectColors } from './importGames.ts';
@@ -72,7 +73,7 @@ export default function GamesView() {
   });
 
   const shown = useMemo(
-    () => games.filter((g) => (filter === 'all' ? true : filter === 'reviewed' ? !!index[g.id] : !index[g.id])),
+    () => games.filter((g) => filter === 'all' || (filter === 'reviewed') === !!entryFor(index, g)),
     [games, index, filter],
   );
 
@@ -150,13 +151,13 @@ export default function GamesView() {
     refresh();
   };
 
-  const reviewedCount = games.filter((g) => index[g.id]).length;
+  const reviewedCount = games.filter((g) => entryFor(index, g)).length;
   const noColor = games.filter((g) => !g.playerColor).length;
   const selectedCount = shown.filter((g) => selected.has(g.id)).length;
   const allSelected = shown.length > 0 && selectedCount === shown.length;
   const items = shown.map((game) => ({
     game,
-    entry: index[game.id],
+    entry: entryFor(index, game),
     onChange: handleColorSet,
     onDeleted: handleDeleted,
     selected: selected.has(game.id),

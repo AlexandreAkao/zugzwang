@@ -6,8 +6,8 @@ import { dismissToast, getToast } from '../../../components/ui/toast.ts';
 import { getGame, listGames, saveGame } from '../../../lib/games.ts';
 import { setLocale } from '../../../i18n/index.ts';
 import { saveJSON } from '../../../lib/storage.ts';
-import { KEYS } from '../store.ts';
-import type { Color } from '../types.ts';
+import { KEYS, loadIndex } from '../store.ts';
+import { emptyClassCounts, type Color } from '../types.ts';
 import { DESKTOP_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
 import GamesView from '../GamesView.tsx';
@@ -31,6 +31,8 @@ function spokenText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
   return [...node.childNodes].map(spokenText).join('');
 }
+
+const COUNTS = { white: emptyClassCounts(), black: emptyClassCounts() };
 
 const list = () => screen.getByRole('region', { name: 'Minhas partidas' });
 
@@ -100,7 +102,7 @@ describe('GamesView', () => {
     const alsoDoomed = save('Hikaru', '1. d4 d5');
     const kept = save('Fabiano', '1. c4 c5');
     localStorage.setItem(`zugzwang:review:analysis:${doomed.id}`, '{}');
-    saveJSON(KEYS.index, { [doomed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [doomed.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     // Nothing selected: no bulk button yet.
@@ -147,7 +149,7 @@ describe('GamesView', () => {
   it('"select all" follows the filter, shows a partial selection, and clears when the filter changes', () => {
     const reviewed = save('Magnus', '1. e4 e5');
     save('Hikaru', '1. d4 d5');
-    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [reviewed.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     const selectAll = () => screen.getByRole('checkbox', { name: 'Selecionar todas' });
@@ -190,7 +192,7 @@ describe('GamesView', () => {
     save('Hikaru', '1. d4 d5');
     localStorage.setItem(`zugzwang:review:analysis:${reviewed.id}`, '{}');
     localStorage.setItem(`zugzwang:review:draft:${reviewed.id}`, '{}');
-    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [reviewed.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     const deleteAll = screen.getByRole('button', { name: 'Excluir todas' });
@@ -214,7 +216,7 @@ describe('GamesView', () => {
   it('"delete all" counts every game, not only the filtered ones', async () => {
     const reviewed = save('Magnus', '1. e4 e5');
     save('Hikaru', '1. d4 d5');
-    saveJSON(KEYS.index, { [reviewed.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [reviewed.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Filtrar partidas' })).getByRole('radio', { name: 'Revisadas (1)' }));
@@ -250,7 +252,7 @@ describe('GamesView', () => {
   ])('lists the review status in the %s with no separator in its text', (_layout, desktop) => {
     setMediaQuery(DESKTOP_QUERY, desktop);
     const game = save('Magnus', '1. e4 e5');
-    saveJSON(KEYS.index, { [game.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [game.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     // Each part carries its own hidden separator; a wrapped part is clipped so it never starts with one.
@@ -264,7 +266,7 @@ describe('GamesView', () => {
   ])('status separators are hidden from screen readers (%s)', (_layout, desktop) => {
     setMediaQuery(DESKTOP_QUERY, desktop);
     const game = save('Magnus', '1. e4 e5');
-    saveJSON(KEYS.index, { [game.id]: { accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
+    saveJSON(KEYS.index, { [game.id]: { mistakes: [], accuracy: { white: 85.3, black: null }, counts: { white: { blunder: 2 }, black: { blunder: 0 } } } });
     renderView();
 
     const parts = [...screen.getByText('Revisada').parentElement!.children];
@@ -294,15 +296,28 @@ describe('GamesView', () => {
 
   it('sets the colour from the list', () => {
     const game = save('Magnus', '1. e4 e5');
+    // Only White's mistakes are saved, and there is no analysis to build Black's from.
+    saveJSON(KEYS.index, { [game.id]: { mistakesOf: 'white', mistakes: [], chances: { white: [], black: [] }, accuracy: { white: 90, black: 80 }, counts: COUNTS, phaseMoves: {} } });
     renderView();
 
     const card = screen.getByText('Magnus').closest('li');
     if (!card) throw new Error('card not found');
+    expect(within(card).getByRole('link', { name: /^Ver revisão/ })).toBeInTheDocument();
     const select = within(card).getByRole('combobox', { name: 'Sua cor nesta partida' });
     expect(select).toHaveValue('white');
     fireEvent.change(select, { target: { value: 'black' } });
     expect(getGame(game.id)?.playerColor).toBe('black');
     expect(screen.getByRole('combobox', { name: 'Sua cor nesta partida' })).toHaveValue('black');
+    expect(screen.queryByRole('link', { name: /^Ver revisão/ })).toBeNull();
+  });
+
+  it('keeps only the chosen side\'s mistakes in the index', () => {
+    const game = save('Magnus', '1. e4 e5', null);
+    const mistake = (ply: number, color: Color) => ({ ply, color, classification: 'mistake', motifs: [], reasons: [], winAfter: 50 });
+    saveJSON(KEYS.index, { [game.id]: { plies: 2, mistakes: [mistake(1, 'white'), mistake(2, 'black')], accuracy: {}, counts: COUNTS, phaseMoves: {} } });
+    renderView();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sua cor nesta partida' }), { target: { value: 'black' } });
+    expect(loadIndex()[game.id]).toMatchObject({ mistakesOf: 'black', mistakes: [{ ply: 2 }] });
   });
 
   it('asks for usernames with a labelled field', () => {

@@ -129,6 +129,15 @@ describe('reviews saved before data version 3', () => {
     expect(loadDrillStates()).toEqual(progress);
   });
 
+  it('keep what a newer save already got right', () => {
+    // As when the first try failed and games were reviewed before the next one.
+    const other = { ...toIndexEntry(ratedReview(), 'black'), gameId: 'w' };
+    const exact = { ...toIndexEntry(ratedReview()), gameId: 'unknown', chances: { white: [{ ply: 2, kind: 'mate', taken: true }], black: [] } };
+    setRaw('review:index', { w: other, unknown: exact, b: oldEntry('b') });
+    expect(runMigrations(localStorage)).toEqual([3]);
+    expect(loadIndex()).toMatchObject({ w: other, unknown: exact, b: { mistakesOf: 'black' } });
+  });
+
   it('leave an unreadable entry as it is and convert the others', () => {
     const broken = { gameId: 'b', mistakes: null };
     setRaw('review:index', { b: broken, w: oldEntry('w') });

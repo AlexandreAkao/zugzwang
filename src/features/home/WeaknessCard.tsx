@@ -1,7 +1,7 @@
 import { Card, EmptyState, LinkButton } from '../../components/ui/index.ts';
 import { useLocale, useMessages } from '../../i18n/index.ts';
 import { paths } from '../../lib/paths.ts';
-import { weaknessText } from '../review/insights.ts';
+import { emptyReason, weaknessText } from '../review/insights.ts';
 import { INSIGHTS } from '../review/messages.ts';
 import { PhaseBar } from '../review/PhaseBar.tsx';
 import type { ReviewSummary } from '../review/summary.ts';
@@ -66,7 +66,7 @@ function NothingCounted({ review }: { review: ReviewSummary }) {
   ) : (
     <EmptyState
       bare
-      title={t.none}
+      title={t[emptyReason(review)]}
       description={t.withoutColor(review.gamesWithoutColor)}
       action={
         <LinkButton to={paths.review()} size="sm">

@@ -459,6 +459,7 @@ export const INSIGHTS = defineMessages({
     noneHelp:
       'Importe partidas, abra cada uma em “Minhas partidas” e deixe a análise terminar. Os padrões dos seus erros aparecem aqui.',
     onlyBot: 'Só há partidas revisadas contra o Stockfish.',
+    noneCounted: 'Nenhuma partida revisada entra nas estatísticas ainda.',
     onlyBotHelp: 'Estas estatísticas contam só as partidas contra pessoas. Importe as suas para ver onde você mais erra.',
     againstBot: (n: number) =>
       n === 1
@@ -531,6 +532,7 @@ export const INSIGHTS = defineMessages({
     noneHelp:
       'Import games, open each one in “My games” and let the analysis finish. The patterns in your mistakes show up here.',
     onlyBot: 'All your reviewed games are against Stockfish.',
+    noneCounted: 'None of your reviewed games count in the stats yet.',
     onlyBotHelp: 'These stats count only games against people. Import yours to see where you go wrong most.',
     againstBot: (n: number) =>
       n === 1

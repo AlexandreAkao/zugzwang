@@ -25,7 +25,7 @@ import { buildPuzzles, drillStats, loadDrillStates, matchingDrills, type DrillFi
 import { recordReasons, renderReason } from './explain.ts';
 import { fig, fixed, formatDate, moveLabel, percent, playerName } from './format.ts';
 import { HeaderActions } from './HeaderActions.tsx';
-import { computeInsights, type Insights, type WorstPosition } from './insights.ts';
+import { computeInsights, emptyReason, type Insights, type WorstPosition } from './insights.ts';
 import { BarLabel, PhaseBar } from './PhaseBar.tsx';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
 import { CHANCE_KINDS, MOVE_CLASSES } from './types.ts';
@@ -59,11 +59,13 @@ export default function InsightsView() {
     const insights = computeInsights(raw.games, raw.index, 12, locale);
     const puzzles = buildPuzzles(raw.games, raw.index);
     const stats = drillStats(puzzles, loadDrillStates());
-    return { insights, stats, puzzles };
+    // The buttons beside the figures stand for the same games as the figures: not those against the bot.
+    const counted = buildPuzzles(raw.games.filter((g) => g.source !== 'bot'), raw.index);
+    return { insights, stats, counted };
   }, [raw, locale]);
   const courses = useMemo(() => coursesByOpening(raw.games, raw.index), [raw]);
   const { insights: ins, stats } = data;
-  const onlyBot = ins.gamesAgainstBot > 0 && ins.gamesWithoutColor === 0;
+  const reason = emptyReason(ins);
 
   return (
     <div>
@@ -94,9 +96,9 @@ export default function InsightsView() {
         {ins.games === 0 ? (
           <EmptyState
             icon={AnalysisIcon}
-            title={onlyBot ? t.onlyBot : t.none}
+            title={t[reason]}
             titleAs="h2"
-            description={onlyBot ? t.onlyBotHelp : t.noneHelp}
+            description={{ none: t.noneHelp, onlyBot: t.onlyBotHelp, noneCounted: t.againstBot(ins.gamesAgainstBot) }[reason]}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">
                 {c.importGames}
@@ -106,7 +108,7 @@ export default function InsightsView() {
           />
         ) : (
           <>
-            <InsightsBody ins={ins} courses={courses} puzzles={data.puzzles} />
+            <InsightsBody ins={ins} courses={courses} puzzles={data.counted} />
             {ins.gamesAgainstBot > 0 && <p className="text-fg-muted">{t.againstBot(ins.gamesAgainstBot)}</p>}
           </>
         )}
@@ -302,7 +304,7 @@ function OpponentMistakes({ chances, puzzles }: { chances: Insights['chances']; 
               <li key={kind} className="flex min-h-11 items-center gap-3 py-1.5">
                 <span className="flex-1">{l.chanceKind[kind]}</span>
                 <span className="tabular-nums">{missed[kind]}</span>
-                {/* No count: the queue also has the games against the bot, which this card leaves out. */}
+                {/* No count: the queue also has the games against the bot, so it can be longer than this row. */}
                 {matchingDrills(puzzles, { chance: kind }).length > 0 && (
                   <LinkButton to={paths.reviewTrain({ chance: kind })} size="sm" aria-label={`${t.trainKind}: ${l.chanceKind[kind]}`}>
                     {t.trainKind}

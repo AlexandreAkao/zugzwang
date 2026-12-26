@@ -106,7 +106,8 @@ O tabuleiro destaca o lance do adversário. O retorno, a dica e a solução cont
 Regras:
 
 - **Cor conhecida:** guarda só os erros do usuário. **Cor desconhecida:** guarda os dois lados, como hoje.
-- **O usuário troca a cor:** a entrada é refeita a partir da análise bruta. Se ela já foi despejada, a entrada é removida e a partida volta a aparecer como não revisada, em vez de mostrar números errados.
+- **O usuário troca a cor:** a entrada é refeita a partir da análise bruta. Se ela já foi despejada, a partida volta a aparecer como não revisada, em vez de mostrar números errados. A entrada continua guardada, sem uso, e voltar à cor anterior traz a revisão de volta (decisão do assistente, depois da revisão independente: removê-la perdia a revisão num clique errado).
+- **Entrada danificada:** conta como não revisada e é refeita quando ainda há análise bruta.
 - **O usuário define a cor que faltava:** a entrada só é reduzida, sem refazer nada.
 
 **Revisões antigas.** Uma migração (versão 3 dos dados) converte cada entrada sem motor e sem refazer a revisão: os erros dos dois lados já trazem o lance, a classe, os motivos e a chance de vitória. Uma chance conta como aproveitada quando o usuário não tem erro sério no lance seguinte. A única diferença é a resposta forçada, que a entrada antiga não registra. Um backup antigo passa pela mesma migração ao ser restaurado.

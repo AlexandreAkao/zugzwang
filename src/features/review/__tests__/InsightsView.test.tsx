@@ -216,6 +216,28 @@ describe('InsightsView', () => {
       expect(screen.getByText('1 partida contra o Stockfish não entra aqui. Seus erros nela continuam no treino.')).toBeInTheDocument();
     });
 
+    it('leave the buttons in step with the figures beside them', () => {
+      const game = seedMistakes(2);
+      const bot = saveGame({ pgn: '1. c4 *', white: 'Você', black: 'Stockfish nível 3', result: '*', playerColor: 'white', source: 'bot', playedAt: null })!;
+      saveJSON(KEYS.index, { ...loadIndex(), [bot.id]: loadIndex()[game.id] });
+      renderView();
+      const row = screen.getByRole('progressbar', { name: l.motif.hanging_piece }).closest('li')!;
+      expect(row).toHaveTextContent('2× em 1 partida');
+      expect(within(row).getByRole('link', { name: 'Refazer meus 2 erros deste tipo' })).toBeInTheDocument();
+    });
+
+    it('are named next to the games without a color when nothing counts', () => {
+      const game = seedMistakes(1);
+      updateGame(game.id, { playerColor: null });
+      const bot = saveGame({ pgn: '1. c4 *', white: 'Você', black: 'Stockfish nível 3', result: '*', playerColor: 'white', source: 'bot', playedAt: null })!;
+      saveJSON(KEYS.index, { ...loadIndex(), [bot.id]: loadIndex()[game.id] });
+      renderView();
+      expect(screen.getByText('1 partida revisada está sem a sua cor definida e não entra nas estatísticas.')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Nenhuma partida revisada entra nas estatísticas ainda.' })).toBeInTheDocument();
+      expect(screen.getByText('1 partida contra o Stockfish não entra aqui. Seus erros nela continuam no treino.')).toBeInTheDocument();
+      expect(screen.queryByText('Ainda não há partidas revisadas com a sua cor definida.')).toBeNull();
+    });
+
     it('explain the empty page when there is nothing else', () => {
       const game = seedMistakes(2);
       updateGame(game.id, { source: 'bot' });

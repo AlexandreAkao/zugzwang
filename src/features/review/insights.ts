@@ -1,6 +1,6 @@
 import { getLocale, msg, type Locale } from '../../i18n/index.ts';
 import type { StoredGame } from '../../lib/games';
-import { chancesFor } from './chances';
+import { chancesFor, entryFor } from './chances';
 import { LABELS } from './labels';
 import { INSIGHT_TEXT } from './messages';
 import { familyName, openingFamilyKey } from './openings';
@@ -100,7 +100,7 @@ export interface ChanceStats {
 export interface Insights {
   games: number;
   gamesWithoutColor: number;
-  /** Reviewed games against the bot, left out of every figure here. */
+  /** Reviewed games against the bot with a known color, left out of every figure here. */
   gamesAgainstBot: number;
   moves: number;
   avgAccuracy: number | null;
@@ -118,6 +118,12 @@ export interface Insights {
   weakness: Weakness | null;
   /** `weakness` as a short phrase in the locale the insights were computed for. */
   topWeakness: string | null;
+}
+
+/** The message key that says why no reviewed game counts; for insights with zero `games`. */
+export function emptyReason(ins: Pick<Insights, 'gamesWithoutColor' | 'gamesAgainstBot'>): 'none' | 'onlyBot' | 'noneCounted' {
+  if (ins.gamesAgainstBot === 0) return 'none';
+  return ins.gamesWithoutColor === 0 ? 'onlyBot' : 'noneCounted';
 }
 
 export interface Weakness {
@@ -150,14 +156,14 @@ function userGames(games: StoredGame[], index: Record<string, ReviewIndexEntry>)
   let withoutColor = 0;
   let againstBot = 0;
   for (const game of games) {
-    const entry = index[game.id];
+    const entry = entryFor(index, game);
     if (!entry) continue;
-    if (game.source === 'bot') {
-      againstBot++;
-      continue;
-    }
     if (!game.playerColor) {
       withoutColor++;
+      continue;
+    }
+    if (game.source === 'bot') {
+      againstBot++;
       continue;
     }
     const color = game.playerColor;

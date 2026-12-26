@@ -1,8 +1,8 @@
-import { getGame, updateGame, type StoredGame } from '../../lib/games';
+import { getGame, listGames, updateGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
-import { keepMistakesOf } from './chances';
+import { entryFor, isReadable, keepMistakesOf } from './chances';
 import { KEYS } from './keys';
 import { keepGames } from './leftovers';
 import { DEFAULT_SETTINGS, type Color, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
@@ -149,12 +149,12 @@ export function loadReview(game: StoredGame): GameReview | null {
   return review;
 }
 
-/** Rewrite a saved game's index entry from `review` when the stored one is missing, older or about the other color. */
+/** Rewrite a saved game's index entry from `review` when the stored one is missing, damaged, older or about the other color. */
 export function syncIndexEntry(review: GameReview): void {
   const game = getGame(review.gameId);
   if (!game) return;
   const idx = loadIndex();
-  const current = idx[game.id];
+  const current = entryFor(idx, game);
   if (
     current &&
     current.analyzedAt === review.analyzedAt &&
@@ -172,9 +172,9 @@ export function isStaleEntry(entry: ReviewIndexEntry, withBook: boolean = !!getL
 }
 
 /**
- * Rebuild every index entry written by an older classifier from its cached
- * evaluations (no engine involved), after loading the opening book. Returns how
- * many entries changed. Idempotent, so running it twice (StrictMode) is harmless.
+ * Rebuild every index entry that is damaged, about the other color or written by an older
+ * classifier from its cached evaluations (no engine involved), after loading the opening
+ * book. Returns how many entries changed. Idempotent, so running it twice (StrictMode) is harmless.
  */
 export async function refreshStaleIndex(): Promise<number> {
   try {
@@ -184,10 +184,11 @@ export async function refreshStaleIndex(): Promise<number> {
   }
   const idx = loadIndex();
   let changed = 0;
-  for (const [gameId, entry] of Object.entries(idx)) {
-    if (!isStaleEntry(entry)) continue;
-    const game = getGame(gameId);
-    if (game && loadReview(game)) changed++;
+  for (const game of listGames()) {
+    if (!(game.id in idx)) continue;
+    const entry = entryFor(idx, game);
+    if (entry && !isStaleEntry(entry)) continue;
+    if (loadReview(game)) changed++;
   }
   return changed;
 }
@@ -218,10 +219,6 @@ export function deleteReviews(gameIds: Iterable<string>): void {
   if (drills) saveJSON(KEYS.drills, drills);
 }
 
-export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {
-  return !!index[gameId];
-}
-
 /** Sets which side the user played, and keeps that side's mistakes in the review index. */
 export function setPlayerColor(gameId: string, color: Color | null): StoredGame | undefined {
   const game = updateGame(gameId, { playerColor: color });
@@ -231,8 +228,8 @@ export function setPlayerColor(gameId: string, color: Color | null): StoredGame 
 
 /**
  * Cuts the index entries of games whose color was just set to that color's mistakes. An entry
- * that only has the other color's is built again from the raw analysis; without one it goes
- * away, and the game shows as not reviewed.
+ * that only has the other color's is built again from the raw analysis. Without one it stays,
+ * unused (see `entryFor`), so that going back to the first color brings the review back.
  */
 export function alignIndex(games: readonly StoredGame[]): void {
   const idx = loadIndex();
@@ -241,13 +238,11 @@ export function alignIndex(games: readonly StoredGame[]): void {
   for (const game of games) {
     const current = idx[game.id];
     if (!current) continue;
-    const kept = keepMistakesOf(current, game.playerColor);
-    if (kept === current) continue;
-    changed = true;
-    if (kept) idx[game.id] = kept;
-    else {
-      delete idx[game.id];
-      rebuild.push(game);
+    const kept = isReadable(current) ? keepMistakesOf(current, game.playerColor) : null;
+    if (!kept) rebuild.push(game);
+    else if (kept !== current) {
+      idx[game.id] = kept;
+      changed = true;
     }
   }
   if (changed) saveIndex(idx);

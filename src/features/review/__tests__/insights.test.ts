@@ -176,6 +176,9 @@ describe("the opponent's mistakes", () => {
     const old = { a: entry('a', { white: 60, black: 90 }, [mistake({ ply: 20, color: 'black', winAfter: 20 }), mistake({ ply: 21 })]) };
     expect(computeInsights(GAMES, old).chances).toEqual({ total: 1, taken: 0, missed: { material: 1, mate: 0, other: 0 } });
     expect(buildPuzzles(GAMES, old).map((p) => [p.id, p.chance])).toEqual([['a:21', 'material']]);
+    // The game ended with the mistake: nobody answered it.
+    const last = { a: { ...old.a, plies: 20, mistakes: [old.a.mistakes[0]] } };
+    expect(computeInsights(GAMES, last).chances.total).toBe(0);
   });
 
   it('marks and filters the drills that answer a chance', () => {
@@ -184,17 +187,25 @@ describe("the opponent's mistakes", () => {
     expect(puzzles.map((p) => [p.ply, p.chance])).toEqual([[21, 'mate'], [25, null]]);
     expect(matchingDrills(puzzles, { chance: 'mate' }).map((p) => p.ply)).toEqual([21]);
     expect(matchingDrills(puzzles, { chance: 'material' })).toEqual([]);
+    // A drill can also come from a softened class, whose reply counts as punishing.
+    const taken = { a: { ...INDEX.a, ...chances([{ ply: 20, kind: 'mate', taken: true }]) } };
+    expect(buildPuzzles(GAMES, taken).map((p) => p.chance)).toEqual([null, null]);
   });
 });
 
 describe('games against the bot', () => {
-  const bots = GAMES.map((g) => (g.id === 'a' || g.id === 'd' ? { ...g, source: 'bot' as const } : g));
+  const bots = GAMES.map((g) => (g.id === 'a' ? { ...g, source: 'bot' as const } : g));
 
-  it('stay out of every figure, even without a color', () => {
+  it('stay out of every figure', () => {
     const ins = computeInsights(bots, INDEX);
-    expect(ins).toEqual({ ...computeInsights(GAMES.filter((g) => g.id !== 'a' && g.id !== 'd'), INDEX), gamesAgainstBot: 2 });
-    expect(ins).toMatchObject({ games: 2, gamesWithoutColor: 0 });
+    expect(ins).toEqual({ ...computeInsights(GAMES.filter((g) => g.id !== 'a'), INDEX), gamesAgainstBot: 1 });
+    expect(ins).toMatchObject({ games: 2, gamesWithoutColor: 1 });
     expect(computeInsights(GAMES, INDEX).gamesAgainstBot).toBe(0);
+  });
+
+  it('ask for the color first: without it they are not in the drills either', () => {
+    const colorless = GAMES.map((g) => (g.id === 'd' ? { ...g, source: 'bot' as const } : g));
+    expect(computeInsights(colorless, INDEX)).toMatchObject({ gamesAgainstBot: 0, gamesWithoutColor: 1 });
   });
 
   it('stay in the drills', () => {

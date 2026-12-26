@@ -1,3 +1,4 @@
+import type { StoredGame } from '../../lib/games.ts';
 import {
   SERIOUS_CLASSES,
   type ByColor,
@@ -51,6 +52,25 @@ export function chancesOfReview(moves: readonly MoveReview[]): ByColor<ChanceRec
 export function chancesOfEntry(entry: ReviewIndexEntry): ByColor<ChanceRecord[]> {
   const classes = new Map(entry.mistakes.map((m) => [m.ply, m.classification]));
   return collect(entry.mistakes, (ply) => (ply > entry.plies ? undefined : (classes.get(ply) ?? 'good')));
+}
+
+/** Whether the entry can be read at all: one damaged record must not stop the others. */
+export function isReadable(entry: ReviewIndexEntry | null | undefined): entry is ReviewIndexEntry {
+  return Array.isArray(entry?.mistakes) && entry.mistakes.every((m) => Array.isArray(m?.motifs));
+}
+
+/**
+ * The game's index entry, for every screen that reads the index. Undefined when the game counts
+ * as not reviewed: without an entry, with a damaged one, or with one that only holds the other
+ * color's mistakes (the color was changed and there was no analysis to build it from).
+ */
+export function entryFor(
+  index: Record<string, ReviewIndexEntry>,
+  game: Pick<StoredGame, 'id' | 'playerColor'>,
+): ReviewIndexEntry | undefined {
+  const entry = index[game.id];
+  if (!isReadable(entry)) return undefined;
+  return entry.mistakesOf && game.playerColor && entry.mistakesOf !== game.playerColor ? undefined : entry;
 }
 
 /** The chances `color` got, whether or not the entry was saved with them. */
