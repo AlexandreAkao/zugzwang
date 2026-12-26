@@ -63,8 +63,8 @@
 
 **Interfaces — Produces:** `compactIndex(storage: BackupStorage): void`; lança erro se a gravação falhar, para o passo ser repetido na próxima abertura.
 
-- [ ] Testes: índice antigo migrado dá o mesmo placar e os mesmos `buildPuzzles`; estados dos exercícios intactos; entrada malformada e partida sem cor mantêm os erros; falha de gravação não registra a versão 3.
-- [ ] Ver falhar; implementar; ver passar; commit `feat(review): convert saved reviews to the smaller index`.
+- [x] Testes: índice antigo migrado dá o mesmo placar e os mesmos `buildPuzzles`; estados dos exercícios intactos; entrada malformada e partida sem cor mantêm os erros; falha de gravação não registra a versão 3.
+- [x] Ver falhar; implementar; ver passar; commit `feat(review): convert saved reviews to the smaller index`.
 
 ### Task 4: Cartão e bot fora das estatísticas
 

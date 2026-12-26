@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StoredGame } from '../../../lib/games.ts';
+import { DATA_VERSION_KEY, runMigrations } from '../../../migrations.ts';
 import { buildGameReview, toIndexEntry } from '../analyze.ts';
 import { chancesOfEntry, chancesOfReview, keepMistakesOf } from '../chances.ts';
+import { buildPuzzles, loadDrillStates, recordDrillResult } from '../drills.ts';
 import { K0 } from '../ratingCurve.ts';
-import type { Color, GameReview, MoveClass, MoveReview, Motif, PositionEval } from '../types.ts';
+import { loadIndex } from '../store.ts';
+import type { Color, GameReview, MoveClass, MoveReview, Motif, PositionEval, ReviewIndexEntry } from '../types.ts';
 
 const fixture = (name: string) => readFileSync(join(process.cwd(), 'src/features/review/__tests__/fixtures', name), 'utf8');
 
@@ -88,5 +92,59 @@ describe('index entry', () => {
     expect(keepMistakesOf(white, 'black')).toBeNull();
     expect(keepMistakesOf(white, 'white')).toBe(white);
     expect(keepMistakesOf(white, null)).toBe(white);
+  });
+});
+
+describe('reviews saved before data version 3', () => {
+  const setRaw = (key: string, value: unknown) => localStorage.setItem(`zugzwang:${key}`, JSON.stringify(value));
+  const game = (id: string, playerColor: Color | null) => ({ id, playerColor, white: 'A', black: 'B', pgn: '', result: '*' }) as StoredGame;
+  /** An entry the way version 2 wrote it: both colors' mistakes, no chances. */
+  function oldEntry(gameId: string): ReviewIndexEntry {
+    const entry = { ...toIndexEntry(ratedReview()), gameId };
+    delete entry.chances;
+    return entry;
+  }
+  const games = [game('w', 'white'), game('b', 'black'), game('unknown', null)];
+
+  beforeEach(() => {
+    localStorage.clear();
+    setRaw(DATA_VERSION_KEY, 2);
+    setRaw('games', games);
+    setRaw('review:index', Object.fromEntries(games.map((g) => [g.id, oldEntry(g.id)])));
+  });
+
+  it('get the chances and lose only the opponent\'s mistakes, without the engine', () => {
+    const drills = buildPuzzles(games, loadIndex());
+    recordDrillResult(drills[0].id, true);
+    const progress = loadDrillStates();
+    expect(runMigrations(localStorage)).toEqual([3]);
+
+    const index = loadIndex();
+    const expected = toIndexEntry(ratedReview(), 'white');
+    expect(index.w).toEqual({ ...expected, gameId: 'w' });
+    expect(new Set(index.b.mistakes.map((m) => m.color))).toEqual(new Set(['black']));
+    expect(new Set(index.unknown.mistakes.map((m) => m.color))).toEqual(new Set(['white', 'black']));
+    expect(index.unknown.chances).toEqual(expected.chances);
+    expect(buildPuzzles(games, index)).toEqual(drills);
+    expect(loadDrillStates()).toEqual(progress);
+  });
+
+  it('leave an unreadable entry as it is and convert the others', () => {
+    const broken = { gameId: 'b', mistakes: null };
+    setRaw('review:index', { b: broken, w: oldEntry('w') });
+    runMigrations(localStorage);
+    expect(loadIndex().b).toEqual(broken);
+    expect(loadIndex().w.mistakesOf).toBe('white');
+  });
+
+  it('stay as they are, to be converted next time, when the write fails', () => {
+    const before = localStorage.getItem('zugzwang:review:index');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(runMigrations(localStorage)).toEqual([]);
+    setItem.mockRestore();
+    warn.mockRestore();
+    expect(localStorage.getItem('zugzwang:review:index')).toBe(before);
+    expect(runMigrations(localStorage)).toEqual([3]);
   });
 });
