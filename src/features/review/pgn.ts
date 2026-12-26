@@ -141,6 +141,15 @@ export function parseGame(pgn: string): ParsedGame {
   return { headers, startFen, fens, plies, startMoveNumber };
 }
 
+/** The move played right before `ply` (1-based); null for the first one or when the game can't be read. */
+export function opponentMoveBefore(pgn: string, ply: number): ParsedPly | null {
+  try {
+    return parseGame(pgn).plies[ply - 2] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function stripNulls(h: Record<string, string | null | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(h)) if (typeof v === 'string') out[k] = v;

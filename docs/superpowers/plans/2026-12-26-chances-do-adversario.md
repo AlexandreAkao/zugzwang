@@ -81,8 +81,8 @@
 
 **Interfaces — Produces:** `Puzzle.chance: ChanceKind | null`; `DrillFilter.chance?: ChanceKind`; `QUERY.chance`; `opponentMoveBefore(pgn: string, ply: number): { san: string; from: string; to: string; moveNumber: number; color: Color } | null` em `pgn.ts`.
 
-- [ ] Testes: o exercício de chance mostra "O adversário jogou 18...♛e7" e a região viva lê "Qe7"; o tabuleiro marca o lance; erro sem chance continua como hoje; `?chance=mate` filtra e "Limpar filtros" volta; PGN ilegível mostra o exercício sem contexto.
-- [ ] Ver falhar; implementar; ver passar; commit `feat(drills): show the opponent's mistake a drill comes from`.
+- [x] Testes: o exercício de chance mostra "O adversário jogou 18...♛e7" e a região viva lê "Qe7"; o tabuleiro marca o lance; erro sem chance continua como hoje; `?chance=mate` filtra e "Limpar filtros" volta; PGN ilegível mostra o exercício sem contexto.
+- [x] Ver falhar; implementar; ver passar; commit `feat(drills): show the opponent's mistake a drill comes from`.
 
 ### Task 6: Conferência
 
