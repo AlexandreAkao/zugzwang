@@ -17,7 +17,7 @@ import {
 } from '../../components/ui.tsx';
 import { useLocale, useMessages, type Locale } from '../../i18n/index.ts';
 import { cn } from '../../lib/cn.ts';
-import { deleteGame, deleteGames, listGames, updateGame, type StoredGame } from '../../lib/games.ts';
+import { deleteGame, deleteGames, listGames, type StoredGame } from '../../lib/games.ts';
 import { paths } from '../../lib/paths.ts';
 import { DESKTOP_QUERY, useMediaQuery } from '../../lib/useMediaQuery.ts';
 import { formatDate, percent, playerName } from './format.ts';
@@ -26,7 +26,7 @@ import { backfillOpenings, detectColors } from './importGames.ts';
 import { LABELS } from './labels.ts';
 import { COMMON, GAMES } from './messages.ts';
 import { displayOpening } from './openings.ts';
-import { deleteReview, deleteReviews, loadIndex, loadProfile, saveProfile } from './store.ts';
+import { deleteReview, deleteReviews, loadIndex, loadProfile, saveProfile, setPlayerColor } from './store.ts';
 import type { ReviewIndexEntry } from './types.ts';
 import { INPUT_CLASS, ResultBadge, SourceBadge, TabIntro } from './ui.tsx';
 
@@ -411,7 +411,7 @@ function ColorSelect({ game, onChange, className }: GameItemProps & { className?
       value={game.playerColor ?? ''}
       onChange={(e) => {
         const v = e.target.value;
-        updateGame(game.id, { playerColor: v === 'white' || v === 'black' ? v : null });
+        setPlayerColor(game.id, v === 'white' || v === 'black' ? v : null);
         onChange();
       }}
     >

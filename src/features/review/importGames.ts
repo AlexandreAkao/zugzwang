@@ -1,5 +1,6 @@
 import { listGames, saveGame, updateGame, type GameSource, type StoredGame } from '../../lib/games.ts';
 import { detectPlayerColor, openingOfPgn, parseGame, parseHeaders } from './pgn.ts';
+import { alignIndex } from './store.ts';
 import type { Color } from './types.ts';
 
 export interface Importable {
@@ -48,6 +49,7 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
     }
   }
   const added: StoredGame[] = [];
+  const colored: StoredGame[] = [];
   let duplicates = 0;
   let failed = 0;
   for (const it of items) {
@@ -65,6 +67,7 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
           continue;
         }
         lichessGames.set(lichessId, updated);
+        colored.push(updated);
       }
       duplicates++;
       continue;
@@ -86,25 +89,31 @@ export function importGames(items: Importable[], source: GameSource, usernames: 
     if (lichessId) lichessGames.set(lichessId, g);
     if (known.has(g.id)) {
       // Fill in a color we now know.
-      if (!g.playerColor && playerColor && !updateGame(g.id, { playerColor })) failed++;
-      else duplicates++;
+      const updated = !g.playerColor && playerColor ? updateGame(g.id, { playerColor }) : g;
+      if (updated) {
+        colored.push(updated);
+        duplicates++;
+      } else failed++;
     } else {
       known.add(g.id);
       added.push(g);
     }
   }
+  alignIndex(colored);
   return { added, duplicates, failed };
 }
 
 /** Set playerColor on games that have none, using the given usernames. Returns how many changed. */
 export function detectColors(usernames: string[]): number {
-  let changed = 0;
+  const changed: StoredGame[] = [];
   for (const g of listGames()) {
     if (g.playerColor) continue;
     const c = detectPlayerColor(g.white, g.black, usernames);
-    if (c && updateGame(g.id, { playerColor: c })) changed++;
+    const updated = c && updateGame(g.id, { playerColor: c });
+    if (updated) changed.push(updated);
   }
-  return changed;
+  alignIndex(changed);
+  return changed.length;
 }
 
 /** Bare "O" words: castling left over in names from Chess.com URLs by older imports. */

@@ -1,10 +1,11 @@
-import { getGame, type StoredGame } from '../../lib/games';
+import { getGame, updateGame, type StoredGame } from '../../lib/games';
 import { loadJSON, removeKey, saveJSON } from '../../lib/storage';
 import { buildGameReview, CLASSIFIER_VERSION, CLASSIFIER_VERSION_NO_BOOK, hashPgn, toIndexEntry } from './analyze';
 import { getLoadedBook, loadBook } from './book';
+import { keepMistakesOf } from './chances';
 import { KEYS } from './keys';
 import { keepGames } from './leftovers';
-import { DEFAULT_SETTINGS, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
+import { DEFAULT_SETTINGS, type Color, type GameReview, type PositionEval, type ReviewIndexEntry, type ReviewSettings, type StoredAnalysis } from './types';
 
 export { KEYS } from './keys';
 
@@ -108,13 +109,14 @@ const reviewCache = new Map<string, GameReview>();
  */
 export function saveReview(game: StoredGame, analysis: StoredAnalysis): { review: GameReview; stored: boolean } {
   const review = buildGameReview(game.id, game.pgn, analysis.positions, analysis.settings, analysis.analyzedAt);
-  if (!getGame(game.id)) return { review, stored: false };
+  const saved = getGame(game.id);
+  if (!saved) return { review, stored: false };
   const stored = saveJSON(KEYS.analysis(game.id), analysis);
   // Writing the replacement index could evict the very analysis we just protected.
   if (!stored && loadAnalysis(game.id)) return { review, stored };
   if (stored) removeKey(KEYS.draft(game.id));
   const idx = loadIndex();
-  idx[game.id] = toIndexEntry(review);
+  idx[game.id] = toIndexEntry(review, saved.playerColor);
   saveIndex(idx);
   reviewCache.set(cacheKey(game, analysis), review);
   // The index write can itself reclaim the raw analysis.
@@ -143,22 +145,24 @@ export function loadReview(game: StoredGame): GameReview | null {
   // Keep the index in sync (e.g. after heuristics changed or index was lost), and
   // upgrade entries saved before i18n (pt-BR `explanation` strings) to reason codes
   // or before the chess.com-style classes (book, brilliant, great, miss, forced).
-  const idx = loadIndex();
-  const current = idx[game.id];
-  if (!current || current.analyzedAt !== a.analyzedAt || hasLegacyExplanations(current) || isStaleEntry(current, review.withBook)) {
-    idx[game.id] = toIndexEntry(review);
-    saveIndex(idx);
-  }
+  syncIndexEntry(review);
   return review;
 }
 
-/** Rewrite a saved game's index entry from `review` when the stored one is missing or older. */
+/** Rewrite a saved game's index entry from `review` when the stored one is missing, older or about the other color. */
 export function syncIndexEntry(review: GameReview): void {
-  if (!getGame(review.gameId)) return;
+  const game = getGame(review.gameId);
+  if (!game) return;
   const idx = loadIndex();
-  const current = idx[review.gameId];
-  if (current && current.analyzedAt === review.analyzedAt && !isStaleEntry(current, review.withBook)) return;
-  idx[review.gameId] = toIndexEntry(review);
+  const current = idx[game.id];
+  if (
+    current &&
+    current.analyzedAt === review.analyzedAt &&
+    !hasLegacyExplanations(current) &&
+    !isStaleEntry(current, review.withBook) &&
+    keepMistakesOf(current, game.playerColor) === current
+  ) return;
+  idx[game.id] = toIndexEntry(review, game.playerColor);
   saveIndex(idx);
 }
 
@@ -216,4 +220,36 @@ export function deleteReviews(gameIds: Iterable<string>): void {
 
 export function isReviewed(gameId: string, index: Record<string, ReviewIndexEntry> = loadIndex()): boolean {
   return !!index[gameId];
+}
+
+/** Sets which side the user played, and keeps that side's mistakes in the review index. */
+export function setPlayerColor(gameId: string, color: Color | null): StoredGame | undefined {
+  const game = updateGame(gameId, { playerColor: color });
+  if (game) alignIndex([game]);
+  return game;
+}
+
+/**
+ * Cuts the index entries of games whose color was just set to that color's mistakes. An entry
+ * that only has the other color's is built again from the raw analysis; without one it goes
+ * away, and the game shows as not reviewed.
+ */
+export function alignIndex(games: readonly StoredGame[]): void {
+  const idx = loadIndex();
+  const rebuild: StoredGame[] = [];
+  let changed = false;
+  for (const game of games) {
+    const current = idx[game.id];
+    if (!current) continue;
+    const kept = keepMistakesOf(current, game.playerColor);
+    if (kept === current) continue;
+    changed = true;
+    if (kept) idx[game.id] = kept;
+    else {
+      delete idx[game.id];
+      rebuild.push(game);
+    }
+  }
+  if (changed) saveIndex(idx);
+  for (const game of rebuild) loadReview(game);
 }

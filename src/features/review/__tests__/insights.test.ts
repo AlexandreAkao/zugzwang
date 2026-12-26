@@ -292,7 +292,7 @@ describe('store (mocked storage)', () => {
     const analyzedAt = '2024-01-01T00:00:00.000Z';
     const { review, stored } = saveReview(g, { version: 1, gameId: 's', pgnHash: hashPgn(g.pgn), analyzedAt, settings: DEFAULT_SETTINGS, positions });
     expect(stored).toBe(true);
-    expect(loadIndex().s).toEqual(toIndexEntry(review));
+    expect(loadIndex().s).toEqual(toIndexEntry(review, 'black'));
     const again = loadReview(g);
     expect(again?.moves[5].classification).toBe('blunder');
     // stale cache when the PGN changes
