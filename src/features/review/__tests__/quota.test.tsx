@@ -67,7 +67,9 @@ it('reports the PGN error without a dead link and keeps the input for retry', ()
   expect(input).toHaveValue(base.pgn);
 });
 
-async function analysis(): Promise<StoredAnalysis> {
+/** An analysis of `game`, saved like any reviewed game (reviews of unsaved games are not stored). */
+async function analysis(...otherIds: string[]): Promise<StoredAnalysis> {
+  saveJSON('games', [game, ...otherIds.map((id) => ({ ...game, id }))]);
   return {
     version: 1, gameId: game.id, analyzedAt: '2026-01-01', pgnHash: hashPgn(game.pgn),
     settings: DEFAULT_SETTINGS, positions: await analyzePositions(fens, fakeEngine(), DEFAULT_SETTINGS),
@@ -86,7 +88,7 @@ it('keeps the draft and previous analysis if the replacement cannot fit', async 
 });
 
 it('evicts raw analyses oldest first, stops as soon as the write fits and keeps index entries', async () => {
-  const next = await analysis();
+  const next = await analysis('a', 'b', 'c');
   for (const [id, year] of [['a', '2025'], ['c', '2023'], ['b', '2024']]) {
     saveReview({ ...game, id }, { ...next, gameId: id, analyzedAt: year + '-01-01' });
   }
@@ -150,7 +152,7 @@ it('does not reclaim from the browser when an unrelated injected store is full',
 
 it('reports when the index needs the space occupied by the only raw analysis', async () => {
   const next = await analysis();
-  store.quota = (STORAGE_PREFIX + KEYS.analysis(game.id)).length + JSON.stringify(next).length;
+  store.quota = store.used + (STORAGE_PREFIX + KEYS.analysis(game.id)).length + JSON.stringify(next).length;
   expect(saveReview(game, next).stored).toBe(false);
   expect(loadIndex()[game.id]).toBeDefined();
   expect(loadAnalysis(game.id)).toBeNull();

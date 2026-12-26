@@ -110,7 +110,7 @@ describe('migrateOpeningsStorage', () => {
 describe('runMigrations', () => {
   it('runs each step once and records the data version', () => {
     seedOldData();
-    expect(runMigrations(localStorage)).toEqual([1]);
+    expect(runMigrations(localStorage)).toEqual([1, 2]);
     expect(getRaw(DATA_VERSION_KEY)).toBe(DATA_VERSION);
     expect(loadSelection('italian')).not.toBeNull();
     // Already applied: nothing runs, even if old-looking data shows up again.
@@ -130,7 +130,7 @@ describe('runMigrations', () => {
     expect((await importBackup(oldBackup, () => true, localStorage)).status).toBe('imported');
     // The old file has no data version, so the migration runs again on reload.
     expect(getRaw(DATA_VERSION_KEY)).toBeNull();
-    expect(runMigrations(localStorage)).toEqual([1]);
+    expect(runMigrations(localStorage)).toEqual([1, 2]);
     expect(loadProgress()[NEW_ITALIAN]).toEqual(P(3, '2026-12-20'));
     expect(loadProgress()['sicilian:e4 c5']).toBeUndefined();
     expect(loadSelection('italian')).toEqual({ mode: 'custom', lineIds: [NEW_ITALIAN] });

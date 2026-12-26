@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { updateGame, type StoredGame } from '../../lib/games.ts';
+import { getGame, updateGame, type StoredGame } from '../../lib/games.ts';
 import { buildGameReview, hashPgn } from './analyze.ts';
 import { openingOfPgn, type ParsedGame } from './pgn.ts';
 import { runReviewBatch } from './reviewBatch.ts';
@@ -136,7 +136,8 @@ export function useReviewRunner(
         setDraft(null);
         setPartial([]);
         setPreview(null);
-        setStorageWarning(!stored);
+        // A game deleted meanwhile is not stored either, but not for lack of space.
+        setStorageWarning(!stored && !!getGame(game.id));
         setReview(result);
         setStatus('done');
         if (!game.opening) {
