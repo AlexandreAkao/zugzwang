@@ -218,6 +218,7 @@ describe('HomePage', () => {
       weakness: null,
       weaknessDrills: 0,
       gamesWithoutColor: 0,
+      gamesAgainstBot: 0,
     };
     const spy = vi.spyOn(reviewSummary, 'getReviewSummary').mockReturnValue(summary);
     renderHome();
@@ -373,6 +374,21 @@ describe('HomePage', () => {
     expect(within(card).getByRole('link', { name: 'Definir em Minhas partidas' })).toHaveAttribute('href', '/review');
     expect(within(card).queryByText('Nenhum ponto fraco recorrente encontrado ainda.')).not.toBeInTheDocument();
     expect(within(card).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('says why there are no figures when every reviewed game is against the bot', () => {
+    const game = seedMistakes(2);
+    updateGame(game.id, { source: 'bot' });
+    renderHome();
+
+    const card = cardOf('Onde estou errando');
+    expect(within(card).getByText('Só há partidas revisadas contra o Stockfish.')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Importar partidas' })).toHaveAttribute('href', '/review/import');
+    expect(card).not.toHaveTextContent('sem a sua cor definida');
+    expect(within(card).queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(within(statOf('Precisão média')).getByText('—')).toBeInTheDocument();
+    // The mistakes made against it are still there to train.
+    expect(reviewSummary.getReviewSummary().mistakesToDrill).toBe(2);
   });
 
   it('leaves the data section to its dialog', () => {

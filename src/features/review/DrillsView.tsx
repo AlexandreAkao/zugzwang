@@ -132,17 +132,23 @@ export default function DrillsView() {
   const l = useMessages(LABELS);
   const motif = filterKey(l.motif, params.get(QUERY.motif));
   const phase = filterKey(l.phase, params.get(QUERY.phase));
+  const chance = filterKey(l.chanceKind, params.get(QUERY.chance));
   // A filter change starts a fresh queue, including when navigating back.
-  return <DrillSession key={paths.reviewTrain({ motif, phase })} motif={motif} phase={phase} />;
+  return <DrillSession key={paths.reviewTrain({ motif, phase, chance })} motif={motif} phase={phase} chance={chance} />;
 }
 
-function DrillSession({ motif, phase }: DrillFilter) {
+function DrillSession({ motif, phase, chance }: DrillFilter) {
   const l = useMessages(LABELS);
-  const filters = [motif && l.motif[motif], phase && l.phase[phase]].filter(Boolean).join(' · ');
   const t = useMessages(DRILLS);
+  const filters = [motif && l.motif[motif], phase && l.phase[phase], chance && t.chanceFilter(l.chanceKind[chance])]
+    .filter(Boolean)
+    .join(' · ');
   const c = useMessages(COMMON);
   const locale = useLocale();
-  const puzzles = useMemo(() => matchingDrills(buildPuzzles(listGames(), loadIndex()), { motif, phase }), [motif, phase]);
+  const puzzles = useMemo(
+    () => matchingDrills(buildPuzzles(listGames(), loadIndex()), { motif, phase, chance }),
+    [motif, phase, chance],
+  );
   const [states, setStates] = useState(() => loadDrillStates());
   // Session queue is fixed at start; finished items leave it, so failed ones don't loop forever.
   const [queue, setQueue] = useState<Puzzle[]>(() => duePuzzles(puzzles, states));

@@ -16,7 +16,7 @@ import ReviewPage from '../ReviewPage.tsx';
 import { DRILLS } from '../messages.ts';
 import { loadJSON, saveJSON } from '../../../lib/storage.ts';
 import { KEYS } from '../store.ts';
-import { seedMistakes } from './testUtils.ts';
+import { seedChances, seedMistakes } from './testUtils.ts';
 
 // The props of the latest board render, so tests can play moves and read the marks. The button
 // plays e2–e4 the way a click-and-drop would, without a promotion.
@@ -320,6 +320,19 @@ it('cannot introduce an eleventh drill by skipping and switching filters', () =>
   fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }));
   expect(screen.getByText('Faltam 10 exercícios nesta sessão.')).toBeInTheDocument();
   expect(Object.values(loadDrillStates()).every((s) => s.attempts === 0)).toBe(true);
+});
+
+it('trains the chances of one kind, until the filter is cleared', () => {
+  seedChances(['mate', 'material', 'mate']);
+  renderDrills('/review/train?chance=mate');
+  expect(screen.getByText('Erros do adversário: mate')).toBeInTheDocument();
+  expect(screen.getByText('Faltam 2 exercícios nesta sessão.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link', { name: 'Limpar filtros' }));
+  expect(screen.getByText('Faltam 4 exercícios nesta sessão.')).toBeInTheDocument();
+  cleanup();
+  renderDrills('/review/train?chance=toString');
+  expect(screen.queryByText(/Erros do adversário/)).toBeNull();
+  expect(screen.getByText('Faltam 4 exercícios nesta sessão.')).toBeInTheDocument();
 });
 
 describe('headings under the games page', () => {

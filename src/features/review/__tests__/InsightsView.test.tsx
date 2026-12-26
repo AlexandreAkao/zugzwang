@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOARD_ARROW } from '../../../components/boardTheme.ts';
 import { msg, setLocale } from '../../../i18n/index.ts';
 import { paths } from '../../../lib/paths.ts';
-import { saveGame } from '../../../lib/games.ts';
+import { saveGame, updateGame } from '../../../lib/games.ts';
 import { saveJSON } from '../../../lib/storage.ts';
 import { DESKTOP_QUERY, TABLET_QUERY } from '../../../lib/useMediaQuery.ts';
 import { setMediaQuery } from '../../../test/matchMedia.ts';
@@ -15,7 +15,7 @@ import { KEYS, loadIndex } from '../store.ts';
 import { TrendChart } from '../TrendChart.tsx';
 import { MOVE_CLASSES } from '../types.ts';
 import { expectNoCardInCard } from '../../../test/cards.ts';
-import { seedMistakes } from './testUtils.ts';
+import { seedChances, seedMistakes } from './testUtils.ts';
 
 type BoardProps = { arrows?: { from: string; to: string; color: string }[]; interactive?: boolean };
 const boards: BoardProps[] = [];
@@ -155,6 +155,78 @@ describe('InsightsView', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('−14%');
     expect(text).not.toContain('−15%');
+  });
+
+  describe("the opponent's mistakes", () => {
+    const card = () => screen.queryByRole('heading', { name: 'Erros do adversário' })?.closest('section') ?? null;
+
+    it('says how many were punished and trains the ones that got away, the most common kind first', () => {
+      seedChances(['mate', 'material', 'mate'], 2);
+      renderView();
+      expect(card()).toHaveTextContent('Você puniu 2 de 5 (40%)');
+      expect(card()).toHaveTextContent('Deixou passar 3');
+      const rows = within(card()!).getAllByRole('listitem');
+      expect(rows.map((r) => within(r).getByRole('link').getAttribute('href'))).toEqual([
+        '/review/train?chance=mate',
+        '/review/train?chance=material',
+      ]);
+      expect(rows[0]).toHaveTextContent('Mate2');
+      expect(within(rows[0]).getByRole('link', { name: 'Treinar 2: Mate' })).toHaveTextContent('Treinar 2');
+      expect(rows[1]).toHaveTextContent('Peça ou material1');
+    });
+
+    it('gives no percentage for fewer than five', () => {
+      seedChances(['other'], 3);
+      renderView();
+      expect(card()).toHaveTextContent('Você puniu 3 de 4');
+      expect(card()).not.toHaveTextContent('%');
+    });
+
+    it('lists nothing to train when all were punished, and is absent without any', () => {
+      seedChances([], 2);
+      const view = renderView();
+      expect(card()).toHaveTextContent('Você puniu 2 de 2');
+      expect(card()).not.toHaveTextContent('Deixou passar');
+      expect(within(card()!).queryByRole('link')).toBeNull();
+      view.unmount();
+      localStorage.clear();
+      seedMistakes(2);
+      renderView();
+      expect(card()).toBeNull();
+    });
+
+    it('reads in English', () => {
+      setLocale('en');
+      seedChances(['material'], 4);
+      renderView();
+      const en = screen.getByRole('heading', { name: 'Your opponents’ mistakes' }).closest('section')!;
+      expect(en).toHaveTextContent('You punished 4 of 5 (80%)');
+      expect(within(en).getByRole('link', { name: 'Train 1: Piece or material' })).toBeInTheDocument();
+    });
+  });
+
+  describe('games against the bot', () => {
+    it('are named as left out', () => {
+      seedMistakes(1);
+      const bot = saveGame({ pgn: '1. c4 *', white: 'Você', black: 'Stockfish nível 3', result: '*', playerColor: 'white', source: 'bot', playedAt: null })!;
+      const index = loadIndex();
+      saveJSON(KEYS.index, { ...index, [bot.id]: Object.values(index)[0] });
+      renderView();
+      expect(within(screen.getByRole('group', { name: 'Partidas revisadas' })).getByText('1')).toBeInTheDocument();
+      expect(screen.getByText('1 partida contra o Stockfish não entra aqui. Seus erros nela continuam no treino.')).toBeInTheDocument();
+    });
+
+    it('explain the empty page when there is nothing else', () => {
+      const game = seedMistakes(2);
+      updateGame(game.id, { source: 'bot' });
+      renderView();
+      expect(screen.getByRole('heading', { name: 'Só há partidas revisadas contra o Stockfish.' })).toBeInTheDocument();
+      expect(screen.getByText(/contam só as partidas contra pessoas/)).toBeInTheDocument();
+      expect(screen.queryByText(/NaN/)).toBeNull();
+      expect(screen.queryByText('Ainda não há partidas revisadas com a sua cor definida.')).toBeNull();
+      // Their mistakes can still be trained.
+      expect(screen.queryByText('Partidas revisadas')).toBeNull();
+    });
   });
 
   /** Adds a won, mistake-free Italian game to the review index `seedMistakes` saved: a second opening. */

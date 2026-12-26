@@ -1,5 +1,5 @@
 import { defineMessages, msg, type Locale } from '../../i18n/index.ts';
-import type { Color, Motif, MoveClass, Phase, PieceKind } from './types';
+import type { ChanceKind, Color, Motif, MoveClass, Phase, PieceKind } from './types';
 
 /** Text glyph of each class shown next to moves and on the board; book and excellent use icons (ClassGlyph). */
 export const CLASS_SYMBOL: Record<Exclude<MoveClass, 'book' | 'excellent'>, string> = {
@@ -62,6 +62,8 @@ interface LabelSet {
   /** "na abertura" / "in the opening". */
   phaseIn: Record<Phase, string>;
   motif: Record<Motif, string>;
+  /** What a mistake by the opponent left. */
+  chanceKind: Record<ChanceKind, string>;
   piece: Record<PieceKind, string>;
   piecePlural: Record<PieceKind, string>;
   color: Record<Color, string>;
@@ -128,6 +130,7 @@ export const LABELS = defineMessages<LabelSet>({
       'Quando a partida traz o rating dos jogadores, a chance de vitória é a de jogadores daquele nível. Um lance que entrega material é no mínimo Imprecisão. Um lance que permite mate forçado, ou que deixa escapar o próprio mate, é julgado pela regra do mate (Imprecisão, Erro, Perdeu ou Blunder), seja qual for a perda mostrada.',
     phase: { opening: 'Abertura', middlegame: 'Meio-jogo', endgame: 'Final' },
     phaseIn: { opening: 'na abertura', middlegame: 'no meio-jogo', endgame: 'no final' },
+    chanceKind: { material: 'Peça ou material', mate: 'Mate', other: 'Outros' },
     motif: {
       hanging_piece: 'Pendurou peça',
       material_loss: 'Perdeu material',
@@ -203,6 +206,7 @@ export const LABELS = defineMessages<LabelSet>({
       "When the game has the players' ratings, winning chances are those of players at that level. A move that gives away material is at least an Inaccuracy. A move that allows a forced mate, or lets one's own forced mate slip, is judged by the mate rule (Inaccuracy, Mistake, Miss or Blunder), whatever loss is shown.",
     phase: { opening: 'Opening', middlegame: 'Middlegame', endgame: 'Endgame' },
     phaseIn: { opening: 'in the opening', middlegame: 'in the middlegame', endgame: 'in the endgame' },
+    chanceKind: { material: 'Piece or material', mate: 'Mate', other: 'Other' },
     motif: {
       hanging_piece: 'Hung a piece',
       material_loss: 'Lost material',

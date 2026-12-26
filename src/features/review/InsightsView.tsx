@@ -28,7 +28,7 @@ import { HeaderActions } from './HeaderActions.tsx';
 import { computeInsights, type Insights, type WorstPosition } from './insights.ts';
 import { BarLabel, PhaseBar } from './PhaseBar.tsx';
 import { CLASS_COLOR, CLASS_TEXT, LABELS } from './labels.ts';
-import { MOVE_CLASSES } from './types.ts';
+import { CHANCE_KINDS, MOVE_CLASSES } from './types.ts';
 import { COMMON, INSIGHTS } from './messages.ts';
 import { displayOpening } from './openings.ts';
 import { loadIndex, refreshStaleIndex } from './store.ts';
@@ -63,6 +63,7 @@ export default function InsightsView() {
   }, [raw, locale]);
   const courses = useMemo(() => coursesByOpening(raw.games, raw.index), [raw]);
   const { insights: ins, stats } = data;
+  const onlyBot = ins.gamesAgainstBot > 0 && ins.gamesWithoutColor === 0;
 
   return (
     <div>
@@ -93,9 +94,9 @@ export default function InsightsView() {
         {ins.games === 0 ? (
           <EmptyState
             icon={AnalysisIcon}
-            title={t.none}
+            title={onlyBot ? t.onlyBot : t.none}
             titleAs="h2"
-            description={t.noneHelp}
+            description={onlyBot ? t.onlyBotHelp : t.noneHelp}
             action={
               <LinkButton to={paths.reviewImport()} variant="primary">
                 {c.importGames}
@@ -104,7 +105,10 @@ export default function InsightsView() {
             secondaryAction={<LinkButton to={paths.review()}>{c.myGames}</LinkButton>}
           />
         ) : (
-          <InsightsBody ins={ins} courses={courses} puzzles={data.puzzles} />
+          <>
+            <InsightsBody ins={ins} courses={courses} puzzles={data.puzzles} />
+            {ins.gamesAgainstBot > 0 && <p className="text-fg-muted">{t.againstBot(ins.gamesAgainstBot)}</p>}
+          </>
         )}
       </div>
     </div>
@@ -165,6 +169,8 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
         <Stat label={t.mistakesPerGame} value={num(ins.mistakesPerGame)} />
         <Stat label={t.inaccuracies} value={ins.counts.inaccuracy} hint={t.inYourMoves(String(ins.moves))} />
       </div>
+
+      {ins.chances.total > 0 && <OpponentMistakes chances={ins.chances} puzzles={puzzles} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t.byPhase}>
@@ -271,6 +277,46 @@ function InsightsBody({ ins, courses, puzzles }: { ins: Insights; courses: Map<s
         )}
       </section>
     </div>
+  );
+}
+
+/** Below this many, a percentage would swing too much with each game. */
+const MIN_CHANCES_FOR_RATE = 5;
+
+/** How many of the opponents' serious mistakes the user punished, and the drills of the ones that got away. */
+function OpponentMistakes({ chances, puzzles }: { chances: Insights['chances']; puzzles: Puzzle[] }) {
+  const t = useMessages(INSIGHTS);
+  const l = useMessages(LABELS);
+  const locale = useLocale();
+  const { total, taken, missed } = chances;
+  const rate = total >= MIN_CHANCES_FOR_RATE ? percent((taken / total) * 100, 0, locale) : null;
+  const kinds = CHANCE_KINDS.filter((kind) => missed[kind] > 0).sort((a, b) => missed[b] - missed[a]);
+  return (
+    <Card title={t.opponentMistakes}>
+      <p className="text-reading font-semibold tabular-nums">{t.punished(taken, total, rate)}</p>
+      {kinds.length > 0 && (
+        <>
+          <p className="mt-4 text-fg-muted">{t.letGo(total - taken)}</p>
+          <ul className="mt-1 divide-y divide-line sm:max-w-md">
+            {kinds.map((kind) => {
+              const drills = matchingDrills(puzzles, { chance: kind }).length;
+              return (
+                <li key={kind} className="flex min-h-11 items-center gap-3 py-1.5">
+                  <span className="flex-1">{l.chanceKind[kind]}</span>
+                  <span className="tabular-nums">{missed[kind]}</span>
+                  {drills > 0 && (
+                    <LinkButton to={paths.reviewTrain({ chance: kind })} size="sm" aria-label={`${t.trainN(drills)}: ${l.chanceKind[kind]}`}>
+                      {t.trainN(drills)}
+                    </LinkButton>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      <p className="mt-4 text-xs text-fg-muted">{t.opponentMistakesNote}</p>
+    </Card>
   );
 }
 

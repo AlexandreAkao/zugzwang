@@ -72,8 +72,8 @@
 
 **Interfaces — Produces:** `Insights.chances: { total: number; taken: number; missed: Record<ChanceKind, number> }`; `Insights.gamesAgainstBot: number`; `LABELS.chanceKind: Record<ChanceKind, string>`.
 
-- [ ] Testes: placar somado de duas partidas; 4 chances sem porcentagem, 5 com; sem chance, sem cartão; botão "Treinar n" leva a `/review/train?chance=material`; bot fora das contas e com a linha própria; só bot mostra o vazio com o motivo.
-- [ ] Ver falhar; implementar; ver passar; commit `feat(insights): show how many of the opponent's mistakes were punished`.
+- [x] Testes: placar somado de duas partidas; 4 chances sem porcentagem, 5 com; sem chance, sem cartão; botão "Treinar n" leva a `/review/train?chance=material`; bot fora das contas e com a linha própria; só bot mostra o vazio com o motivo.
+- [x] Ver falhar; implementar; ver passar; commit `feat(insights): show how many of the opponent's mistakes were punished`.
 
 ### Task 5: Contexto no exercício
 

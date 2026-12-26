@@ -11,12 +11,13 @@ import {
   gradeDrill,
   isDue,
   loadDrillStates,
+  matchingDrills,
   recheckDrillMove,
   recordDrillResult,
 } from '../drills';
 import { saveJSON } from '../../../lib/storage';
 import { deleteReview, loadIndex, loadReview, loadSettings, rememberUsername, saveReview, saveSettings } from '../store';
-import { DEFAULT_SETTINGS, emptyClassCounts, emptyPhaseCounts, type MistakeRecord, type ReviewIndexEntry } from '../types';
+import { DEFAULT_SETTINGS, emptyClassCounts, emptyPhaseCounts, type ChanceRecord, type MistakeRecord, type ReviewIndexEntry } from '../types';
 import { fakeEngine, fensOf, SCHOLAR_PGN, SCHOLAR_SANS, type FakeEval } from './testUtils';
 
 vi.mock('../../../lib/storage', async () => (await import('./memoryStorage.ts')).memoryStorage());
@@ -154,6 +155,50 @@ describe('insights aggregation', () => {
     expect(computeInsights([GAMES[0]], clean).topWeakness).toBeNull();
     expect(withOpening('Gambito da Dama')).toBe('com o Gambito da Dama');
     expect(resultFor('1-0', 'black')).toBe('loss');
+  });
+});
+
+describe("the opponent's mistakes", () => {
+  const chances = (white: ChanceRecord[], black: ChanceRecord[] = []) => ({ mistakesOf: 'white' as const, chances: { white, black } });
+
+  it('adds up the chances of the user and the kinds that got away', () => {
+    const index = {
+      a: { ...INDEX.a, ...chances([{ ply: 20, kind: 'mate', taken: false }, { ply: 24, kind: 'material', taken: true }], [{ ply: 11, kind: 'other', taken: false }]) },
+      c: { ...INDEX.c, ...chances([{ ply: 30, kind: 'mate', taken: false }, { ply: 40, kind: 'other', taken: false }]) },
+      d: { ...INDEX.d, ...chances([{ ply: 30, kind: 'mate', taken: false }]) }, // the user's color is unknown
+    };
+    expect(computeInsights(GAMES, index).chances).toEqual({ total: 4, taken: 1, missed: { material: 0, mate: 2, other: 1 } });
+    expect(computeInsights([], {}).chances).toEqual({ total: 0, taken: 0, missed: { material: 0, mate: 0, other: 0 } });
+  });
+
+  it('counts a review the update to the smaller index has not reached', () => {
+    // Ply 20 hangs a piece and leaves White winning; White's blunder at 21 lets it go.
+    const old = { a: entry('a', { white: 60, black: 90 }, [mistake({ ply: 20, color: 'black', winAfter: 20 }), mistake({ ply: 21 })]) };
+    expect(computeInsights(GAMES, old).chances).toEqual({ total: 1, taken: 0, missed: { material: 1, mate: 0, other: 0 } });
+    expect(buildPuzzles(GAMES, old).map((p) => [p.id, p.chance])).toEqual([['a:21', 'material']]);
+  });
+
+  it('marks and filters the drills that answer a chance', () => {
+    const index = { a: { ...INDEX.a, ...chances([{ ply: 20, kind: 'mate', taken: false }]) } };
+    const puzzles = buildPuzzles(GAMES, index);
+    expect(puzzles.map((p) => [p.ply, p.chance])).toEqual([[21, 'mate'], [25, null]]);
+    expect(matchingDrills(puzzles, { chance: 'mate' }).map((p) => p.ply)).toEqual([21]);
+    expect(matchingDrills(puzzles, { chance: 'material' })).toEqual([]);
+  });
+});
+
+describe('games against the bot', () => {
+  const bots = GAMES.map((g) => (g.id === 'a' || g.id === 'd' ? { ...g, source: 'bot' as const } : g));
+
+  it('stay out of every figure, even without a color', () => {
+    const ins = computeInsights(bots, INDEX);
+    expect(ins).toEqual({ ...computeInsights(GAMES.filter((g) => g.id !== 'a' && g.id !== 'd'), INDEX), gamesAgainstBot: 2 });
+    expect(ins).toMatchObject({ games: 2, gamesWithoutColor: 0 });
+    expect(computeInsights(GAMES, INDEX).gamesAgainstBot).toBe(0);
+  });
+
+  it('stay in the drills', () => {
+    expect(buildPuzzles(bots, INDEX).map((p) => p.id)).toEqual(buildPuzzles(GAMES, INDEX).map((p) => p.id));
   });
 });
 

@@ -53,6 +53,11 @@ export function chancesOfEntry(entry: ReviewIndexEntry): ByColor<ChanceRecord[]>
   return collect(entry.mistakes, (ply) => (ply > entry.plies ? undefined : (classes.get(ply) ?? 'good')));
 }
 
+/** The chances `color` got, whether or not the entry was saved with them. */
+export function chancesFor(entry: ReviewIndexEntry, color: Color): ChanceRecord[] {
+  return (entry.chances ?? chancesOfEntry(entry))[color];
+}
+
 /**
  * The entry with only `color`'s mistakes, and the chances of both. Unchanged without a color.
  * Null when it only has the other color's, so the review must be built again.

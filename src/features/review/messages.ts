@@ -457,8 +457,19 @@ export const INSIGHTS = defineMessages({
     setInGames: 'Definir em Minhas partidas',
     none: 'Ainda não há partidas revisadas com a sua cor definida.',
     noneHelp:
-      'Importe partidas (ou jogue contra o Stockfish), abra cada uma em “Minhas partidas” e deixe a análise terminar. Os ' +
-      'padrões dos seus erros aparecem aqui.',
+      'Importe partidas, abra cada uma em “Minhas partidas” e deixe a análise terminar. Os padrões dos seus erros aparecem aqui.',
+    onlyBot: 'Só há partidas revisadas contra o Stockfish.',
+    onlyBotHelp: 'Estas estatísticas contam só as partidas contra pessoas. Importe as suas para ver onde você mais erra.',
+    againstBot: (n: number) =>
+      n === 1
+        ? '1 partida contra o Stockfish não entra aqui. Seus erros nela continuam no treino.'
+        : `${n} partidas contra o Stockfish não entram aqui. Seus erros nelas continuam no treino.`,
+    opponentMistakes: 'Erros do adversário',
+    punished: (taken: number, total: number, rate: string | null) => `Você puniu ${taken} de ${total}${rate ? ` (${rate})` : ''}`,
+    opponentMistakesNote:
+      'Conta os erros, chances perdidas e blunders do adversário que deixaram você em vantagem. Punir é responder sem cometer um deles.',
+    letGo: (n: number) => `Deixou passar ${n}`,
+    trainN: (n: number) => `Treinar ${n}`,
     topWeakness: 'Seu principal ponto fraco',
     gamesReviewed: 'Partidas revisadas',
     avgAccuracy: 'Precisão média',
@@ -518,8 +529,19 @@ export const INSIGHTS = defineMessages({
     setInGames: 'Set it in My games',
     none: 'No reviewed games with your color set yet.',
     noneHelp:
-      'Import games (or play against Stockfish), open each one in “My games” and let the analysis finish. ' +
-      'The patterns in your mistakes show up here.',
+      'Import games, open each one in “My games” and let the analysis finish. The patterns in your mistakes show up here.',
+    onlyBot: 'All your reviewed games are against Stockfish.',
+    onlyBotHelp: 'These stats count only games against people. Import yours to see where you go wrong most.',
+    againstBot: (n: number) =>
+      n === 1
+        ? '1 game against Stockfish is left out. Your mistakes in it stay in training.'
+        : `${n} games against Stockfish are left out. Your mistakes in them stay in training.`,
+    opponentMistakes: 'Your opponents’ mistakes',
+    punished: (taken: number, total: number, rate: string | null) => `You punished ${taken} of ${total}${rate ? ` (${rate})` : ''}`,
+    opponentMistakesNote:
+      'Counts the opponent’s mistakes, misses and blunders that left you ahead. Punishing one means answering without making one yourself.',
+    letGo: (n: number) => `You let ${n} go`,
+    trainN: (n: number) => `Train ${n}`,
     topWeakness: 'Your biggest weakness',
     gamesReviewed: 'Games reviewed',
     avgAccuracy: 'Average accuracy',
@@ -585,6 +607,7 @@ export const DRILLS = defineMessages({
     masteredHint: 'acertados várias vezes seguidas',
     fresh: 'Novos',
     clearFilters: 'Limpar filtros',
+    chanceFilter: (kind: string) => `Erros do adversário: ${kind.toLowerCase()}`,
     noMatches: 'Nenhum exercício corresponde aos filtros.',
     freshHint: 'ainda não tentados',
     waiting: (n: number, limit: number) =>
@@ -631,6 +654,7 @@ export const DRILLS = defineMessages({
     masteredHint: 'solved several times in a row',
     fresh: 'New',
     clearFilters: 'Clear filters',
+    chanceFilter: (kind: string) => `Opponents’ mistakes: ${kind.toLowerCase()}`,
     noMatches: 'No puzzles match these filters.',
     freshHint: 'not tried yet',
     waiting: (n: number, limit: number) =>
